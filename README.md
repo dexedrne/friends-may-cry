@@ -2,7 +2,7 @@
 
 Friends May Cry is a Kingdom Hearts II Final Mix fan project. Friends Are Everything is the campaign. The Windows OpenKH preview includes the campaign and offline Arena Practice. The native build carries the newer Arena modes.
 
-**[Download OpenKH ZIP 0.1.0](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-openkh.zip)** (1.23 GiB)
+**[Download OpenKH ZIP 0.1.1](https://vyvanse.beer/downloads/friends-may-cry-v0.1.1-openkh.zip)** (1.23 GiB)
 
 ## Install with OpenKH
 
@@ -11,7 +11,15 @@ Friends May Cry is a Kingdom Hearts II Final Mix fan project. Friends Are Everyt
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. For offline practice with 20 fighter selections, open **Multiplayer → Versus Arena → Practice**.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `91abece29d3ceb4a35d083e24c1849e804203140065829dfe46e2f78633ec3b4`.
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `6b04013934211e5c9914c69b8b19b66e21e299488216a1cd61d5e65e0ae565fd`.
+
+### OpenKH 0.1.1
+
+- Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
+- Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
+- Custom Practice fighters attack with B and jump with A.
+
+Build the [Windows DLL source](pc/native/) against your supported Steam executable with `make -C pc/native KH_EXE=/path/to/kh2fm.exe all check-settings check-character check-branches`.
 
 ## Native runtime edition
 

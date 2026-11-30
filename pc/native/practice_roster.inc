@@ -1,0 +1,100 @@
+/* KH2 owns motion playback, collision and hit resolution. Score once per input. */
+enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_BANKS };
+typedef struct {short bank,begin,end,attack,power,bone,shape,x,y,z,offset,radius,height;} RContact;
+typedef struct {
+    unsigned short duration[R_BANKS],count;
+    RContact rows[512];
+    u64 actor,start,until,next_limit;
+    unsigned combo;
+    int bank,hit;
+    float floor;
+} RFighter;
+static RFighter roster[2];
+static float arena_positions[2][3];
+static int roster_picks[2];
+static int roster_load(int side,int pick){
+    RFighter *f=&roster[side];
+    memset(f,0,sizeof *f); f->bank=-1;roster_picks[side]=pick;
+    if(pick<3)return 1;
+    char rel[96],magic[4];
+    snprintf(rel,sizeof rel,"roster/%s.bin",mp_objects[pick]);
+    FILE *in=open_packed(rel);
+    if(!in)return 0;
+    int ok=fread(magic,1,4,in)==4 && !memcmp(magic,"AR01",4) &&
+        fread(&f->count,2,1,in)==1 && f->count && f->count<=512 &&
+        fread(f->duration,2,R_BANKS,in)==R_BANKS && fread(f->rows,sizeof(RContact),f->count,in)==f->count &&
+        fgetc(in)==EOF;
+    fclose(in);return ok;
+}
+static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
+static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
+static int practice_key(void){
+    XINPUT_GAMEPAD pad=read_pad();
+    int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
+    int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
+    return practice_action(buttons,dir);
+}
+static void roster_face(u64 a,u64 b){
+    float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
+    ((void (*)(u64,float))rmc_site(0x3b6560))(a,yaw);
+}
+static void roster_motion(RFighter *f,int bank,u64 frame){
+    ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(f->actor+0x158,1024+bank,0,0);
+    f->bank=bank; f->start=frame;f->hit=0;
+    f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
+                    bank>=R_IDLE?0:f->duration[bank]);
+}
+static Fn4 original_motion;
+static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
+    if(practice) for(int i=0;i<2;i++)
+        if(roster[i].actor && motion==roster[i].actor+0x158)return 1;
+    return original_motion(motion,b,c,d);
+}
+void practice_plan(void){
+    rmc_hook(0x3c88c0,practice_motion,(void **)&original_motion);
+}
+static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
+    if(roster_picks[side]<3)return;
+    RFighter *f=&roster[side];
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=0;}
+    if(frame>=f->until){
+        int walking=key && strchr("WASD",key);
+        int bank=key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
+                 key=='G'?R_GUARD:key=='E'?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
+        if(bank<R_IDLE || bank!=f->bank){
+            if(bank==5)f->next_limit=frame+480;
+            if(bank==R_JUMP)f->floor=roster_float(actor+0x674);
+            roster_face(actor,other);roster_motion(f,bank,frame);
+        }
+        if(walking){
+            float origin[3];memcpy(origin,arena_positions[side],sizeof origin);
+            float x=roster_float(actor+0x670)+4*((key=='D')-(key=='A'));
+            float z=roster_float(actor+0x678)+4*((key=='W')-(key=='S'));
+            roster_set(actor+0x670,fminf(origin[0]+320,fmaxf(origin[0]-320,x)));
+            roster_set(actor+0x678,fminf(origin[2]+320,fmaxf(origin[2]-320,z)));
+        }
+    }
+    int age=frame-f->start;
+    if(f->bank==R_JUMP)roster_set(actor+0x674,f->floor-90*sinf(3.14159265f*(age+1)/40));
+    if(f->bank==R_DODGE && age<12){
+        float dx=roster_float(actor+0x670)-roster_float(other+0x670);
+        float dz=roster_float(actor+0x678)-roster_float(other+0x678);
+        float n=fmaxf(1,hypotf(dx,dz)),origin[3];
+        memcpy(origin,arena_positions[side],sizeof origin);
+        roster_set(actor+0x670,fmaxf(origin[0]-320,fminf(origin[0]+320,roster_float(actor+0x670)+4*dx/n)));
+        roster_set(actor+0x678,fmaxf(origin[2]-320,fminf(origin[2]+320,roster_float(actor+0x678)+4*dz/n)));
+    }
+}
+static int roster_damage(int side,u64 attack){
+    RFighter *f=&roster[side];
+    if(!f->actor || f->hit || f->bank<0 || f->bank>=R_GUARD)return 0;
+    int id=rd16(attack+2);
+    for(int i=0;i<f->count;i++){
+        const RContact *r=&f->rows[i];
+        if(r->bank!=f->bank || r->attack!=id)continue;
+        f->hit=1;
+        int points=f->bank==5?12:f->bank>=3?7:4;
+            return points;
+    }
+    return 0;
+}

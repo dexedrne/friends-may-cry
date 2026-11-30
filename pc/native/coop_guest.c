@@ -1,0 +1,256 @@
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include "tweaks_game.h"
+#include "controller.h"
+
+/* Mirror only the two disposable field fixtures with live native party sheets. */
+static int live_replica(uintptr_t actor) {
+    MEMORY_BASIC_INFORMATION memory;
+    if (!actor || actor > UINTPTR_MAX-0xa00 ||
+        !VirtualQuery((void *)actor,&memory,sizeof memory) || memory.State != MEM_COMMIT ||
+        memory.Protect != PAGE_READWRITE || actor+0xa00 > (uintptr_t)memory.BaseAddress+memory.RegionSize)
+        return 0;
+    uintptr_t first=data_at(0x2a17290), sheet=rd64(actor+0x5c0);
+    return sheet >= first && sheet-first < 80*0x278 && (sheet-first)%0x278 == 0 && (s32)rd32(sheet)>0;
+}
+
+static Fn4 motion_original;
+static uintptr_t driven_actor;
+static char held;
+static uint32_t host_tick,held_tick;
+static uint16_t driven_room;
+
+int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
+void mp_pc_round(unsigned long long),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
+static int in_friends_field(uint16_t room){
+    uintptr_t save=data_at(0x9a98b0);
+    u32 mark=rd32(save+0x419c);
+    return (mp_pc_active() || room==0x0804 || room==0x0402) && rd16(data_at(0x717008))==room &&
+           (mp_pc_active() || (rd32(save+0x2498)==3 && (mark&0xfffff000)==0x46410000 && ((mark>>9)&7)<5)) &&
+           !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) &&
+           !rd64(data_at(0x2a11268)) && !rd64(data_at(0x9ba928)) && !rd8(data_at(0x9ba8d1)) &&
+           !rd64(data_at(0x2a11478)) && !rd64(data_at(0x2a244d8)) && !rd8(data_at(0x2a11428)) &&
+           !rd64(data_at(0x2ae9fa8)) && !rd32(data_at(0x2a10504));
+}
+
+static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
+    u64 result=motion_original(actor,out,c,d);
+    if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
+       rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
+       live_replica(actor) && in_friends_field(driven_room)){
+        float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
+        memcpy((void *)result,&x,4); memcpy((void *)(result+8),&z,4);
+    }
+    return result;
+}
+
+extern int friends_network_mode;
+static int host_role;
+static uintptr_t duel_actor,duel_sheet;
+static u32 original_team,last_attack;
+
+static void release_duel(void){
+    if(duel_actor && rd64(data_at(0x2a239b0))==duel_actor && live_replica(duel_actor) &&
+       rd64(duel_actor+0x5c0)==duel_sheet && rd32(duel_actor+0x4dc)==2)
+        wr32(duel_actor+0x4dc,original_team);
+    duel_actor=0;
+}
+
+static void duel_input(uintptr_t host,uintptr_t actor,char key){
+    uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
+    if(!row) return;
+    const char *name=(const char *)(row+8);
+    if(mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN")):strcmp(name,"N_PO010_BTL")) return;
+    if(!duel_actor){
+        duel_actor=actor; duel_sheet=rd64(actor+0x5c0); original_team=rd32(actor+0x4dc);
+        last_attack=host_tick-45;
+    }
+    wr32(actor+0x4dc,2);
+    if(key!='F' || host_tick-last_attack<45 || !rd64(actor+0x4a0)) return;
+    static _Alignas(16) unsigned char target[32];
+    call4(0x3bda50,target,0,0,0);
+    call4(0x3bee60,target,host,0,0);
+    call4(0x1b8070,actor,1,target,0);
+    call4(0x3cae60,actor+0x390,mp_pc_arena()?"atk_combo_g":"atk_fire",0,0);
+    last_attack=host_tick;
+}
+void coop_network_plan(void){
+    extern void practice_plan(void);practice_plan();
+    char role[8],invite[17];
+    host_role=GetEnvironmentVariableA("KHNMC_COOP_ROLE",role,sizeof role)==4 && !strcmp(role,"host") &&
+              GetEnvironmentVariableA("KHNMC_COOP_INVITE",invite,sizeof invite)==16 &&
+              strspn(invite,"0123456789abcdef")==16;
+    rmc_hook(0x3b7ca0,companion_motion,(void **)&motion_original);
+}
+
+static void host_frame(SOCKET link,const char *header){
+    static u32 epoch,ack;
+    static uintptr_t main_actor;
+    host_tick++;
+    uint16_t room=rd16(data_at(0x717008));
+    uintptr_t host=0,guest=0;
+    if(friends_network_mode && in_friends_field(room)){
+        host=rd64(data_at(0x2a11100)); guest=rd64(data_at(0x2a239b0));
+        if(!live_replica(host) || !live_replica(guest) || guest==host) host=guest=0;
+    }
+    if(!guest) room=0;
+    int duel=friends_network_mode==2 && (mp_pc_active() || room==0x0402);
+    if(duel_actor && (!duel || guest!=duel_actor || rd64(guest+0x5c0)!=duel_sheet ||
+       host_tick-held_tick>6)) release_duel();
+    if(main_actor!=host || driven_actor!=guest || room!=driven_room){
+        epoch++; ack=0; held=0; driven_room=room; main_actor=host; driven_actor=guest;
+    }
+    for(int i=0;i<32;i++){
+        unsigned char p[32];
+        int n=recv(link,(char *)p,sizeof p,0);
+        if(n==SOCKET_ERROR) break;
+        if(mp_pc_arena() && n==31 && !memcmp(p,"G1",2) && !memcmp(p+2,header+2,16)) mp_pc_lobby((int)p[30]-'0');
+        if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
+        u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
+        if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
+           !p[30] || !strchr(duel?"WASD.F":"WASD.",p[30])) continue;
+        if(duel) mp_pc_round(GetTickCount64());
+        if(duel && !mp_pc_result()) duel_input(host,guest,p[30]);
+        held=p[30]; held_tick=host_tick; ack=seq;
+    }
+    if(host_tick%3==0){
+        unsigned char p[65]={0};
+        uintptr_t base=(uintptr_t)p;
+        memcpy(p,header,18); p[0]='H';
+        wr32(base+18,htonl(epoch)); wr32(base+22,htonl(host_tick)); wr32(base+26,htonl(ack));
+        p[30]=room>>8; p[31]=(u8)room; p[32]=mp_pc_result()?mp_pc_result():mp_pc_arena() && mp_pc_partner()>=0 && (!guest || !ack)?16+mp_pc_partner():!!guest;
+        if(guest){
+            uintptr_t actors[]={host,guest};
+            for(int i=0;i<2;i++){
+                for(int j=0;j<3;j++) wr32(base+33+i*16+j*4,htonl(rd32(actors[i]+0x670+j*4)));
+                wr32(base+45+i*16,htonl(rd32(rd64(actors[i]+0x5c0))));
+            }
+        }
+        send(link,(char *)p,sizeof p,0);
+    }
+}
+
+static void mirror_positions(const char *state) {
+    uint16_t room=((uint16_t)(unsigned char)state[30]<<8) | (unsigned char)state[31];
+    if (state[32]!=1 || !in_friends_field(room)) return;
+    uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
+    if (actors[0]==actors[1] || !live_replica(actors[0]) || !live_replica(actors[1])) return;
+    float positions[2][3];
+    for (int i=0;i<2;i++)
+        for (int axis=0;axis<3;axis++) {
+            uint32_t bits;
+            memcpy(&bits,state+33+i*16+axis*4,4);
+            bits=ntohl(bits);
+            memcpy(&positions[i][axis],&bits,4);
+            if (!isfinite(positions[i][axis]) || fabsf(positions[i][axis])>1000000) return;
+        }
+    for (int i=0;i<2;i++)
+        memcpy((void *)(actors[i]+0x670),positions[i],sizeof positions[i]);
+}
+
+static int initialized;
+static SOCKET link=INVALID_SOCKET;
+void coop_menu_close(void){
+    if(link!=INVALID_SOCKET){closesocket(link);link=INVALID_SOCKET;WSACleanup();}
+    driven_actor=0; held=0;host_role=0;
+}
+int coop_menu_start(const char *invite,int guest,int coop){
+    char ip[16];
+    struct in_addr addr;
+    DWORD n=GetEnvironmentVariableA("KHNMC_COOP_RELAY",ip,sizeof ip);
+    if(!n || n>=sizeof ip || inet_pton(AF_INET,ip,&addr)!=1) return 0;
+    if(link!=INVALID_SOCKET){ closesocket(link);WSACleanup();link=INVALID_SOCKET; }
+    if(!SetEnvironmentVariableA("KHNMC_COOP_INVITE",invite)) return 0;
+    host_role=!guest;friends_network_mode=coop?1:2;initialized=0;
+    return 1;
+}
+/* Development controller. Open the UDP socket on the first game frame. */
+int practice_live(uintptr_t actor){return live_replica(actor);}
+void practice_companion(uintptr_t host,uintptr_t guest,char key){
+    driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;
+    duel_input(host,guest,key);
+}
+void coop_guest_frame(void) {
+    extern int practice_frame(void);
+    if(practice_frame())return;
+
+
+    static char command[31] = {'G','1'};
+    static uint32_t sequence, tick;
+    static ULONGLONG sent, reported;
+    if (!initialized) {
+        char ip[16], invite[17];
+        sequence=tick=0;sent=reported=0;initialized = 1;
+        if (GetEnvironmentVariableA("KHNMC_COOP_INVITE", invite, sizeof invite) != 16 ||
+            strspn(invite, "0123456789abcdef") != 16) return;
+        DWORD size = GetEnvironmentVariableA("KHNMC_COOP_RELAY", ip, sizeof ip);
+        if (!size || size >= sizeof ip) return;
+        WSADATA wsa;
+        if (WSAStartup(MAKEWORD(2,2), &wsa)) return;
+        struct sockaddr_in relay = {.sin_family=AF_INET, .sin_port=htons(39751)};
+        u_long nonblocking = 1;
+        link = socket(AF_INET, SOCK_DGRAM, 0);
+        if (link == INVALID_SOCKET || inet_pton(AF_INET, ip, &relay.sin_addr) != 1 ||
+            connect(link, (struct sockaddr *)&relay, sizeof relay) ||
+            ioctlsocket(link, FIONBIO, &nonblocking)) {
+            if (link != INVALID_SOCKET) closesocket(link);
+            link = INVALID_SOCKET;
+            WSACleanup();
+            OutputDebugStringA("Friends relay connection setup failed");
+            return;
+        }
+        memcpy(command+2, invite, 16);
+    }
+    if (link == INVALID_SOCKET) return;
+    if(host_role){ host_frame(link,command); return; }
+    if(!friends_network_mode) return;
+    ULONGLONG now = GetTickCount64();
+    for (int i = 0; i < 32; i++) {
+        char p[66];
+        int n = recv(link, p, sizeof p, 0);
+        if (n == SOCKET_ERROR) break;
+        if (n != 65 || memcmp(p,"H1",2) || memcmp(p+2,command+2,16)) continue;
+        uint32_t wire;
+        memcpy(&wire,p+22,4);
+        if (ntohl(wire) <= tick) continue;
+        tick = ntohl(wire);
+        mp_pc_snapshot((unsigned char)p[32],((unsigned char)p[30]<<8)|(unsigned char)p[31]);
+        mirror_positions(p);
+        memcpy(command+18,p+18,4);
+        memcpy(command+26,p+22,4);
+        if (now-reported >= 1000) {
+            uint32_t ack;
+            memcpy(&ack,p+26,4);
+            char message[128];
+            snprintf(message,sizeof message,"Friends host tick %u, accepted input %u, room %02x:%02x, ready %d",
+                     tick, (unsigned)ntohl(ack), (unsigned char)p[31], (unsigned char)p[30], p[32]);
+            OutputDebugStringA(message);
+            reported=now;
+        }
+    }
+    if (now-sent < 33) return;
+    sent=now;
+    uint32_t wire = htonl(++sequence);
+    memcpy(command+22,&wire,4);
+    command[30]='.';
+    DWORD foreground=0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    if (foreground == GetCurrentProcessId())
+        for (const char *key="FWASD"; *key; key++)
+            if (GetAsyncKeyState(*key)<0) { command[30]=*key; break; }
+    if(foreground==GetCurrentProcessId() && command[30]=='.'){
+        XINPUT_GAMEPAD pad=read_pad();
+        if(pad.wButtons&XINPUT_GAMEPAD_A) command[30]='F';
+        else if(abs(pad.sThumbLX)>8000 && abs(pad.sThumbLX)>=abs(pad.sThumbLY)) command[30]=pad.sThumbLX>0?'D':'A';
+        else if(abs(pad.sThumbLY)>8000) command[30]=pad.sThumbLY>0?'W':'S';
+    }
+    if(mp_pc_arena() && mp_pc_room() && !live_replica(rd64(data_at(0x2a239b0)))) command[30]='?';
+    if(mp_pc_arena() && !mp_pc_room()) command[30]='0'+mp_pc_pick();
+    send(link,command,sizeof command,0);
+}

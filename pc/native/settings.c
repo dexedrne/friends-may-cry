@@ -1,0 +1,915 @@
+#include "tweaks_game.h"
+#include "campaign.h"
+#include "settings.h"
+#include "guide.h"
+#include "multiplayer.h"
+#ifdef _WIN32
+#include <stdlib.h>
+#include <windows.h>
+#include <bcrypt.h>
+#endif
+static int pc_session;
+int mp_pc_active(void){return pc_session;}
+static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
+static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
+static unsigned long long mp_until;
+static int practice,practice_reset;
+static uintptr_t mp_slot,practice_player,practice_cpu;
+static char practice_names[64];
+#ifdef _WIN32
+#include <math.h>
+#include "controller.h"
+FILE *open_packed(const char *);
+#include "practice_roster.inc"
+#endif
+static unsigned char mp_old_row[96];
+static void mp_cleanup(void);
+int mp_pc_arena(void){return pc_arena;}
+int mp_pc_pick(void){return mp_local;}
+int mp_pc_result(void){return mp_outcome;}
+int mp_pc_room(void){return mp_room;}
+void mp_pc_lobby(int fighter){if(mp_partner<0 && fighter>=0 && fighter<3) mp_partner=fighter;}
+int mp_pc_partner(void){return mp_partner;}
+void mp_pc_snapshot(unsigned state,unsigned room){
+    if(!pc_session || !mp_joined)return;
+    if(pc_arena){
+        if(state==16u+(unsigned)mp_local) mp_room=mp_places[mp.arena];
+        mp_outcome=(state>=2 && state<=4)?(int)state:0;
+    }else if(state==1 && (room&255)>=2 && (room&255)<=18 && (room>>8)<64) mp_room=room;
+}
+static void mp_next_round(void){
+    if(practice)practice_reset=1;
+    if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
+    mp_outcome=mp_notice=0;mp_until=0;
+}
+void mp_pc_round(unsigned long long now){
+    if(!pc_arena || mp_joined || mp_outcome) return;
+    mp_seen_field=1;
+    if(!mp_until){
+        ++mp_round;
+        if(practice){
+            mp_until=mp.level && mp.practice_time ? now+1000ULL*mp_seconds[mp.practice_time-1] : ~0ULL;
+            mp_life[0]=mp_life[1]=PRACTICE_HP;
+        }else{
+            mp_until=now+1000ULL*mp_seconds[mp.time];
+            mp_life[0]=mp_life[1]=mp_hp[mp.hp];
+        }
+    }
+    if(practice && !mp.level){
+        if(mp_life[1]<=0) mp_life[1]=PRACTICE_HP;
+        return;
+    }
+    if(mp_life[0]<=0 || mp_life[1]<=0 || now>=mp_until){
+        mp_outcome=mp_life[0]==mp_life[1]?4:mp_life[0]>mp_life[1]?2:3;
+        if(mp_outcome<4) ++mp_wins[mp_outcome-2];
+    }
+}
+int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage){
+    (void)attack;
+    if(!pc_arena || mp_joined || !mp_until || (!practice && damage<=0)) return damage;
+    uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
+    if(practice) actors[1]=practice_cpu;
+    int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
+    if(i<0 || !actors[i] || victim!=rd64(actors[i]+0x5c0)) return damage;
+#ifdef _WIN32
+    if(practice){
+        if(mp_outcome || (!i && (!mp.level || (mp.unlimited&1))))return 0;
+        if(i && mp.fighter>=3)damage=roster_damage(0,attack);
+        if(!i && mp.fighter>=3 && (roster[0].bank==R_GUARD || roster[0].bank==R_DODGE))return 0;
+        if(damage<=0)return 0;
+        if(!i && mp.level==1)damage=(damage+1)/2;
+        if(!i && mp.level==3)damage+=damage/2+1;
+    }
+#endif
+    if(!mp_outcome && !(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
+    int hp=(int)rd32(victim);
+    return hp>damage?damage:hp>1?hp-1:0;
+}
+static unsigned char arena_start[0x10fc0];
+FILE *open_packed(const char *);
+#ifdef _WIN32
+int coop_menu_start(const char *,int,int);
+#endif
+#include "look.h"
+
+unsigned menu_buttons(void);
+void menu_pad_text(char *text, size_t cap, int row);
+int menu_key(int title);
+
+void menu_encode(unsigned char *dst, const char *src) {
+    while (*src) {
+        char c = *src++;
+        if (c >= 'A' && c <= 'Z')
+            *dst++ = 0x2e + c - 'A';
+        else if (c >= 'a' && c <= 'z')
+            *dst++ = 0x9a + c - 'a';
+        else if (c >= '0' && c <= '9')
+            *dst++ = 0x21 + c - '0';
+        else
+            switch (c) {
+            case ' ':
+                *dst++ = 1;
+                break;
+            case ',': *dst++ = 0x4d; break;
+            case '%': *dst++ = 0x4a; break;
+            case '+': *dst++ = 0x2b; break;
+            case '&': *dst++ = 0x86; break;
+            case '!': *dst++ = 0x48; break;
+            case '?': *dst++ = 0x49; break;
+            case ':':
+                *dst++ = 0x52;
+                break;
+            case '\'':
+                *dst++ = 0x57;   /* as the port's encode_system_text: "Axel Won't Cry" */
+                break;
+            case '(':
+                *dst++ = 0x5a;
+                break;
+            case ')':
+                *dst++ = 0x5b;
+                break;
+            case '/':
+                *dst++ = 0x4b;
+                break;
+            case '-':
+                *dst++ = 0x2c;
+                break;
+            case '.':
+                *dst++ = 0x4f;
+                break;
+            default:
+                rmc_fail("Unsupported menu glyph");
+            }
+    }
+    *dst = 0;
+}
+enum page { STOCK, HOME, MORE, CHARACTER, CHEATS, DISPLAY, GAMEPLAY, CONTROLLER, ABOUT, MULTIPLIERS, ROXAS_COSTUME, NETWORK, GUIDE, MULTIPLAYER };
+int friends_network_mode=1;
+enum { EXTRA_ID = 30100, HELP_ID };
+static enum page page;
+static int direct_cheats, direct_guide, extras;
+static struct guide_view reader;
+static enum page guide_parent;
+static int guide_return_row, guide_held;
+static int standalone, opening, from_title, stock_rows;
+static u64 active_list, saved[4];
+static unsigned char rows[4][70], help[128], extra[40];
+static const char *feedback;
+static const char *const characters[] = {"Roxas", "Xion", "Xion (hooded)", "Axel"};
+static const char *const screens[] = {"Roxas May Cry", "Xion Always Cries", "Axel Won't Cry", "Friends May Cry"};
+struct option {
+    const char *label, *section, *key;
+};
+static const struct option cheats[] = {{"Infinite HP", "cheats", "cheat_infinite_hp"},
+                                       {"Infinite MP", "cheats", "cheat_infinite_mp"},
+                                       {"Infinite Drive", "cheats", "cheat_infinite_drive"}};
+static const struct option multipliers[] = {{"EXP", "cheats", "cheat_exp_mult"},
+                                       {"Drop rate", "cheats", "cheat_drop_mult"}};
+static const struct option gameplay[] = {{"Tutorial HP", "gameplay", "tutorial_fight"},
+                                         {"Names", "gameplay", "names_in_text"},
+                                         {"Save labels", "gameplay", "save_difficulty"},
+                                         {"Friends mode", "character", "friends_mode"}};
+static Fn4 orig_message, orig_build, orig_input, orig_help, orig_open, orig_title, orig_tick, orig_tutorial;
+
+static u64 message(u64 id, u64 b, u64 c, u64 d) {
+    unsigned key = (unsigned)id & 0x7fff;
+    if (key == EXTRA_ID)
+        return (u64)extra;
+    if (key == HELP_ID)
+        return (u64)help;
+    const unsigned char *text = campaign_message((int)id);
+    if (text)
+        return (u64)text;
+    return (u64)names_display((int)id, (void *)orig_message(id, b, c, d));
+}
+static u64 widget(u64 menu, int row) { return rd64(rd64(menu + 0x28) + 8 * row); }
+static void label(int row, const char *s) {
+    rows[row][0] = 0x0b;
+    rows[row][1] = 76;
+    menu_encode(rows[row] + 2, s);
+    wr64(widget(active_list, row) + 0x1f8, (u64)rows[row]);
+}
+static void draw_page(void) {
+    static const char *const fixed[][4] = {
+        [HOME] = {"Character", "Cheats", "Controller", "More"},
+        [NETWORK] = {"Off", "Co-op", "PvP (Sandlot)", "Back"},
+        [MORE] = {"Display", "Gameplay", "About", "Back"},
+        [ROXAS_COSTUME] = {"Roxas (KH2)", "Roxas (HD)", "Back", ""},
+        [CHARACTER] = {"Roxas", "Xion", "Xion (hooded)", "Settings"},
+        [GAMEPLAY] = {"", "", "", "Back"},
+        [DISPLAY] = {"Roxas May Cry", "Xion Always Cries", "Axel Won't Cry", "Back"},
+        [CONTROLLER] = {"", "", "", "Back"},
+        [CHEATS] = {"", "", "", "Multipliers / Guide"},
+        [MULTIPLIERS] = {"", "", "Back", "Guide"},
+        [ABOUT] = {"Roxas May Cry", "Steam KH2FM", "Native build 88", "Back"}};
+    char text[64];
+    for (int i = 0; i < 4; i++) {
+        const char *s = "";
+        if(page==MULTIPLAYER){
+            if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
+            else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
+            s=text;
+        }else if (page == GUIDE) {
+            int start = reader.pos[reader.depth], count = guide_count(&reader);
+            if (i < 2 && start + i < count) {
+                s = guide_label(&reader, start + i);
+                if (strlen(s) > 24) {
+                    snprintf(text, sizeof text, "%.21s...", s);
+                    s = text;
+                }
+            }
+            if (i == 2) s = start ? "Previous" : "Back";
+            if (i == 3) s = start + 2 < count ? "Next" : "Back";
+        } else if ((page == CHEATS && i < 3) || (page == MULTIPLIERS && i < 2) || page == GAMEPLAY) {
+            const struct option *o = (page == CHEATS ? cheats : page == MULTIPLIERS ? multipliers : gameplay) + i;
+            int value = rmc_int(o->section, o->key);
+            if (page == MULTIPLIERS)
+                snprintf(text, sizeof text, "%s x%d", o->label, value);
+            else
+                snprintf(text, sizeof text, "%s: %s", o->label,
+                         page == GAMEPLAY && i == 1 ? (value ? "All" : "Menus") : (value ? "On" : "Off"));
+            s = text;
+        } else {
+            s = page==HOME && extras ? (i<2 ? fixed[HOME][i+2] : "") : page == HOME && from_title ? (i < 3 ? fixed[HOME][i+1] : "") : fixed[page][i];
+            /* The fourth row is Axel while his pack is installed; without it the row is "Settings", as before. */
+            if (page == CHARACTER && (i < 3 || look_available(3))) {
+                /* Axel with the chakram set: the row also names his weapon; confirming it while he is current switches it. */
+                if (i == 3 && look_weapon_ready())
+                    snprintf(text, sizeof text, "Axel: %s%s", look_weapon() ? "Chakrams" : "Keyblade",
+                             look_current() == 3 ? " (current)" : "");
+                else {
+                    int current = look_current();
+                    snprintf(text, sizeof text, "%s%s", characters[i],
+                             (current == i || (i == 0 && current == 4)) ? " (current)" : "");
+                }
+                s = text;
+            } else if (page == ROXAS_COSTUME && i < 2) {
+                snprintf(text,sizeof text,"%s%s",fixed[page][i],look_current()==(i?4:0)?" (current)":"");
+                s=text;
+            } else if (page == DISPLAY) {
+                /* the three title screens; a screen whose pack is missing is not offered */
+                snprintf(text, sizeof text, "%s%s", screens[i], !title_screen_available(i) ? " -" :
+                         title_screen() == i ? " (current)" : "");
+                s = text;
+            } else if (page == CONTROLLER && i < 3) {
+                menu_pad_text(text, sizeof text, i);
+                s = text;
+            }
+        }
+        if (RMC_ROXAS_ONLY && page==HOME && !from_title && i==0) s="Roxas costume";
+        if (!RMC_ROXAS_ONLY && page==MORE && i==3 && campaign_friends()) s="Co-op / PvP";
+        if (page==NETWORK && i==friends_network_mode) {
+            snprintf(text,sizeof text,"%s (current)",fixed[NETWORK][i]);
+            s=text;
+        }
+        label(i, s);
+    }
+}
+static const char *hint(void) {
+    if (page == GUIDE) {
+        static char caption[100];
+        int cursor=(int)call4(0x2f7fb0, active_list, 0, 0, 0);
+        int index=reader.pos[reader.depth]+cursor;
+        if (cursor>=0 && cursor<2 && index<guide_count(&reader)) {
+            const char *selected=guide_label(&reader,index);
+            if (reader.depth==2 || strlen(selected)>24) return selected;
+        }
+        snprintf(caption, sizeof caption, "%s   %d / %d", guide_heading(&reader),
+                 reader.pos[reader.depth]/2 + 1, (guide_count(&reader)+1)/2);
+        return caption;
+    }
+    if (feedback)
+        return feedback;
+    if (page == CHARACTER || page == ROXAS_COSTUME) {
+        const char *why = look_reason(!standalone);
+        if (page == ROXAS_COSTUME)
+            return why ? why : "Confirm to change Roxas costume";
+        if (!why && look_current() == 3 && look_weapon_ready() &&
+            (int)call4(0x2f7fb0, active_list, 0, 0, 0) == 3)
+            return "Confirm to switch weapon: Keyblade / Chakrams";
+        return why ? why : "Confirm to change character";
+    }
+    if (extras && page==HOME) return "Confirm to open settings";
+    if (extras && page==CHEATS) return "Cancel selects, Confirm goes back";
+    if (page == HOME)
+        return "LB / F1 Guide - Confirm to select";
+    if (page == CHEATS)
+        return "LB / F1 Guide - Cancel selects, Confirm goes back";
+    if (page == MORE)
+        return "Confirm to open a page";
+    if (page == ABOUT)
+        return "Build information";
+    if (page == DISPLAY)
+        return "Title screen - R3 / F7 on the title cycles";
+    if (page == MULTIPLIERS)
+        return "Cancel selects, Confirm goes back";
+    if (page == GAMEPLAY) {
+        static const char *const hints[] = {"Next tutorial fight", "Applies to player names",
+                                            "Next save list", "Other saves - Xion uses Sora moves"};
+        unsigned row = (unsigned)call4(0x2f7fb0, active_list, 0, 0, 0);
+        return row < 4 ? hints[row] : "Gameplay";
+    }
+    if (page == CONTROLLER)
+        return "Use Steam Input for controller mapping";
+    return "Roxas May Cry";
+}
+static void show_help(void) {
+    static const char *const headings[] = {
+        [HOME]="Settings", [MORE]="Settings", [CHARACTER]="Character", [CHEATS]="Cheats",
+        [DISPLAY]="Display", [GAMEPLAY]="Gameplay", [CONTROLLER]="Controller", [ABOUT]="About",
+        [NETWORK]="Co-op / PvP", [GUIDE]="Guide", [MULTIPLIERS]="Multipliers", [ROXAS_COSTUME]="Roxas"
+    };
+    char line[sizeof help];
+    if(page==MULTIPLAYER) snprintf(line,sizeof line,"%s / %s",mp_heading(),feedback?feedback:(mp.screen==MP_KEYS || mp.screen==MP_DIGIT)?mp.code:"Select a row");
+    else if(extras && (page==CHEATS || page==GUIDE || page==HOME)){
+        const char *tabs=page==CHEATS?"(CHEATS)  GUIDE  SETTINGS":page==GUIDE?"CHEATS  (GUIDE)  SETTINGS":"CHEATS  GUIDE  (SETTINGS)";
+        snprintf(line,sizeof line,"LB  %s  RB / %.76s",tabs,hint());
+    }else if (page == STOCK || page == GUIDE) snprintf(line, sizeof line, "%s", hint());
+    else snprintf(line, sizeof line, "%s / %s", headings[page], hint());
+    menu_encode(help, line);
+    call4(0x2fa1d0, 0x8000 | HELP_ID, 1, 0, 0);
+}
+static void enter(enum page next, int cursor) {
+    if (RMC_ROXAS_ONLY && next==CHARACTER) next=ROXAS_COSTUME;
+    page = next;
+    wr16(active_list + 4, (next == ROXAS_COSTUME || (next == HOME && from_title)) ? 3 : 4);
+    if (RMC_ROXAS_ONLY && (next==ROXAS_COSTUME || next==GAMEPLAY || next==DISPLAY))
+        wr16(active_list+4,next==DISPLAY?1:3);
+    if(next==HOME && extras) wr16(active_list+4,2);
+    if(next==MULTIPLAYER) wr16(active_list+4,mp_outcome?2:mp_count());
+    if (next == STOCK)
+        for (int i = 0; i < 4; i++)
+            wr64(widget(active_list, i) + 0x1f8, saved[i]);
+    else
+        draw_page();
+    call5(0x2f8c90, active_list, cursor, 1, 0, 2);
+}
+static u64 build(u64 a, u64 b, u64 c, u64 d) {
+    u64 result = orig_build(a, b, c, d);
+    if (rd32(data_at(0x900724)) != 3)
+        return result;
+    active_list = rd64(data_at(0xbef650));
+    stock_rows = rd16(active_list + 4);
+    if (stock_rows != 2 && stock_rows != 3)
+        rmc_fail("Unexpected save menu row count");
+    typedef void (*Row)(u64, int, int, int, u64, int, u64, u64);
+    Row add = (Row)rmc_site(0x2f8e20);
+    for (int i = stock_rows; i < 4; i++) {
+        menu_encode(extra, RMC_ROXAS_ONLY ? "Roxas costume" : "Change Character");
+        add(active_list, i, 0, 0, rd64(data_at(0xbef680)), 0x8000 | EXTRA_ID, data_at(0x5ba580),
+            data_at(0x5ba580) + 8);
+        call4(0x2f8db0, active_list, i, 0, UINT32_MAX);
+        u64 w = widget(active_list, i);
+        call4(0x166ba0, w, 0, 0, 0);
+        call4(0x1672c0, w, 0, 0, 0);
+    }
+    static unsigned char root_labels[2][32];
+    menu_encode(root_labels[0], RMC_ROXAS_ONLY ? "Roxas costume" : "Change Character");
+    menu_encode(root_labels[1], "Roxas May Cry");
+    for (int i = stock_rows; i < 4; i++)
+        wr64(widget(active_list, i) + 0x1f8, (u64)root_labels[i - stock_rows]);
+    for (int i = 0; i < 4; i++)
+        saved[i] = rd64(widget(active_list, i) + 0x1f8);
+    feedback = NULL;
+    if (!standalone) look_save_open();
+    reader=(struct guide_view){0};
+    enter(mp_direct ? MULTIPLAYER : direct_guide ? GUIDE : direct_cheats ? CHEATS : standalone ? HOME : STOCK, 0);
+    return result;
+}
+static u64 help_update(u64 a, u64 b, u64 c, u64 d) {
+    if (active_list && active_list == rd64(data_at(0xbef650)) && rd32(data_at(0x900724)) == 3 &&
+        !call4(0x2f5f30, 0, 0, 0, 0) &&
+        (page != STOCK || (int)call4(0x2f7fb0, active_list, 0, 0, 0) >= stock_rows)) {
+        show_help();
+        return 0;
+    }
+    return orig_help(a, b, c, d);
+}
+static int change_value(const struct option *o) {
+    int value = rmc_int(o->section, o->key);
+    if (page == MULTIPLIERS) {
+        static const int steps[] = {1, 2, 3, 5, 10, 1};
+        for (int i = 0; i < 5; i++)
+            if (value == steps[i]) {
+                value = steps[i + 1];
+                break;
+            }
+    } else
+        value = !value;
+    return settings_store(o->section, o->key, value);
+}
+static void return_to_parent(void) {
+    switch (page) {
+    case MULTIPLIERS: enter(CHEATS, 3); break;
+    case ROXAS_COSTUME: enter(RMC_ROXAS_ONLY ? (standalone ? HOME : STOCK) : CHARACTER, 0); break;
+    case NETWORK: enter(MORE, 3); break;
+    case DISPLAY: enter(MORE, 0); break;
+    case GAMEPLAY: enter(MORE, 1); break;
+    case ABOUT: enter(MORE, 2); break;
+    case MORE: enter(HOME, extras ? 1 : from_title ? 2 : 3); break;
+    case CONTROLLER: enter(HOME, extras ? 0 : from_title ? 1 : 2); break;
+    case CHEATS: enter(HOME, from_title ? 0 : 1); break;
+    case HOME: enter(STOCK, 3); break;
+    case CHARACTER:
+        if (standalone) enter(HOME, 0);
+        else enter(STOCK, stock_rows);
+        break;
+    default: break;
+    }
+}
+static int select_row(int row) {
+    if (row == -1 || (row < 0 && row != -2 && row != -4))
+        return row;
+    if (row >= 4)
+        return -1;
+    if (RMC_ROXAS_ONLY && ((page==GAMEPLAY && row==3) || (page==DISPLAY && row>0) ||
+        (page==CHARACTER && (row==1 || row==2)))) return -1;
+    feedback = NULL;
+    if (page == STOCK) {
+        if (row < stock_rows)
+            return row;
+        enter(row == stock_rows ? CHARACTER : HOME, 0);
+    }else if(page==MULTIPLAYER){
+        if(mp_outcome){
+            if(row<0){wr8(data_at(0xabac5a),1);return -2;}
+            if(!mp_joined && row==1){mp_next_round();return -2;}
+            return -1;
+        }
+        if(row<0){if(!mp_back()) return -2;}
+        else{
+            enum mp_page from=mp.screen;
+            enum mp_action action=mp_select(row);
+#ifdef _WIN32
+            if(action==MP_CREATE){
+                unsigned char bytes[8];
+                if(BCryptGenRandom(NULL,bytes,sizeof bytes,BCRYPT_USE_SYSTEM_PREFERRED_RNG)) feedback="Invite unavailable";
+                else{
+                    mp_invite(bytes);
+                }
+            }else if(action==MP_CONNECT){
+                int guest=mp.screen==MP_JOIN;
+                mp_local=mp.fighter;
+                if(guest && !mp_decode()) feedback="Invalid invite";
+                else{
+                    if(guest || !mp.coop){
+                        FILE *f=open_packed("arena-start.bin");
+                        int ok=f && fread(arena_start,1,sizeof arena_start,f)==sizeof arena_start && fgetc(f)==EOF;
+                        if(f) fclose(f);
+                        if(ok){
+                            unsigned crc=rd32(data_at(0x745170));
+                            ok=!!(call4(0x2ecc00,(uintptr_t)arena_start,0,0,0)&255);
+                            wr32(data_at(0x745170),crc);
+                        }
+                        if(!ok || memcmp(arena_start,"KH2J\x3a\0\0\0",8)) feedback="Invalid arena data";
+                    }
+                    if(!feedback && mp.screen!=MP_OPTIONS && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
+                    if(!feedback && mp.screen==MP_OPTIONS &&
+                       (!roster_load(0,mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
+                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
+                }
+            }
+#else
+            (void)action;
+#endif
+            if(mp.screen==from){enter(MULTIPLAYER,row);return -1;}
+        }
+        enter(MULTIPLAYER,0);
+    } else if (page == GUIDE) {
+        int *start = &reader.pos[reader.depth], count = guide_count(&reader);
+        if (row < 0 || (row == 2 && !*start) || (row == 3 && *start + 2 >= count)) {
+            if (reader.depth) --reader.depth;
+            else if (direct_guide || extras) return row < 0 ? row : -2;
+            else enter(guide_parent, guide_return_row);
+        } else if (row == 2) *start -= 2;
+        else if (row == 3) *start += 2;
+        else if (*start + row < count) guide_select(&reader, *start + row);
+        if (page == GUIDE) enter(GUIDE, 0);
+    } else if (row < 0) {
+        if ((page == HOME && standalone) || (page == CHEATS && (extras || direct_cheats)))
+            return row;
+        return_to_parent();
+    } else if (page == HOME || page == MORE) {
+        static const enum page links[][4] = {{CHARACTER, CHEATS, CONTROLLER, MORE},
+                                             {DISPLAY, GAMEPLAY, ABOUT, HOME}};
+        if (page==HOME && from_title) { row+=extras?2:1; if(row>3) return -1; }
+        if (!RMC_ROXAS_ONLY && page==MORE && row==3 && campaign_friends()) enter(NETWORK,friends_network_mode);
+        else if (page==MORE && row==3) return_to_parent();
+        else enter(links[page == MORE][row], 0);
+    } else if (page==NETWORK) {
+        if (RMC_ROXAS_ONLY || !campaign_friends() || row==3) enter(MORE,3);
+        else friends_network_mode=row;
+    } else if (page == CHARACTER) {
+        if (row==0 && look_available(4)) enter(ROXAS_COSTUME,look_current()==4);
+        else if (row == 3 && !look_available(3))
+            enter(HOME, 0);
+        else if (row == 3 && look_current() == 3 && look_weapon_ready())
+            feedback = look_weapon_set(!look_weapon(), !standalone);
+        else
+            feedback = look_request(row, !standalone);
+    } else if (page == ROXAS_COSTUME) {
+        if(row<2) feedback=look_request(row?4:0,!standalone);
+        else enter(RMC_ROXAS_ONLY ? (standalone ? HOME : STOCK) : CHARACTER,0);
+    } else if (page == CHEATS && row == 3) {
+        enter(MULTIPLIERS, 0);
+    } else if (page == MULTIPLIERS && row == 3) {
+        guide_parent=page; guide_return_row=row;
+        reader=(struct guide_view){0};
+        enter(GUIDE, 0);
+    } else if (page == MULTIPLIERS && row >= 2) {
+        enter(CHEATS, 3);
+    } else if (page == CHEATS || page == GAMEPLAY || page == MULTIPLIERS) {
+        if (!change_value((page == CHEATS ? cheats : page == MULTIPLIERS ? multipliers : gameplay) + row))
+            feedback = "Could not save rmc.ini";
+    } else if (page == DISPLAY) {
+        if (!title_screen_available(row))
+            feedback = "Missing character pack";
+        else if (!title_screen_select(row))
+            feedback = "Could not save rmc.ini";
+    } else if (row == 3)
+        return_to_parent();
+    call4(0x2eb740, row < 0 ? 3 : 2, 1, 0, 0);
+    if (page != STOCK) {
+        draw_page();
+        show_help();
+    }
+    return -1;
+}
+/* Save-list action 4 returns the selected row. Action 8 returns -2. */
+static int menu_selection(int row) {
+    if (page == CHEATS || page == MULTIPLIERS || page == GUIDE || page==MULTIPLAYER) {
+        if (row >= 0) return -2;
+        if (row == -2) return (int)call4(0x2f7fb0, active_list, 0, 0, 0);
+    }
+    return row;
+}
+static int switch_extras_tab(int forward){
+    static const enum page tabs[]={CHEATS, GUIDE, HOME};
+    for(int i=0;extras && i<3;i++){
+        if(page!=tabs[i]) continue;
+        enter(tabs[(i+(forward?1:2))%3],0);
+        call4(0x2eb740,1,1,0,0);
+        show_help();
+        return 1;
+    }
+    return 0;
+}
+static u64 input(u64 list, u64 b, u64 c, u64 d) {
+    uintptr_t caller = (uintptr_t)__builtin_return_address(0);
+    int row = (int)orig_input(list, b, c, d);
+    if(mp_joined && mp_notice && !mp_outcome && page==MULTIPLAYER && list==active_list){mp_notice=0;return (u32)-2;}
+    if (caller != data_at(0x2e9ebf) || list != active_list || rd32(data_at(0x900724)) != 3)
+        return (u32)row;
+    int guide_key=menu_buttons()==0x100 || menu_key(3);
+    int press=guide_key && !guide_held;
+    guide_held=guide_key;
+    static int right_held;
+    int right=menu_buttons()==0x200 || menu_key(1);
+    int forward=right && !right_held;
+    right_held=right;
+    if((press || forward) && switch_extras_tab(forward)) return (u32)-1;
+    if (press && (page==HOME || page==CHEATS)) {
+        guide_parent=page;
+        guide_return_row=(int)call4(0x2f7fb0, active_list, 0, 0, 0);
+        direct_guide=0;
+        reader=(struct guide_view){0};
+        enter(GUIDE, 0);
+        call4(0x2eb740, 2, 1, 0, 0);
+        show_help();
+        return (u32)-1;
+    }
+    if (page == CONTROLLER && row == -1)
+        draw_page();
+    return (u32)select_row(menu_selection(row));
+}
+static Fn4 orig_start_task,orig_draw_pass;
+static u64 start_task;
+static int clean_camp_frame;
+
+static u64 start_loop(u64 task,u64 b,u64 c,u64 d) {
+    start_task=task;
+    u64 result=orig_start_task(task,b,c,d);
+    start_task=0;
+    return result;
+}
+
+/* owner 2026-11-25: the HP gauge and its ring above Axel's HUD portrait (the iOS port's runtime/aspect.c
+ * kh_hud_order_apply does the same).  The dk loop draws a pass in list order, and the player gauge's face dk::FACE
+ * is drawn after the HP bar dk::GAUGE_ONE and its ring dk::CIRCLE_MASK / dk::SECTOR_MASK (all dk group 3), so Axel's
+ * hair covers the HP arc.  For the Axel look only, the face is relinked in front of the first gauge piece just before
+ * the pass and the three links are put back after it; every other look never reads the list.  List as in the clean-camp
+ * walk above: [task+0x18] manager, [manager+0x18] first object (no id names it), [obj+0xc] next id, 0 = end. */
+#define RMC_VT(rva)   ((u64)(uintptr_t)rmc_base+(u64)(rva))   /* the loader's image base (rmc.h), not a fixed address */
+#define RMC_VT_FACE   RMC_VT(0x5b2048u)   /* dk::FACE: the portrait */
+#define RMC_VT_CIRCLE RMC_VT(0x5b2018u)   /* dk::CIRCLE_MASK: the face ring */
+#define RMC_VT_GAUGE  RMC_VT(0x5b2078u)   /* dk::GAUGE_ONE: the HP / MP / Drive bars */
+#define RMC_VT_SECTOR RMC_VT(0x5b1fe8u)   /* dk::SECTOR_MASK: a mask quad of the face gauge */
+#define RMC_HUD_MAX 256
+static int gauge_piece(u64 vt) { return vt==RMC_VT_GAUGE || vt==RMC_VT_CIRCLE || vt==RMC_VT_SECTOR; }
+/* undo[n] = {node, the +0xc id it had}; returns the number of links written (0 = the list was not touched) */
+static int hud_order_axel(u64 task,u64 undo[3][2]) {
+    int nundo=0;
+    if (look_current()!=3) return 0;                       /* the Axel look only */
+    u64 manager=rd64(task+0x18); if (!manager) return 0;
+    u64 head=rd64(manager+0x18); if (!head) return 0;
+    u64 obj[RMC_HUD_MAX]; u32 inid[RMC_HUD_MAX]; int n=0;
+    for (u64 o=head,id=0;o && n<RMC_HUD_MAX;) {
+        obj[n]=o; inid[n]=id; ++n;
+        u32 next=rd32(o+0xc); if (!next) break;
+        u64 nx=call4(0x4ad270,next,0,0,0); if (nx==o) return 0;
+        o=nx; id=next;
+    }
+    int f=-1,g=-1;
+    for (int i=0;i<n;++i) {
+        u64 vt=rd64(obj[i]); u32 group=rd32(obj[i]+0x14);
+        if (group!=3) continue;                            /* the player gauges only (party: groups 4 / 5) */
+        if (vt==RMC_VT_FACE) { if (f<0) f=i; }
+        else if (gauge_piece(vt)) { if (g<0) g=i; }
+    }
+    if (f<0 || g<1 || f<g) return 0;                       /* the face already first, or the first object has no id */
+    u32 fid=inid[f], gid=inid[g], fnext=rd32(obj[f]+0xc);
+    int fprev=f-1, gprev=g-1;
+    undo[0][0]=obj[gprev]; undo[0][1]=rd32(obj[gprev]+0xc); nundo=1;
+    wr32(obj[gprev]+0xc,fid);
+    undo[1][0]=obj[f]; undo[1][1]=fnext; nundo=2;
+    wr32(obj[f]+0xc,gid);
+    undo[2][0]=obj[fprev]; undo[2][1]=rd32(obj[fprev]+0xc); nundo=3;
+    wr32(obj[fprev]+0xc,fnext);
+    return nundo;
+}
+
+/* Each frame rebuilds this draw queue after updating the permanent DK objects. */
+static u64 draw_pass(u64 task,u64 b,u64 c,u64 d) {
+    if (clean_camp_frame) {
+        u64 manager=rd64(task+0x18),prev=0;
+        for (u64 obj=rd64(manager+0x18);obj;) {
+            u32 next=rd32(obj+0xc),group=rd32(obj+0x14);
+            u64 following=call4(0x4ad270,next,0,0,0);
+            if (group==1 || group==2) {
+                if (prev) wr32(prev+0xc,next);
+                else wr64(manager+0x18,following);
+            } else prev=obj;
+            obj=following;
+        }
+    }
+    u64 undo[3][2]; int nundo=hud_order_axel(task,undo);
+    u64 result=orig_draw_pass(task,b,c,d);
+    while (nundo) { --nundo; wr32(undo[nundo][0]+0xc,(u32)undo[nundo][1]); }
+    return result;
+}
+static u64 open_menu(u64 id, u64 mode, u64 c, u64 d) {
+    uintptr_t caller = (uintptr_t)__builtin_return_address(0);
+    if (caller == data_at(0x15731e) && !id && ((menu_buttons() & 0x40) || menu_key(0))) {
+        opening = 1;
+        id = 1;
+        mode = 0;
+    }
+    if (caller==data_at(0x15731e) && !id && start_task) {
+        clean_camp_frame=1;
+        call4(0x150060,start_task,0,0,0);
+        clean_camp_frame=0;
+    }
+    campaign_handback();
+    standalone = opening && id == 1;
+    from_title = standalone && opening >= 2;
+    direct_cheats = standalone && opening == 3;
+    direct_guide = standalone && opening == 4;
+    extras=title_has_extras() && (direct_cheats || direct_guide);
+    mp_direct=standalone && opening==5;
+    if(mp_direct) mp.screen=MP_HOME;
+    opening = 0;
+    active_list = 0;
+    page = STOCK;
+    return orig_open(id, mode, c, d);
+}
+static Fn4 orig_theater_refresh;
+static u64 title_rows(u64 a,u64 b,u64 c,u64 d){
+    (void)a; (void)b; (void)c; (void)d;
+    wr8(data_at(0xb0d54d),title_prepared_rows()>=4);
+    return 0;
+}
+static Fn4 original_cursor_group;
+static u64 cursor_group(u64 a,u64 b,u64 c,u64 d){
+    if(title_prepared_rows()==5 && rd32(data_at(0xb1d5e4))==4) return 0;
+    return original_cursor_group(a,b,c,d);
+}
+static u64 title(u64 a, u64 b, u64 c, u64 d) {
+    static int held, art_held;
+    unsigned buttons=menu_buttons();
+    /* R3 alone (XInput right thumb, 0x0080) or F7 on the title's list cycles the title screen; the screens layout
+     * shows it at once (logo.c draw_layout), the per-screen aliases at the next title load */
+    int art=buttons==0x80 || menu_key(2);
+    if (art && !art_held && !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) &&
+        rd64(data_at(0xb1d5d8)))
+        title_screen_cycle();
+    art_held=art;
+    int key = (buttons & 0x200) || menu_key(1);
+    int press = key && !held;
+    held = key;
+    int menu_up = !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) && rd64(data_at(0xb1d5d8));
+    int prepared=title_prepared_rows();
+    if(menu_up && mp_seen_field) mp_cleanup();
+    if(menu_up && (prepared==5 || title_has_extras())){
+        wr32(data_at(0xb1d5f0),prepared);
+        if(mp_departure){
+            if(rd8(data_at(0xbf31a8))&8){mp_cleanup();return 0;}
+            wr32(data_at(0xb1d5f4),0);
+            if(!mp.coop && ((!mp_joined && mp_partner<0) || (mp_joined && !mp_room))) return 0;
+            if(mp.coop && mp_joined && !mp_room) return 0;
+            mp_departure=0;
+
+            uintptr_t save=data_at(0x9a98b0);
+
+            int partner=mp.coop?1:mp_joined?mp_local:mp_partner;
+            uintptr_t row=call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0);
+            uintptr_t ally=call4(0x3e0f10,0x63,0,0,0),model=call4(0x3e0f10,partner==0?0xa41:0x428,0,0,0);
+            if(!row || !ally || !model){mp_cleanup();return 0;}
+            mp_slot=row;memcpy(mp_old_row,(void *)row,96);
+            memcpy((void *)(row+4),(void *)(ally+4),92);
+            memcpy((void *)(row+8),(void *)(model+8),64);
+            memcpy((void *)(row+88),(void *)(model+88),8);
+            if(practice && partner>=3){
+                if(mp.level){
+                    uintptr_t boss=call4(0x3e0f10,practice_boss[partner],0,0,0);
+                    if(!boss){mp_cleanup();return 0;}
+                    memcpy((void *)(row+4),(void *)(boss+4),92);
+                }else{
+                    snprintf((char *)(row+8),32,"AG_%s",mp_objects[partner]);
+                    snprintf((char *)(row+40),32,"AR_%s.mset",mp_objects[partner]);
+                }
+            }
+            if(practice && mp.fighter>=3){
+                practice_player=call4(0x3e0f10,0x54,0,0,0);
+                if(!practice_player){mp_cleanup();return 0;}
+                memcpy(practice_names,(void *)(practice_player+8),64);
+                snprintf((char *)(practice_player+8),32,"AR_%s",mp_objects[mp.fighter]);
+                snprintf((char *)(practice_player+40),32,"AR_%s.mset",mp_objects[mp.fighter]);
+            }
+            if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
+
+            if(mp.coop && !mp_joined){
+                wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);
+            }
+            memcpy((void *)save,arena_start,sizeof arena_start);
+            wr16(save+12,mp.coop?mp_room:mp_places[mp.arena]);
+            look_reset();
+            wr32(save+0x419c,0x46410000u|((mp.fighter==2?3:mp.fighter>=3?0:mp.fighter)<<9));
+            call4(0x3a05f0,0,0,0,0);call4(0x2e5000,0,0,0,0);
+            wr32(data_at(0xb1d5e0),1);
+            wr32(rd64(data_at(0x79cf00))+0x27c,1);
+            uintptr_t layout=rd64(data_at(0xb1d5d0));
+            ((Fn4)rd64(rd64(layout)+0x20))(layout,0,0,0);
+            return 1;
+        }
+    }
+    unsigned mapped=prepared && menu_up ? rd8(data_at(0xbf31a8)) : 0;
+    unsigned cursor=rd32(data_at(0xb1d5e4));
+    int picked=prepared && menu_up && rd32(data_at(0xb1d5f0))==(unsigned)prepared &&
+        cursor>=2 && cursor<(unsigned)prepared && (mapped & 0x34)==4;
+    int guide_key = buttons == 0x100 || menu_key(3);
+    int guide_press = menu_up && guide_key && !guide_held;
+    guide_held = guide_key;
+    if ((press && menu_up) || picked || guide_press) {
+        if(picked){
+            call4(0x101f60,0,0,0,0);
+            call4(0x2eb740,8,1,0,0);
+        }
+        if(picked && title_has_extras()) opening=cursor==2?5:3;
+        else opening = picked && cursor==4 ? 5 : guide_press || (picked && cursor==3) ? 4 : picked ? 3 : 2;
+        call4(0x2e4950, 1, 0, 0, 0);
+        return 0;
+    }
+    u64 result=orig_title(a,b,c,d);
+    if(prepared==5 && rd32(data_at(0xb1d5e4))==4) wr32(data_at(0xb1d5e8),4);
+    return result;
+}
+static void mp_cleanup(void){
+    if(mp_slot && mp_slot==call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0))
+        memcpy((void *)mp_slot,mp_old_row,96);
+    if(practice_player){memcpy((void *)(practice_player+8),practice_names,64);practice_player=0;}
+    practice=practice_reset=0;practice_cpu=0;mp_slot=0;
+    pc_session=mp_seen_field=pc_arena=mp_outcome=mp_notice=mp_departure=0;
+#ifdef _WIN32
+    extern void coop_menu_close(void);
+    coop_menu_close();
+#endif
+}
+#ifdef _WIN32
+int practice_live(uintptr_t);
+void practice_companion(uintptr_t,uintptr_t,char);
+int practice_mp(void){return practice && (mp.unlimited&2);}
+int practice_frame(void){
+    static unsigned frame,previous;
+    if(!practice)return 0;
+    if(mp_departure || mp_outcome || rd8(data_at(0x9006b0)) || rd16(data_at(0x717008))!=mp_places[mp.arena])return 1;
+    uintptr_t host=rd64(data_at(0x2a11100)),cpu=rd64(data_at(0x2a239b0));
+    if(mp.level && mp.cpu>=3){
+        cpu=rd64(data_at(0x2a171c8));
+        for(int k=0;cpu && k<512;k++){
+            if(call4(0x4ad270,rd32(cpu+8),0,0,0)==mp_slot)break;
+            u32 next=rd32(cpu+0xa90);
+            cpu=next && k<511?call4(0x4ad270,next,0,0,0):0;
+        }
+    }
+    if(!practice_live(host) || cpu==host || !practice_live(cpu))return 1;
+    practice_cpu=cpu;
+    ++frame;
+    unsigned reset=menu_buttons()&0x80;
+    int reset_now=practice_reset || (reset && !previous);
+    if(!mp_until){
+        if(!practice_reset){
+            memcpy(arena_positions[0],(void *)(host+0x670),12);
+            memcpy(arena_positions[1],(void *)(cpu+0x670),12);
+        }
+    }
+    if(reset_now){
+        memcpy((void *)(host+0x670),arena_positions[0],12);
+        memcpy((void *)(cpu+0x670),arena_positions[1],12);
+        if(mp_until){
+            mp_life[0]=mp_life[1]=PRACTICE_HP;
+            if(mp.level && mp.practice_time) mp_until=GetTickCount64()+1000ULL*mp_seconds[mp.practice_time-1];
+        }
+        practice_reset=0;
+    }
+    if(!mp_until || reset_now){
+        for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
+    }
+    previous=reset;
+    mp_pc_round(GetTickCount64());
+    wr32(cpu+0x4dc,2);
+    roster_step(0,host,cpu,practice_key(),frame);
+    if(!mp.level){
+        memcpy((void *)(cpu+0x670),arena_positions[1],12);
+        roster_step(1,cpu,host,'.',frame);
+    }
+    if(mp.cpu<3){
+        float x=roster_float(host+0x670)-roster_float(cpu+0x670);
+        float z=roster_float(host+0x678)-roster_float(cpu+0x678);
+        char key='.';
+        if(mp.level)key=fabsf(x)>55 || fabsf(z)>55?(fabsf(x)>fabsf(z)?(x>0?'D':'A'):(z>0?'W':'S')):
+            frame%(mp.level==1?120:mp.level==2?72:45)==0?'F':'.';
+        practice_companion(host,cpu,key);
+    }
+    uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
+    wr32(sheet+4,PRACTICE_HP);wr32(other+4,PRACTICE_HP);
+    /* Retain a live actor for the results menu and the rematch. */
+    wr32(sheet,mp_life[0]>0?mp_life[0]:1);wr32(other,mp_life[1]>0?mp_life[1]:1);
+    if(mp.unlimited&2)wr32(sheet+0x180,rd32(sheet+0x184));
+    if(mp.unlimited&4){
+        wr8(sheet+0x1b1,rd8(sheet+0x1b2));wr8(sheet+0x1b0,100);
+        if(rd8(sheet+0x1af)==2)wr32(sheet+0x1b4,rd32(sheet+0x1b8));
+    }
+    return 1;
+}
+#endif
+static u64 tick(u64 a, u64 b, u64 c, u64 d) {
+    if(pc_session && !practice && !mp_departure && rd64(data_at(0x2a11100))) mp_seen_field=1;
+    if(mp_outcome && !mp_notice && !rd8(data_at(0x9006b0))){
+        mp_notice=1; opening=5;
+        call4(0x2e4950,1,0,0,0);
+    }
+    if(!mp_outcome && mp_notice && !rd8(data_at(0x9006b0))) mp_notice=0;
+    campaign_frame();
+    cheats_frame();
+    look_frame();
+    names_refresh();
+    return orig_tick(a, b, c, d);
+}
+static u64 tutorial(u64 args, u64 b, u64 c, u64 d) {
+    u64 actor = 0;
+    u64 place = data_at(0x717008);
+    if (rd16(place) == 0x0312 && rd16(place + 6) == 0x1301 && rd32(args + 8) == 130 &&
+        rmc_int("gameplay", "tutorial_fight")) {
+        u64 ref = call4(0x4ad270, rd32(args), 0, 0, 0);
+        if (ref)
+            actor = call4(0x4ad270, rd32(ref + 4), 0, 0, 0);
+    }
+    u64 result = orig_tutorial(args, b, c, d);
+    if (actor) {
+        u64 sheet = rd64(actor + 0x5c0), enemy = call4(0x3ebf30, 135, 0, 0, 0),
+            level = call4(0x3ee8c0, 0, 0, 0, 0);
+        if (sheet && enemy && rd16(enemy) == 135 && level) {
+            u32 hp = ((u32)rd16(enemy + 4) * rd16(level) + 99) / 100;
+            if (hp) {
+                wr32(sheet, hp);
+                wr32(sheet + 4, hp);
+            }
+        }
+    }
+    return result;
+}
+void settings_plan(void) {
+    if (memcmp(rmc_site(0x321fba), "\xba\x04\x00\x00\x00", 5))
+        rmc_fail("Steam save list capacity mismatch");
+    rmc_hook(0x2eb490, build, (void **)&orig_build);
+    rmc_hook(0x2eb620, help_update, (void **)&orig_help);
+    rmc_hook(0x2f9440, input, (void **)&orig_input);
+    rmc_hook(0x1572b0,start_loop,(void **)&orig_start_task);
+    rmc_hook(0x166640,draw_pass,(void **)&orig_draw_pass);
+    rmc_hook(0x2e4950, open_menu, (void **)&orig_open);
+    rmc_hook(0x2b3d20,cursor_group,(void **)&original_cursor_group);
+    rmc_hook(0x2b3400, title_rows, (void **)&orig_theater_refresh);
+    rmc_hook(0x2b35a0, title, (void **)&orig_title);
+    rmc_hook(0x3ad9a0, message, (void **)&orig_message);
+    rmc_hook(0x105e10, tick, (void **)&orig_tick);
+    rmc_hook(0x431a70, tutorial, (void **)&orig_tutorial);
+}

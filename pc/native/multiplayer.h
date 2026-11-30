@@ -1,0 +1,147 @@
+/* Shared by the phone panel and the four native PC save-list widgets. */
+#pragma once
+#include <stdio.h>
+#include <string.h>
+enum mp_page { MP_HOME, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_VERSUS, MP_PRACTICE, MP_OPTIONS };
+enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
+#include "arena_roster.h"
+static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum"};
+static const unsigned short mp_places[]={0x0402,0x0502,0x0006};
+static const int mp_hp[]={40,80,120}, mp_seconds[]={30,60,120};
+enum { PRACTICE_HP=360 };
+static const char mp_hex[]="0123456789abcdef";
+static struct {
+    enum mp_page screen;
+    int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time;
+    char code[17];
+} mp;
+static inline int practice_action(unsigned buttons,int direction){
+    return buttons&0x200?'L':buttons&0x100?(direction=='.'?'G':'E'):
+           buttons&0x8000?'T':buttons&0x4000?'U':buttons&0x2000?'F':buttons&0x1000?'J':direction;
+}
+/* The final three hexadecimal digits encode the host's settings in mixed radix. */
+static void mp_invite(const unsigned char bytes[8]){
+    for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
+    unsigned config=((((mp.fighter*3+mp.arena)*3+mp.rounds)*3+mp.hp)*3+mp.time)*2+mp.coop;
+    snprintf(mp.code+13,4,"%03x",config);
+    mp.screen=MP_HOST;
+}
+static int mp_decode(void){
+    unsigned cfg;
+    if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1 || cfg>=162*3) return 0;
+    mp.coop=cfg%2; cfg/=2;
+    mp.time=cfg%3; cfg/=3;
+    mp.hp=cfg%3; cfg/=3;
+    mp.rounds=cfg%3; cfg/=3;
+    mp.arena=cfg%3; mp.fighter=cfg/3;
+    return 1;
+}
+static const char *mp_heading(void){
+    static const char *const titles[]={"Multiplayer","Versus Arena","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Versus Arena","Practice","Practice options"};
+    return titles[mp.screen];
+}
+static int mp_count(void){
+    static const int counts[]={2,4,4,2,2,4,4,2,2,4,4};
+    return counts[mp.screen];
+}
+static void mp_label(int row,char *s,size_t n){
+    static const char *const keys[]={"0  1  2  3","4  5  6  7","8  9  a  b","c  d  e  f"};
+    switch(mp.screen){
+    case MP_VERSUS: snprintf(s,n,"%s",row?"Network versus":"Practice"); break;
+    case MP_PRACTICE:
+        if(row==0) snprintf(s,n,"Player  %s",mp_fighters[mp.fighter]);
+        if(row==1) snprintf(s,n,"CPU  %s",mp_fighters[mp.cpu]);
+        if(row==2) snprintf(s,n,"Arena  %s",mp_arenas[mp.arena]);
+        if(row==3) snprintf(s,n,"Options / Start");
+        break;
+    case MP_OPTIONS:
+        if(row==0) snprintf(s,n,"CPU  %s",((const char *[]){"Combo Dummy","Easy","Normal","Hard"})[mp.level]);
+        if(row==1) snprintf(s,n,"Infinite  %s",((const char *[]){"Off","HP","MP","HP + MP","Drive","HP + Drive","MP + Drive","All"})[mp.unlimited]);
+        if(row==2){
+            if(!mp.level || !mp.practice_time) snprintf(s,n,"Time  Off");
+            else snprintf(s,n,"Time  %d sec",mp_seconds[mp.practice_time-1]);
+        }
+        if(row==3) snprintf(s,n,"Start practice");
+        break;
+    case MP_HOME: snprintf(s,n,"%s",row?"Co-op":"Versus Arena"); break;
+    case MP_SETUP:
+        if(row==0) snprintf(s,n,"%s",mp_fighters[mp.fighter]);
+        else if(row==1) snprintf(s,n,"%s",mp_arenas[mp.arena]);
+        else snprintf(s,n,"%s",row==2?"Rules":"Host / Join");
+        break;
+    case MP_RULES:
+        if(row==0) snprintf(s,n,"Rounds  %d",mp.rounds+1);
+        if(row==1) snprintf(s,n,"HP  %d",mp_hp[mp.hp]);
+        if(row==2) snprintf(s,n,"Time  %d sec",mp_seconds[mp.time]);
+        if(row==3) snprintf(s,n,"Done");
+        break;
+    case MP_ROLE: snprintf(s,n,"%s",row?"Join by code":mp.coop?"Host from save":"Host arena"); break;
+    case MP_HOST: case MP_JOIN:
+        snprintf(s,n,"%s",row?(mp.coop?(mp.screen==MP_JOIN?"Join host":"Choose save"):"Enter arena"):mp.code);
+        break;
+    case MP_KEYS: snprintf(s,n,"%s",keys[row]); break;
+    case MP_DIGIT: snprintf(s,n,"%c",mp_hex[4*mp.bank+row]); break;
+    }
+}
+static enum mp_action mp_select(int row){
+    switch(mp.screen){
+    case MP_HOME: if(row && mp.fighter>=3)mp.fighter=0; mp.coop=row; mp.screen=row?MP_ROLE:MP_VERSUS; break;
+    case MP_VERSUS: if(row && mp.fighter>=3) mp.fighter=0; mp.screen=row?MP_SETUP:MP_PRACTICE; break;
+    case MP_PRACTICE:
+        if(row==0) mp.fighter=mp_next(mp.fighter);
+        if(row==1) mp.cpu=mp_next(mp.cpu);
+        if(row==2) mp.arena=(mp.arena+1)%3;
+        if(row==3) mp.screen=MP_OPTIONS;
+        break;
+    case MP_OPTIONS:
+        if(row==0) mp.level=(mp.level+1)%4;
+        if(row==1) mp.unlimited=(mp.unlimited+1)%8;
+        if(row==2 && mp.level) mp.practice_time=(mp.practice_time+1)%4;
+        if(row==3) return MP_CONNECT;
+        break;
+    case MP_SETUP:
+        if(row==0) mp.fighter=(mp.fighter+1)%3;
+        if(row==1) mp.arena=(mp.arena+1)%3;
+        if(row==2) mp.screen=MP_RULES;
+        if(row==3) mp.screen=MP_ROLE;
+        break;
+    case MP_RULES:
+        if(row==0) mp.rounds=(mp.rounds+1)%3;
+        if(row==1) mp.hp=(mp.hp+1)%3;
+        if(row==2) mp.time=(mp.time+1)%3;
+        if(row==3) mp.screen=MP_SETUP;
+        break;
+    case MP_ROLE:
+        mp.code[0]=0;
+        if(!row) return MP_CREATE;
+        mp.screen=MP_KEYS; break;
+    case MP_KEYS: mp.bank=row; mp.screen=MP_DIGIT; break;
+    case MP_DIGIT:{
+        size_t pos=strlen(mp.code);
+        if(pos<16){mp.code[pos]=mp_hex[4*mp.bank+row];mp.code[pos+1]=0;}
+        mp.screen=pos==15?MP_JOIN:MP_KEYS; break;
+    }
+    case MP_HOST: case MP_JOIN: if(row) return MP_CONNECT; break;
+    }
+    return MP_STAY;
+}
+static int mp_back(void){
+    switch(mp.screen){
+    case MP_HOME: return 0;
+    case MP_OPTIONS: mp.screen=MP_PRACTICE; break;
+    case MP_PRACTICE: case MP_SETUP: mp.screen=MP_VERSUS; break;
+    case MP_VERSUS: mp.screen=MP_HOME; break;
+    case MP_RULES: mp.screen=MP_SETUP; break;
+    case MP_ROLE: mp.screen=mp.coop?MP_HOME:MP_SETUP; break;
+    case MP_HOST: mp.screen=MP_ROLE; break;
+    case MP_JOIN: mp.screen=MP_KEYS; mp.code[15]=0; break;
+    case MP_KEYS:
+        if(*mp.code) mp.code[strlen(mp.code)-1]=0;
+        else mp.screen=MP_ROLE;
+        break;
+    case MP_DIGIT: mp.screen=MP_KEYS; break;
+    }
+    return 1;
+}
+
+static const unsigned practice_boss[]={0,0,0,0x51,0x6c9,0x3e5,0x5f8,0x8f7,0x646,0x951,0x8b6,0x96f,0x962,0x923,0x935,0x63c,0x933,0x97b,0x622,0x936};
