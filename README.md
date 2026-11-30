@@ -1,19 +1,21 @@
 # Friends May Cry
 
-Friends May Cry is a Kingdom Hearts II Final Mix fan project. Friends Are Everything is the campaign. The Windows OpenKH preview includes the campaign and offline Arena Practice. The native build carries the newer Arena modes.
+Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds playable Xion and Axel with their own movesets, character switching in Friends Are Everything, and Arena. The Windows OpenKH preview includes offline Arena Practice. The native build carries the newer Arena modes.
 
 **[Download OpenKH ZIP 0.1.1](https://vyvanse.beer/downloads/friends-may-cry-v0.1.1-openkh.zip)** (1.23 GiB)
 
 ## Install with OpenKH
 
 1. Set up OpenKH Mods Manager for the Steam PC release of KH2 Final Mix. Install Panacea and extract your game data in the setup wizard. [OpenKH Mods Manager documentation](https://openkh.dev/tool/GUI.ModsManager/)
-2. Back up your saves. Add the ZIP as a local mod. Disable Roxas May Cry, older Friends builds, and their separate overlays.
+2. Back up your saves. Add the ZIP as a local mod. It includes the Roxas May Cry base, so disable standalone Roxas May Cry, older Friends builds, and their separate overlays.
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. For offline practice with 20 fighter selections, open **Multiplayer → Versus Arena → Practice**.
 
 This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `6b04013934211e5c9914c69b8b19b66e21e299488216a1cd61d5e65e0ae565fd`.
 
 ### OpenKH 0.1.1
+
+The ZIP contains every file path from Roxas May Cry 1.2.9 and 1.3.0, with a combined Windows DLL and updated tables, title art, and character assets. The campaign keeps RMC combat, difficulty settings, Holo-Missions, late-game and ending content, and postgame.
 
 - Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
 - Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
