@@ -436,6 +436,7 @@ static int select_row(int row) {
             return -1;
         }
         if(row<0){if(!mp_back()) return -2;}
+        else if(row>=mp_count()) return -1;
         else{
             enum mp_page from=mp.screen;
             enum mp_action action=mp_select(row);
@@ -675,7 +676,10 @@ static u64 open_menu(u64 id, u64 mode, u64 c, u64 d) {
     direct_guide = standalone && opening == 4;
     extras=title_has_extras() && (direct_cheats || direct_guide);
     mp_direct=standalone && opening==5;
-    if(mp_direct) mp.screen=MP_HOME;
+    if(mp_direct){
+        mp.screen=MP_VERSUS;
+        if(!mp_outcome) mp.coop=0;
+    }
     opening = 0;
     active_list = 0;
     page = STOCK;

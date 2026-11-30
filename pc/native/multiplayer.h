@@ -2,7 +2,7 @@
 #pragma once
 #include <stdio.h>
 #include <string.h>
-enum mp_page { MP_HOME, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_VERSUS, MP_PRACTICE, MP_OPTIONS };
+enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS };
 enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
 #include "arena_roster.h"
 static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum"};
@@ -37,17 +37,17 @@ static int mp_decode(void){
     return 1;
 }
 static const char *mp_heading(void){
-    static const char *const titles[]={"Multiplayer","Versus Arena","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Versus Arena","Practice","Practice options"};
+    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options"};
     return titles[mp.screen];
 }
 static int mp_count(void){
-    static const int counts[]={2,4,4,2,2,4,4,2,2,4,4};
+    static const int counts[]={3,4,4,2,2,4,4,2,4,4};
     return counts[mp.screen];
 }
 static void mp_label(int row,char *s,size_t n){
     static const char *const keys[]={"0  1  2  3","4  5  6  7","8  9  a  b","c  d  e  f"};
     switch(mp.screen){
-    case MP_VERSUS: snprintf(s,n,"%s",row?"Network versus":"Practice"); break;
+    case MP_VERSUS: snprintf(s,n,"%s",((const char *[]){"Practice","Combo Dummy","Network Versus"})[row]); break;
     case MP_PRACTICE:
         if(row==0) snprintf(s,n,"Player  %s",mp_fighters[mp.fighter]);
         if(row==1) snprintf(s,n,"CPU  %s",mp_fighters[mp.cpu]);
@@ -63,7 +63,6 @@ static void mp_label(int row,char *s,size_t n){
         }
         if(row==3) snprintf(s,n,"Start practice");
         break;
-    case MP_HOME: snprintf(s,n,"%s",row?"Co-op":"Versus Arena"); break;
     case MP_SETUP:
         if(row==0) snprintf(s,n,"%s",mp_fighters[mp.fighter]);
         else if(row==1) snprintf(s,n,"%s",mp_arenas[mp.arena]);
@@ -85,8 +84,16 @@ static void mp_label(int row,char *s,size_t n){
 }
 static enum mp_action mp_select(int row){
     switch(mp.screen){
-    case MP_HOME: if(row && mp.fighter>=3)mp.fighter=0; mp.coop=row; mp.screen=row?MP_ROLE:MP_VERSUS; break;
-    case MP_VERSUS: if(row && mp.fighter>=3) mp.fighter=0; mp.screen=row?MP_SETUP:MP_PRACTICE; break;
+    case MP_VERSUS:
+        if(row==2){
+            if(mp.fighter>=3) mp.fighter=0;
+            mp.screen=MP_SETUP;
+        }else{
+            if(row==1) mp.level=0;
+            else if(!mp.level) mp.level=2;
+            mp.screen=MP_PRACTICE;
+        }
+        break;
     case MP_PRACTICE:
         if(row==0) mp.fighter=mp_next(mp.fighter);
         if(row==1) mp.cpu=mp_next(mp.cpu);
@@ -127,12 +134,11 @@ static enum mp_action mp_select(int row){
 }
 static int mp_back(void){
     switch(mp.screen){
-    case MP_HOME: return 0;
+    case MP_VERSUS: return 0;
     case MP_OPTIONS: mp.screen=MP_PRACTICE; break;
     case MP_PRACTICE: case MP_SETUP: mp.screen=MP_VERSUS; break;
-    case MP_VERSUS: mp.screen=MP_HOME; break;
     case MP_RULES: mp.screen=MP_SETUP; break;
-    case MP_ROLE: mp.screen=mp.coop?MP_HOME:MP_SETUP; break;
+    case MP_ROLE: mp.screen=MP_SETUP; break;
     case MP_HOST: mp.screen=MP_ROLE; break;
     case MP_JOIN: mp.screen=MP_KEYS; mp.code[15]=0; break;
     case MP_KEYS:

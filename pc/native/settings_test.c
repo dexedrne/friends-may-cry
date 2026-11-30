@@ -231,26 +231,31 @@ static void test_four_rows(void) {
     orig_title=stub; orig_build=native_build; orig_open=native_open;
     original_rows=2;
     ready=title_count=5; title_cursor=4; mapped=4;
+    mp.coop=1;
     title(0,0,0,0);
-    assert(page==MULTIPLAYER && mp.screen==MP_HOME && cursor_group(0,0,0,0)==0);
-    assert(select_row(0)==-1 && mp.screen==MP_VERSUS);
+    assert(page==MULTIPLAYER && mp.screen==MP_VERSUS && !mp.coop);
+    assert(cursor_group(0,0,0,0)==0 && mp_count()==3);
+    assert(select_row(-2)==-2);
     assert(select_row(0)==-1 && mp.screen==MP_PRACTICE);
+    assert(mp.level==2);
     for(int i=0;i<MP_FIGHTERS;i++){
         assert(mp.fighter==mp_order[i] && mp.cpu==mp_order[i]);
         select_row(0);select_row(1);
     }
     select_row(3);assert(mp.screen==MP_OPTIONS);
-    select_row(0);select_row(1);assert(mp.level==1 && mp.unlimited==1);
+    select_row(0);select_row(1);assert(mp.level==3 && mp.unlimited==1);
     assert(mp_select(3)==MP_CONNECT);
     assert(mp_back() && mp_back() && mp.screen==MP_VERSUS);
-    assert(select_row(1)==-1 && mp.screen==MP_SETUP);
+    assert(select_row(1)==-1 && mp.screen==MP_PRACTICE && !mp.level);
+    assert(mp_back() && mp.screen==MP_VERSUS);
+    assert(select_row(2)==-1 && mp.screen==MP_SETUP);
     select_row(2);select_row(0);select_row(1);select_row(2);
     unsigned char random[8]={0};
     mp_invite(random);
     assert(mp_decode() && mp.rounds==1 && mp.time==1 && mp.hp==1);
     strcpy(mp.code+13,"fff");assert(!mp_decode());
     mp=(typeof(mp)){0};
-    puts("RC5 native multiplayer row, Versus setup, rules and invite encoding passed");
+    puts("Arena title opens Practice, Combo Dummy and Network Versus directly; rules and invite encoding passed");
     ready=title_count=4;
     new_layout=1;
     title_cursor=2; title(0,0,0,0); assert(page==MULTIPLAYER);
