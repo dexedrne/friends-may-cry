@@ -19,7 +19,7 @@ Read the [build guide](BUILD.md) for dependencies and two standalone rules tests
 
 ## Related projects
 
-- [Roxas May Cry](https://github.com/dexedrne/roxas-may-cry) is the separate OpenKH PC mod with Roxas, Xion, and Axel already playable.
+- [Roxas May Cry](https://github.com/dexedrne/roxas-may-cry) is the separate OpenKH PC campaign. Version 1.3.0 has two playable looks, Roxas and unhooded KH3 Xion, with the same Roxas moveset.
 - [KH2 native runtime](https://github.com/dexedrne/nmc-recomp) covers the underlying runtime for iPhone, macOS, and Linux.
 - [Kingdom Hearts projects on vyvanse.beer](https://vyvanse.beer/kh-mods/)
 
