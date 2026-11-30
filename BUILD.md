@@ -13,7 +13,7 @@ KH_APP_HOME="$run/home" KH_TMPDIR="$run/tmp" \
     ./fl/khnmc-iospaths --selftest
 ```
 
-Arena's playable content is loaded from a compatible overlay through `KHNMC_RMC_DIR` and from the look directories for the individual fighters. These packs, the KH2 executable, generated lift, game assets, and platform builds are separate from this preview. The [KH2 runtime project](https://github.com/dexedrne/nmc-recomp) documents the platform and asset requirements.
+Extract the [Arena Pack](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-arena-pack.zip) into the runtime's Documents folder. The runtime looks there for the `rmc`, `looks`, and `logos` directories. Use your own supported Steam executable, baked English data with the base NMC mod, and locally generated lift. The [KH2 runtime project](https://github.com/dexedrne/nmc-recomp) documents the preparation tools and platform requirements.
 
 ## Standalone rules checks
 

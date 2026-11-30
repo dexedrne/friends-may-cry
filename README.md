@@ -2,9 +2,17 @@
 
 Friends May Cry is a Kingdom Hearts II Final Mix fan project for the native KH2 runtime. Friends Are Everything is the campaign mode. Arena is a separate title-screen option for one-on-one fights, practice, and solo challenges.
 
-**[Download the v0.1.0 source preview ZIP](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-source.zip)**
+**[Download Arena Pack 0.1.0](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-arena-pack.zip)** (900 MiB) · [Source preview ZIP](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-source.zip)
 
-This preview includes runtime source and build notes. It requires a matching development runtime, generated build inputs, compatible character packs, and your own supported KH2 Final Mix game files. A ready-to-install build is still in development.
+The Arena Pack contains the mod assets for Friends Are Everything and Arena. It requires a matching Friends May Cry native build and a supported Steam copy of KH2 Final Mix.
+
+## Install
+
+1. Use the [build guide](BUILD.md) to prepare a matching runtime and your own English KH2 game data.
+2. Close the native app and back up its Documents folder, including Saves. Extract the ZIP and place its `rmc`, `looks`, and `logos` folders in Documents. Move the old copies of just those three folders aside first.
+3. Open Friends May Cry and choose **Arena** from the title screen.
+
+The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f778923ccc`.
 
 ## Arena
 
