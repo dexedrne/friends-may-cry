@@ -1,0 +1,28 @@
+# Build the source preview
+
+The preview is a source overlay for a matching KH2 native runtime development workspace. Use a workspace containing the runtime build tools and generated KH2 inputs for the same executable version. Keep the workspace's `fl/tools/`, `fl/lifter-rt/`, `fl/lifted/`, and `fl/gen/`, then apply this preview's `fl/Makefile` and `fl/runtime/`. Keep a copy of your existing workspace before replacing files.
+
+The Linux iOS-paths build uses the matching `libkh2lifted.a`, vkd3d, and Vulkan headers. Set `VKD3D_PREFIX` and `VKHEADERS_PREFIX` for custom installations. The build will need the workspace's generated files in `fl/gen/`, including the static motion and mod tables.
+
+```sh
+make -C fl -j4 IOS_PATHS=1 GFX_VKD3D=1 GEN_PREBUILT=1 LIFTLIB=/path/to/libkh2lifted.a
+run=$(mktemp -d)
+mkdir -p "$run/home/Documents" "$run/tmp"
+KH_APP_HOME="$run/home" KH_TMPDIR="$run/tmp" \
+    KH_EXE=/path/to/kh2fm.exe KHNMC_DATA=/path/to/extracted/kh2/data \
+    ./fl/khnmc-iospaths --selftest
+```
+
+Arena's playable content is loaded from a compatible overlay through `KHNMC_RMC_DIR` and from the look directories for the individual fighters. These packs, the KH2 executable, generated lift, game assets, and platform builds are separate from this preview. The [KH2 runtime project](https://github.com/dexedrne/nmc-recomp) documents the platform and asset requirements.
+
+## Standalone rules checks
+
+These checks run from the source preview with a C compiler. The Drive test covers the historical prototypes. The Shadow Counter test covers Arena timing and wire expiry.
+
+```sh
+checks=$(mktemp -d)
+for fixture in drive-rules shadow-counter-rules; do
+    cc -std=c11 -Wall -Wextra -I fl/runtime "proof/$fixture.c" -o "$checks/$fixture" || exit
+    "$checks/$fixture" || exit
+done
+```
