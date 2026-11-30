@@ -1,12 +1,25 @@
 # Friends May Cry
 
-Friends May Cry is a Kingdom Hearts II Final Mix fan project for the native KH2 runtime. Friends Are Everything is the campaign mode. Arena is a separate title-screen option for one-on-one fights, practice, and solo challenges.
+Friends May Cry is a Kingdom Hearts II Final Mix fan project. Friends Are Everything is the campaign. The Windows OpenKH preview includes the campaign and offline Arena Practice. The native build carries the newer Arena modes.
 
-**[Download Arena Pack 0.1.0](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-arena-pack.zip)** (900 MiB) · [Source preview ZIP](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-source.zip)
+**[Download OpenKH ZIP 0.1.0](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-openkh.zip)** (1.23 GiB)
+
+## Install with OpenKH
+
+1. Set up OpenKH Mods Manager for the Steam PC release of KH2 Final Mix. Install Panacea and extract your game data in the setup wizard. [OpenKH Mods Manager documentation](https://openkh.dev/tool/GUI.ModsManager/)
+2. Back up your saves. Add the ZIP as a local mod. Disable Roxas May Cry, older Friends builds, and their separate overlays.
+3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
+4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. For offline practice with 20 fighter selections, open **Multiplayer → Versus Arena → Practice**.
+
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `91abece29d3ceb4a35d083e24c1849e804203140065829dfe46e2f78633ec3b4`.
+
+## Native runtime edition
+
+[Download Native Arena Pack 0.1.0](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-arena-pack.zip) (900 MiB) · [Source preview ZIP](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-source.zip)
 
 The Arena Pack contains the mod assets for Friends Are Everything and Arena. It requires a matching Friends May Cry native build and a supported Steam copy of KH2 Final Mix.
 
-## Install
+### Install the native pack
 
 1. Use the [build guide](BUILD.md) to prepare a matching runtime and your own English KH2 game data.
 2. Close the native app and back up its Documents folder, including Saves. Extract the ZIP and place its `rmc`, `looks`, and `logos` folders in Documents. Move the old copies of just those three folders aside first.
@@ -14,7 +27,7 @@ The Arena Pack contains the mod assets for Friends Are Everything and Arena. It 
 
 The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f778923ccc`.
 
-## Arena
+### Native Arena modes
 
 - **Network Versus** for one-on-one matches with configurable HP up to 360.
 - **Practice** with a combo dummy, saved positions, air resets, and defensive responses.
