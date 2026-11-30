@@ -13,7 +13,8 @@ int mp_pc_active(void){return pc_session;}
 static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
-static int practice,practice_reset;
+static int practice,practice_reset,practice_dummy_pinned;
+int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
 static char practice_names[64];
 #ifdef _WIN32
@@ -50,6 +51,7 @@ void mp_pc_round(unsigned long long now){
         if(practice){
             mp_until=mp.level && mp.practice_time ? now+1000ULL*mp_seconds[mp.practice_time-1] : ~0ULL;
             mp_life[0]=mp_life[1]=PRACTICE_HP;
+            practice_dummy_pinned=!mp.level;
         }else{
             mp_until=now+1000ULL*mp_seconds[mp.time];
             mp_life[0]=mp_life[1]=mp_hp[mp.hp];
@@ -81,6 +83,12 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage){
         if(!i && mp.level==3)damage+=damage/2+1;
     }
 #endif
+    if(practice && !mp.level && i==1 && damage>0){
+        practice_dummy_pinned=0;
+#ifdef _WIN32
+        roster[1].actor=0;
+#endif
+    }
     if(!mp_outcome && !(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
     int hp=(int)rd32(victim);
     return hp>damage?damage:hp>1?hp-1:0;
@@ -823,11 +831,15 @@ int practice_frame(void){
         if(!practice_reset){
             memcpy(arena_positions[0],(void *)(host+0x670),12);
             memcpy(arena_positions[1],(void *)(cpu+0x670),12);
+            if(!mp.level) practice_set_gap(arena_positions,mp.practice_gap);
         }
     }
-    if(reset_now){
+    if(reset_now || (!mp_until && !mp.level)){
         memcpy((void *)(host+0x670),arena_positions[0],12);
         memcpy((void *)(cpu+0x670),arena_positions[1],12);
+    }
+    if(reset_now){
+        practice_dummy_pinned=!mp.level;
         if(mp_until){
             mp_life[0]=mp_life[1]=PRACTICE_HP;
             if(mp.level && mp.practice_time) mp_until=GetTickCount64()+1000ULL*mp_seconds[mp.practice_time-1];
@@ -841,8 +853,10 @@ int practice_frame(void){
     mp_pc_round(GetTickCount64());
     wr32(cpu+0x4dc,2);
     roster_step(0,host,cpu,practice_key(),frame);
-    if(!mp.level){
-        memcpy((void *)(cpu+0x670),arena_positions[1],12);
+    if(!mp.level && practice_dummy_pinned){
+        /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
+        roster_set(cpu+0x670,arena_positions[1][0]);
+        roster_set(cpu+0x678,arena_positions[1][2]);
         roster_step(1,cpu,host,'.',frame);
     }
     if(mp.cpu<3){

@@ -2,7 +2,7 @@
 
 Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds playable Xion and Axel with their own movesets, character switching in Friends Are Everything, and Arena. The Windows OpenKH preview includes offline Arena Practice. The native build carries the newer Arena modes.
 
-**[Download OpenKH ZIP 0.1.2](https://vyvanse.beer/downloads/friends-may-cry-v0.1.2-openkh.zip)** (1.23 GiB)
+**[Download OpenKH ZIP 0.1.3](https://vyvanse.beer/downloads/friends-may-cry-v0.1.3-openkh.zip)** (1.23 GiB)
 
 ## Install with OpenKH
 
@@ -11,15 +11,16 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `55d7d7931688cda474287d91c31ec60f913885a5d7e3cf9f770eda542bb68107`.
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `b825e306607a9c26d929ec8590e6d93f6f401d70033b305daa9dc2e66c8ab4d6`.
 
-### OpenKH 0.1.2
+### OpenKH 0.1.3
 
 The ZIP contains every file path from Roxas May Cry 1.2.9 and 1.3.0, with a combined Windows DLL and updated tables, title art, and character assets. The campaign keeps RMC combat, difficulty settings, Holo-Missions, late-game and ending content, and postgame.
 
 - Arena is a title-screen entry. Practice opens with a Normal CPU by default. Combo Dummy opens with a passive opponent.
 - Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
 - Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
+- In **Combo Dummy → Options / Start**, choose **Close** or **Dash Range** on the **Start gap** row. The dummy holds its starting position until the first damaging hit, when the game takes over its motion for launches and knockback. **R3** restores the chosen spacing.
 - Custom Practice fighters attack with B and jump with A.
 
 Build the [Windows DLL source](pc/native/) against your supported Steam executable with `make -C pc/native KH_EXE=/path/to/kh2fm.exe all check-settings check-character check-branches`.

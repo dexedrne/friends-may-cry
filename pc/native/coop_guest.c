@@ -27,6 +27,7 @@ static uint32_t host_tick,held_tick;
 static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
+int practice_dummy_released(void);
 void mp_pc_round(unsigned long long),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
@@ -43,7 +44,7 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
     u64 result=motion_original(actor,out,c,d);
     if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
-       live_replica(actor) && in_friends_field(driven_room)){
+       live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){
         float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
         memcpy((void *)result,&x,4); memcpy((void *)(result+8),&z,4);
     }

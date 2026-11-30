@@ -1,5 +1,6 @@
 /* Shared by the phone panel and the four native PC save-list widgets. */
 #pragma once
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS };
@@ -12,9 +13,18 @@ enum { PRACTICE_HP=360 };
 static const char mp_hex[]="0123456789abcdef";
 static struct {
     enum mp_page screen;
-    int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time;
+    int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap;
     char code[17];
 } mp;
+static inline void practice_set_gap(float positions[2][3], int dash_range){
+    float *player=positions[0], *dummy=positions[1];
+    float dx=dummy[0]-player[0], dz=dummy[2]-player[2];
+    float length=hypotf(dx,dz);
+    if(length==0) return;
+    float scale=(dash_range?520.f:150.f)/length;
+    dummy[0]=player[0]+dx*scale;
+    dummy[2]=player[2]+dz*scale;
+}
 static inline int practice_action(unsigned buttons,int direction){
     return buttons&0x200?'L':buttons&0x100?(direction=='.'?'G':'E'):
            buttons&0x8000?'T':buttons&0x4000?'U':buttons&0x2000?'F':buttons&0x1000?'J':direction;
@@ -58,7 +68,8 @@ static void mp_label(int row,char *s,size_t n){
         if(row==0) snprintf(s,n,"CPU  %s",((const char *[]){"Combo Dummy","Easy","Normal","Hard"})[mp.level]);
         if(row==1) snprintf(s,n,"Infinite  %s",((const char *[]){"Off","HP","MP","HP + MP","Drive","HP + Drive","MP + Drive","All"})[mp.unlimited]);
         if(row==2){
-            if(!mp.level || !mp.practice_time) snprintf(s,n,"Time  Off");
+            if(!mp.level) snprintf(s,n,"Start gap  %s",mp.practice_gap?"Dash Range":"Close");
+            else if(!mp.practice_time) snprintf(s,n,"Time  Off");
             else snprintf(s,n,"Time  %d sec",mp_seconds[mp.practice_time-1]);
         }
         if(row==3) snprintf(s,n,"Start practice");
@@ -103,7 +114,10 @@ static enum mp_action mp_select(int row){
     case MP_OPTIONS:
         if(row==0) mp.level=(mp.level+1)%4;
         if(row==1) mp.unlimited=(mp.unlimited+1)%8;
-        if(row==2 && mp.level) mp.practice_time=(mp.practice_time+1)%4;
+        if(row==2){
+            if(mp.level) mp.practice_time=(mp.practice_time+1)%4;
+            else mp.practice_gap=!mp.practice_gap;
+        }
         if(row==3) return MP_CONNECT;
         break;
     case MP_SETUP:
