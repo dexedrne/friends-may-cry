@@ -13,6 +13,7 @@ int mp_pc_active(void){return pc_session;}
 static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
+static unsigned long long practice_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
@@ -41,7 +42,7 @@ void mp_pc_snapshot(unsigned state,unsigned room){
 static void mp_next_round(void){
     if(practice)practice_reset=1;
     if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
-    mp_outcome=mp_notice=0;mp_until=0;
+    mp_outcome=mp_notice=0;mp_until=practice_paused_at=0;
 }
 void mp_pc_round(unsigned long long now){
     if(!pc_arena || mp_joined || mp_outcome) return;
@@ -65,6 +66,17 @@ void mp_pc_round(unsigned long long now){
         mp_outcome=mp_life[0]==mp_life[1]?4:mp_life[0]>mp_life[1]?2:3;
         if(mp_outcome<4) ++mp_wins[mp_outcome-2];
     }
+}
+static inline void practice_clock(unsigned long long now,int ready){
+    if(!ready){
+        if(mp_until && mp_until!=~0ULL && !practice_paused_at) practice_paused_at=now;
+        return;
+    }
+    if(practice_paused_at){
+        mp_until+=now-practice_paused_at;
+        practice_paused_at=0;
+    }
+    mp_pc_round(now);
 }
 int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage){
     (void)attack;
@@ -799,6 +811,7 @@ static void mp_cleanup(void){
         memcpy((void *)mp_slot,mp_old_row,96);
     if(practice_player){memcpy((void *)(practice_player+8),practice_names,64);practice_player=0;}
     practice=practice_reset=0;practice_cpu=0;mp_slot=0;
+    practice_paused_at=0;
     pc_session=mp_seen_field=pc_arena=mp_outcome=mp_notice=mp_departure=0;
 #ifdef _WIN32
     extern void coop_menu_close(void);
@@ -810,9 +823,14 @@ int practice_live(uintptr_t);
 void practice_companion(uintptr_t,uintptr_t,char);
 int practice_mp(void){return practice && (mp.unlimited&2);}
 int practice_frame(void){
-    static unsigned frame,previous;
+    static unsigned frame,previous,blocked_buttons;
     if(!practice)return 0;
-    if(mp_departure || mp_outcome || rd8(data_at(0x9006b0)) || rd16(data_at(0x717008))!=mp_places[mp.arena])return 1;
+    if(mp_departure || mp_outcome)return 1;
+    unsigned long long now=GetTickCount64();
+    if(rd8(data_at(0x9006b0)) || rd16(data_at(0x717008))!=mp_places[mp.arena]){
+        practice_clock(now,0);
+        return 1;
+    }
     uintptr_t host=rd64(data_at(0x2a11100)),cpu=rd64(data_at(0x2a239b0));
     if(mp.level && mp.cpu>=3){
         cpu=rd64(data_at(0x2a171c8));
@@ -822,12 +840,17 @@ int practice_frame(void){
             cpu=next && k<511?call4(0x4ad270,next,0,0,0):0;
         }
     }
-    if(!practice_live(host) || cpu==host || !practice_live(cpu))return 1;
+    if(!practice_live(host) || cpu==host || !practice_live(cpu)){
+        practice_clock(now,0);
+        return 1;
+    }
     practice_cpu=cpu;
     ++frame;
-    unsigned reset=menu_buttons()&0x80;
+    XINPUT_GAMEPAD pad=read_pad();
+    unsigned reset=pad.wButtons&0x80;
     int reset_now=practice_reset || (reset && !previous);
     if(!mp_until){
+        blocked_buttons=0;
         if(!practice_reset){
             memcpy(arena_positions[0],(void *)(host+0x670),12);
             memcpy(arena_positions[1],(void *)(cpu+0x670),12);
@@ -842,17 +865,20 @@ int practice_frame(void){
         practice_dummy_pinned=!mp.level;
         if(mp_until){
             mp_life[0]=mp_life[1]=PRACTICE_HP;
-            if(mp.level && mp.practice_time) mp_until=GetTickCount64()+1000ULL*mp_seconds[mp.practice_time-1];
+            if(mp.level && mp.practice_time) mp_until=now+1000ULL*mp_seconds[mp.practice_time-1];
         }
+        practice_paused_at=0;
         practice_reset=0;
     }
     if(!mp_until || reset_now){
         for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
     }
     previous=reset;
-    mp_pc_round(GetTickCount64());
+    practice_clock(now,1);
+    if(mp_outcome)return 1;
     wr32(cpu+0x4dc,2);
-    roster_step(0,host,cpu,practice_key(),frame);
+    pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
+    roster_step(0,host,cpu,practice_key(pad),frame);
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
         roster_set(cpu+0x670,arena_positions[1][0]);

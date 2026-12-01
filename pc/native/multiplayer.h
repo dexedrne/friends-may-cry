@@ -29,6 +29,12 @@ static inline int practice_action(unsigned buttons,int direction){
     return buttons&0x200?'L':buttons&0x100?(direction=='.'?'G':'E'):
            buttons&0x8000?'T':buttons&0x4000?'U':buttons&0x2000?'F':buttons&0x1000?'J':direction;
 }
+static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigned *blocked){
+    /* Face buttons and bumpers must be released before starting a new attempt. */
+    if(reset) *blocked=buttons&0xf300;
+    else *blocked&=buttons;
+    return buttons&~*blocked;
+}
 /* The final three hexadecimal digits encode the host's settings in mixed radix. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);

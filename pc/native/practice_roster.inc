@@ -28,8 +28,7 @@ static int roster_load(int side,int pick){
 }
 static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
 static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
-static int practice_key(void){
-    XINPUT_GAMEPAD pad=read_pad();
+static int practice_key(XINPUT_GAMEPAD pad){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
     return practice_action(buttons,dir);
