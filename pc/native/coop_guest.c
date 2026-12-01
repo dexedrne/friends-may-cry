@@ -452,18 +452,10 @@ void coop_guest_frame(void) {
     int arena=mp_pc_arena();
     int room=mp_pc_room();
     int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
-    int shortcut=arena && ((pad.wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER) || GetAsyncKeyState(VK_LSHIFT)<0);
-    int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState(arena?VK_RETURN:'F')<0);
+    if(focused && arena) arena_keyboard(&pad);
+    int coop_attack=!arena && focused && ((pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState('F')<0);
     if(focused && field_ready && !mp_pc_result()){
-        int jump=(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0;
-        char defense=arena_defense(pad.wButtons,pad.bRightTrigger);
-        if(!defense && GetAsyncKeyState(VK_RSHIFT)<0) defense='G';
-        if(shortcut) guest_sample_shortcut(&pad_state,jump,attack,defense);
-        else {
-            char action=attack?(pad.bLeftTrigger>=128 && !defense?'H':'F'):0;
-            guest_sample_buttons(&pad_state,jump,action);
-            guest_sample_defense(&pad_state,defense);
-        }
+        guest_sample_arena(&pad_state,pad.wButtons,pad.bLeftTrigger,pad.bRightTrigger);
     }else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
     sent=now;
@@ -471,14 +463,14 @@ void coop_guest_frame(void) {
     memcpy(command+22,&wire,4);
     char direction='.';
     if(focused){
-        direction=keyboard_direction();
+        if(!arena) direction=keyboard_direction();
         if(direction=='.'){
             if(abs(pad.sThumbLX)>8000 && abs(pad.sThumbLX)>=abs(pad.sThumbLY)) direction=pad.sThumbLX>0?'D':'A';
             else if(abs(pad.sThumbLY)>8000) direction=pad.sThumbLY>0?'W':'S';
         }
     }
     struct guest_pad after_send=pad_state;
-    command[30]=guest_command(&after_send,!arena && attack,direction);
+    command[30]=guest_command(&after_send,coop_attack,direction);
     if(arena && room && !field_ready) command[30]='?';
     if(mp_pc_arena() && !mp_pc_room()) command[30]='0'+mp_pc_pick();
     if(send(link,command,sizeof command,0)==sizeof command) pad_state=after_send;

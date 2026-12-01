@@ -14,7 +14,7 @@ static inline char keyboard_direction(void){
     return '.';
 }
 
-static inline void practice_keyboard(XINPUT_GAMEPAD *pad){
+static inline void arena_keyboard(XINPUT_GAMEPAD *pad){
     char dir=keyboard_direction();
     if(dir!='.'){
         pad->sThumbLX=32767*((dir=='D')-(dir=='A'));

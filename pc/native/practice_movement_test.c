@@ -7,6 +7,7 @@
 static short keys[256];
 #define GetAsyncKeyState(key) keys[(unsigned)(key)]
 #include "controller.h"
+#include "guest_pad.h"
 #undef GetAsyncKeyState
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
 FILE *open_packed(const char *name){
@@ -116,25 +117,45 @@ unsigned char *rmc_site(unsigned id){
 }
 void rmc_hook(unsigned id,void *fn,void **orig){(void)id;(void)fn;(void)orig;}
 
+static void test_guest_keyboard_taps(void){
+    const struct {int modifier,key; char command;} taps[]={
+        {0,VK_RETURN,'F'}, {VK_LCONTROL,VK_RETURN,'H'},
+        {0,VK_RSHIFT,'G'}, {VK_RCONTROL,VK_RSHIFT,'V'}, {0,VK_SPACE,'J'}
+    };
+    struct guest_pad queue={0};
+    for(unsigned i=0;i<sizeof taps/sizeof *taps;i++){
+        XINPUT_GAMEPAD input={0};
+        if(taps[i].modifier) keys[taps[i].modifier]=-1;
+        keys[taps[i].key]=-1;
+        arena_keyboard(&input);
+        guest_sample_arena(&queue,input.wButtons,input.bLeftTrigger,input.bRightTrigger);
+        memset(keys,0,sizeof keys);
+        guest_sample_arena(&queue,0,0,0);
+        assert(guest_command(&queue,0,'D')==taps[i].command);
+        assert(guest_command(&queue,0,'D')=='D');
+    }
+}
+
 int main(void){
+    test_guest_keyboard_taps();
     unsigned char player[0x700]={0},opponent[0x700]={0};
     uintptr_t a=(uintptr_t)player,b=(uintptr_t)opponent;
     float delta[3]={0,7,0};
     int square=0,attack_press=0;
     XINPUT_GAMEPAD keyboard={.sThumbLX=16000};
-    practice_keyboard(&keyboard);
+    arena_keyboard(&keyboard);
     assert(practice_key(keyboard,&square,&attack_press)=='D');
     keys['W']=-1;
-    practice_keyboard(&keyboard);
+    arena_keyboard(&keyboard);
     assert(practice_key(keyboard,&square,&attack_press)=='W');
     keys[VK_RETURN]=keys[VK_LCONTROL]=-1;
-    practice_keyboard(&keyboard);
+    arena_keyboard(&keyboard);
     assert(practice_key(keyboard,&square,&attack_press)=='H');
     assert(practice_key(keyboard,&square,&attack_press)=='W');
     memset(keys,0,sizeof keys);
     keyboard=(XINPUT_GAMEPAD){0};
     keys[VK_RSHIFT]=keys[VK_RCONTROL]=-1;
-    practice_keyboard(&keyboard);
+    arena_keyboard(&keyboard);
     assert(practice_key(keyboard,&square,&attack_press)=='V');
     const int basic_keys[]={VK_RETURN,VK_SPACE,VK_RSHIFT,'Q'};
     for(unsigned i=0;i<sizeof basic_keys/sizeof *basic_keys;i++){
@@ -142,11 +163,11 @@ int main(void){
         keys[basic_keys[i]]=-1;
         keyboard=(XINPUT_GAMEPAD){0};
         square=attack_press=0;
-        practice_keyboard(&keyboard);
+        arena_keyboard(&keyboard);
         assert(practice_key(keyboard,&square,&attack_press)=="FJGT"[i]);
     }
     keys['R']=keys[VK_RCONTROL]=-1;
-    practice_keyboard(&keyboard);
+    arena_keyboard(&keyboard);
     assert((keyboard.wButtons&0x80) && practice_key(keyboard,&square,&attack_press)=='L');
     square=0;
     XINPUT_GAMEPAD pad={.wButtons=0x4000};

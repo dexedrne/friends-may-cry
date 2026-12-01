@@ -1,4 +1,5 @@
 #pragma once
+#include "arena_defense.h"
 
 /* Sample combat buttons on game frames so a tap between two network sends survives. */
 struct guest_pad {
@@ -30,6 +31,16 @@ static inline void guest_sample_shortcut(struct guest_pad *pad,int jump,int atta
     pad->jump_down=jump;
     pad->attack_down=attack;
     pad->defense_down=defense;
+}
+
+static inline void guest_sample_arena(struct guest_pad *pad,unsigned buttons,unsigned lt,unsigned rt){
+    int jump=buttons&0x1000, attack=buttons&0x2000;
+    char defense=arena_defense(buttons,rt);
+    if(buttons&0x100) guest_sample_shortcut(pad,jump,attack,defense);
+    else{
+        guest_sample_buttons(pad,jump,attack?(lt>=128 && !defense?'H':'F'):0);
+        guest_sample_defense(pad,defense);
+    }
 }
 
 static inline char guest_command(struct guest_pad *pad,int attack,char direction){
