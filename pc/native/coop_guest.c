@@ -9,6 +9,7 @@
 #include "tweaks_game.h"
 #include "controller.h"
 #include "guest_pad.h"
+#include "arena_defense.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
 static int live_replica(uintptr_t actor) {
@@ -32,7 +33,8 @@ void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t,unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_guest_guard_tick(void);
-int mp_guest_guard(int press);
+int mp_guest_guard(int press),mp_guest_reversal(int press);
+static float reversal_x,reversal_z,reversal_start_x,reversal_start_z;
 void mp_round_clock(unsigned long long,int),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
@@ -51,6 +53,13 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
        live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){
         float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
+        int left=mp_pc_arena()?mp_guest_reversal(0):0;
+        if(left){
+            float at[3];memcpy(at,(void *)(actor+0x670),sizeof at);
+            float progress=(at[0]-reversal_start_x)*reversal_x+(at[2]-reversal_start_z)*reversal_z;
+            float step=fminf(9.f,fmaxf(0.f,(13-left)*9.f-progress));
+            x=reversal_x*step; z=reversal_z*step;
+        }
         memcpy((void *)result,&x,4); memcpy((void *)(result+8),&z,4);
     }
     return result;
@@ -83,6 +92,24 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key){
     }
     wr32(actor+0x4dc,2);
     int arena=mp_pc_arena();
+    if(arena && mp_guest_reversal(0)) return;
+    if(arena && key=='V'){
+        unsigned motion=rd32(actor+0x184);
+        if((motion>=10 && motion<=19) || (motion>=201 && motion<=206)) return;
+        float a[3],b[3],yaw;
+        memcpy(a,(void *)(actor+0x670),sizeof a);
+        memcpy(b,(void *)(host+0x670),sizeof b);
+        memcpy(&yaw,(void *)(actor+0x68c),sizeof yaw);
+        float dx=a[0]-b[0],dz=a[2]-b[2];
+        float heading=dx || dz?atan2f(dz,-dx):yaw+1.5707963f;
+        if(!isfinite(heading) || !mp_guest_reversal(1)) return;
+        reversal_x=sinf(heading); reversal_z=cosf(heading);
+        reversal_start_x=a[0]; reversal_start_z=a[2];
+        ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,heading);
+        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,2,0.f,0.f);
+        last_attack=host_tick-45;
+        return;
+    }
     if(arena && key=='G'){
         unsigned motion=rd32(actor+0x184);
         if(!(motion>=10 && motion<=19) && !(motion>=201 && motion<=206))
@@ -145,7 +172,7 @@ static void host_frame(SOCKET link,const char *header){
         if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
-           !p[30] || !strchr(mp_pc_arena()?"WASD.FJG?":duel?"WASD.F":"WASD.",p[30])) continue;
+           !p[30] || !strchr(mp_pc_arena()?"WASD.FJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             mp_round_clock(now,p[30]!='?');
             if(p[30]!='?' && !mp_pc_result()) duel_input(host,guest,p[30]);
@@ -285,8 +312,9 @@ void coop_guest_frame(void) {
     int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState('F')<0);
     if(focused && field_ready && !mp_pc_result()){
         guest_sample_buttons(&pad_state,(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0,attack);
-        int chord=XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_LEFT_SHOULDER;
-        guest_sample_guard(&pad_state,(pad.wButtons&chord)==chord || GetAsyncKeyState('G')<0);
+        char defense=arena_defense(pad.wButtons,pad.bRightTrigger);
+        if(!defense && GetAsyncKeyState('G')<0) defense='G';
+        guest_sample_defense(&pad_state,defense);
     }else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
     sent=now;

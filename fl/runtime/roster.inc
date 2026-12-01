@@ -83,7 +83,7 @@ int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
     int uses_tech=arena_roster_tech(mp_guest?mp_pick:mp.fighter,mp_guest!=0);
     if(uses_tech){
         if((buttons&0x4000) && *rt>=128){ key='V'; *rt=0; }
-        else if(buttons&0x100) key='G';
+        else if(buttons&(0x4000|0x100)) key='G';
         else if((buttons&0x2000) && *lt>=128){ key='H'; *lt=0; }
         else if((buttons&0x2000) && *rt>=128){ key='U'; *rt=0; }
         else if((buttons&0x8000) && *rt>=128){ key='L'; *rt=0; }

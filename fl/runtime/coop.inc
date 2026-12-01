@@ -268,7 +268,7 @@ unsigned kh_coop_guest_pad(KCtx *g,int buttons,u8 *lt,int rt,int x,int y){
     if(roster_local || !atomic_load(&guest_controls)) return 0;
     int arena=kh_mp_arena_active();
     int direction='.';
-    if(arena && (buttons&0x4000)) direction=rt>=128?'V':buttons&0x100?'G':'E';
+    if(arena && (buttons&0x4000)) direction=rt>=128?'V':'G';
     else if(buttons&(arena?0x2000:0x1000)){
         direction=arena && *lt>=128?'H':'F';
         if(direction=='H') *lt=0;
@@ -287,7 +287,7 @@ unsigned kh_coop_guest_pad(KCtx *g,int buttons,u8 *lt,int rt,int x,int y){
     int jump=arena && (buttons&0x1000);
     if(!atomic_exchange(&guest_jump_held,jump) && jump && !guest_action_code(direction))
         atomic_store(&guest_action_pending,'J');
-    if(direction=='G') return 0x7100;
+    if(direction=='G') return 0x7000|(buttons&0x100);
     return arena?0x7000:0x1000;
 }
 

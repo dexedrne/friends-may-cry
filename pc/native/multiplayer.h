@@ -1,6 +1,7 @@
 /* Shared by the phone panel and the four native PC save-list widgets. */
 #pragma once
 #include <math.h>
+#include "arena_defense.h"
 #include <stdio.h>
 #include <string.h>
 enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS };
@@ -25,9 +26,11 @@ static inline void practice_set_gap(float positions[2][3], int dash_range){
     dummy[0]=player[0]+dx*scale;
     dummy[2]=player[2]+dz*scale;
 }
-static inline int practice_action(unsigned buttons,int direction){
+static inline int practice_action(unsigned buttons,int direction,unsigned rt){
+    char defense=arena_defense(buttons,rt);
+    if(defense) return defense;
     return buttons&0x200?'L':buttons&0x100?(direction=='.'?'G':'E'):
-           buttons&0x8000?'T':buttons&0x4000?'U':buttons&0x2000?'F':buttons&0x1000?'J':direction;
+           buttons&0x8000?'T':buttons&0x2000?(rt>=128?'U':'F'):buttons&0x1000?'J':direction;
 }
 static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigned *blocked){
     /* Face buttons and bumpers must be released before starting a new attempt. */

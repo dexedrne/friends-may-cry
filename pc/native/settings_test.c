@@ -222,9 +222,15 @@ static void test_four_rows(void) {
     assert(guest_command(&guest_pad,0,'.')=='J');
     assert(guest_command(&guest_pad,0,'.')=='F');
     assert(guest_command(&guest_pad,0,'.')=='.');
-    guest_sample_guard(&guest_pad,1);
+    guest_sample_defense(&guest_pad,'G');
     assert(guest_command(&guest_pad,0,'.')=='G');
-    guest_sample_guard(&guest_pad,1);
+    guest_sample_defense(&guest_pad,'G');
+    assert(guest_command(&guest_pad,0,'.')=='.');
+    assert(practice_action(0x4000,'.',127)=='G' && practice_action(0x4000,'.',128)=='V');
+    guest_sample_defense(&guest_pad,0);
+    guest_sample_defense(&guest_pad,arena_defense(0x4000,255));
+    assert(guest_command(&guest_pad,0,'.')=='V');
+    guest_sample_defense(&guest_pad,arena_defense(0x4000,0));
     assert(guest_command(&guest_pad,0,'.')=='.');
     pc_arena=1;
     mp_round_clock(100,0);
@@ -269,6 +275,10 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_partner,(u64)status,(u64)cure,150,0)==120 && mp_life[1]==360);
     assert(mp_pc_hit(arena_partner,(u64)status,(u64)cure,40,0)==0);
     mp_life[1]=240;
+    assert(mp_guest_reversal(1)==12 && !mp_guest_guard(1));
+    assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0 && mp_life[1]==240);
+    for(int frame=0;frame<12;frame++) mp_guest_guard_tick();
+    assert(!mp_guest_reversal(1));
     assert(mp_guest_guard(1));
     for(int frame=1;frame<8;frame++) mp_guest_guard_tick();
     assert(mp_pc_hit(arena_host,(u64)status,0,30,0)==0 && mp_life[1]==240);
@@ -325,7 +335,7 @@ static void test_four_rows(void) {
     mp_until=0;
     mp_pc_round(1000);
     assert(!practice_dummy_released());
-    assert(practice_action(0x2000,'.')=='F' && practice_action(0x1000,'.')=='J');
+    assert(practice_action(0x2000,'.',0)=='F' && practice_action(0x1000,'.',0)=='J');
     unsigned blocked=0;
     assert(practice_reset_buttons(0x2180,1,&blocked)==0x80);
     assert(practice_reset_buttons(0x3000,0,&blocked)==0x1000);

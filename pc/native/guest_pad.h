@@ -3,7 +3,7 @@
 /* Sample combat buttons on game frames so a tap between two network sends survives. */
 struct guest_pad {
     int jump_down, jump_pending, attack_pending;
-    int guard_down, guard_pending;
+    int defense_down, defense_pending;
 };
 
 static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attack){
@@ -12,15 +12,17 @@ static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attac
     if(attack) pad->attack_pending=1;
 }
 
-static inline void guest_sample_guard(struct guest_pad *pad,int down){
-    if(down && !pad->guard_down) pad->guard_pending=1;
-    pad->guard_down=down;
+static inline void guest_sample_defense(struct guest_pad *pad,int action){
+    if(action && (!pad->defense_down || (action=='V' && pad->defense_down!='V')))
+        pad->defense_pending=action;
+    pad->defense_down=action;
 }
 
 static inline char guest_command(struct guest_pad *pad,int attack,char direction){
-    if(pad->guard_pending){
-        pad->guard_pending=0;
-        return 'G';
+    if(pad->defense_pending){
+        char action=pad->defense_pending;
+        pad->defense_pending=0;
+        return action;
     }
     if(pad->jump_pending){
         pad->jump_pending=0;

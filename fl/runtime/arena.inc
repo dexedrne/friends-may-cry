@@ -261,7 +261,7 @@ unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
     int tech=arena_player_tech();
     int native_guard=!tech && !challenge_stage && mp.fighter==0;
     int reversal=tech && (buttons&0x4000) && rt>=128;
-    int guard=tech && !reversal && (buttons&0x4100)==0x4100;
+    int guard=tech && !reversal && (buttons&0x4000)!=0;
     int dash=(tech || arena_combo_dummy()) && !(buttons&0x4000) && (buttons&0x2000) && *lt>=128;
     atomic_store(&arena_reversal_pressed,reversal);
     atomic_store(&arena_guard_pressed,guard);
@@ -2918,7 +2918,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     fprintf(stderr,"touch combat shortcut fixture passed both seats, tap release, and snapshot gaps\n");
 #endif
     u8 lt=0;
-    if(kh_arena_native_pad(g,0x4100,&lt,0) || !atomic_load(&arena_guard_pressed) ||
+    if(kh_arena_native_pad(g,0x4000,&lt,0) || !atomic_load(&arena_guard_pressed) ||
        kh_arena_native_pad(g,0x100,&lt,0)!=0x100 || atomic_load(&arena_guard_pressed))
         kh_fatal(g,"arena guard chord fixture");
     lt=255;
@@ -2940,7 +2940,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     extern u32 kh_input_state(KCtx *,u32,u64,u64);
     int previous_host_input=kh_input_host_test(1);
     const struct { u16 buttons; u8 lt,rt; char move; } chords[]={
-        {0x2000,255,0,'H'},{0x4000,0,255,'V'},{0x4100,0,0,'G'},
+        {0x2000,255,0,'H'},{0x4000,0,255,'V'},{0x4000,0,0,'G'},
     };
     for(int guest=0;guest<=1;guest++){
         mp_guest=arena_guest_hp_ready=guest;
@@ -2963,7 +2963,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
                 kh_fatal(g,"short Arena chord repeated on seat %d",guest);
         }
         const struct { u16 buttons; u8 rt; char move; } followups[]={
-            {0x1000,0,'J'},{0x4100,0,'G'},{0x4000,255,'V'},
+            {0x1000,0,'J'},{0x4000,0,'G'},{0x4000,255,'V'},
         };
         for(unsigned i=0;i<sizeof followups/sizeof *followups;i++){
             kh_input_host_pad_set(followups[i].buttons,0,followups[i].rt,0,0,0,0);
@@ -3078,7 +3078,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     wr32(g,host+0x184,0);
     fprintf(stderr,"Arena input fixture verified Attack buffering for all four native aerial strikes\n");
     atomic_store(&guest_controls,1);
-    if(kh_coop_guest_pad(g,0x4100,&lt,0,0,0)!=0x7100 || atomic_exchange(&guest_action_pending,0)!='G' ||
+    if(kh_coop_guest_pad(g,0x4000,&lt,0,0,0)!=0x7000 || atomic_exchange(&guest_action_pending,0)!='G' ||
        kh_coop_guest_pad(g,0x100,&lt,0,0,0)!=0x7000)
         kh_fatal(g,"arena guard guest chord fixture");
     lt=255;
@@ -4052,7 +4052,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     arena_extra_hp=5;
     u8 gauntlet_lt=255;
     if(kh_arena_native_pad(g,0x2000,&gauntlet_lt,0) || gauntlet_lt || !atomic_load(&arena_dash_pressed) ||
-       kh_arena_native_pad(g,0x4100,&gauntlet_lt,0) || !atomic_load(&arena_guard_pressed) ||
+       kh_arena_native_pad(g,0x4000,&gauntlet_lt,0) || !atomic_load(&arena_guard_pressed) ||
        kh_arena_native_pad(g,0x4000,&gauntlet_lt,255) || !atomic_load(&arena_reversal_pressed))
         kh_fatal(g,"Gauntlet dropped the player combat chords");
     kh_arena_native_pad(g,0,&gauntlet_lt,0);

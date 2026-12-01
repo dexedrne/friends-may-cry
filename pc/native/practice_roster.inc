@@ -31,7 +31,7 @@ static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
 static int practice_key(XINPUT_GAMEPAD pad){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
-    return practice_action(buttons,dir);
+    return practice_action(buttons,dir,pad.bRightTrigger);
 }
 static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
@@ -59,7 +59,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(frame>=f->until){
         int walking=key && strchr("WASD",key);
         int bank=key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
-                 key=='G'?R_GUARD:key=='E'?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
+                 key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
             if(bank==5)f->next_limit=frame+480;
             if(bank==R_JUMP)f->floor=roster_float(actor+0x674);
