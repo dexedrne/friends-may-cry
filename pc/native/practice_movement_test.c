@@ -54,6 +54,7 @@ static u64 decode_owner(u64 id,u64 b,u64 c,u64 d){
     return (uintptr_t)&weapon_objects[id-3];
 }
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
+    if(player==reset_actors[1])return 0;
     assert(player==reset_actors[0]);
     return attacker==(uintptr_t)&weapon_objects[0] || attacker==(uintptr_t)&weapon_objects[1];
 }
@@ -261,6 +262,39 @@ int main(void){
     assert(roster[0].bank==R_IDLE && roster_float(a+0x674)==floor);
     roster_step(0,a,b,'F',1441);
     assert(roster[0].bank==0);
+    assert(roster_load(1,15) && roster[1].shared_riku);
+    roster_set(b+0x670,roster_float(a+0x670)+100);
+    for(unsigned tick=0;tick<43;tick++){
+        unsigned frame=1450+tick;
+        roster_step(1,b,a,riku_spar_input(2,b,a,frame),frame);
+        if(tick==10 || tick==25){
+            wr16((uintptr_t)attacks[0]+2,128);
+            assert(roster_damage(1,(uintptr_t)attacks[0])==(tick==10?4:5));
+        }
+        if(tick==42){
+            wr16((uintptr_t)attacks[0]+2,1563);
+            assert(roster_damage(1,(uintptr_t)attacks[0])==7);
+        }
+        assert(roster[1].bank==(tick<=10?0:tick<=25?1:2));
+    }
+    assert(roster_load(1,15));
+    roster_set(a+0x674,roster_float(b+0x674)-75);
+    for(unsigned frame=1493;frame<1495;frame++)
+        roster_step(1,b,a,riku_spar_input(2,b,a,frame),frame);
+    assert(roster[1].bank==R_AIR);
+    wr16((uintptr_t)attacks[0]+2,1561);
+    assert(roster_damage(1,(uintptr_t)attacks[0])==6 && !roster_damage(1,(uintptr_t)attacks[0]));
+    roster_set(a+0x674,floor);
+    roster_set(b+0x674,roster[1].floor);
+    assert(roster_load(1,15));
+    roster_picks[0]=0;
+    wr32(a+0x184,604);roster_set(a+0x19c,13);
+    assert(riku_spar_input(3,b,a,1500)=='G');
+    roster_step(1,b,a,'G',1500);
+    assert(riku_spar_input(3,b,a,1516)=='V');
+    roster_set(b+0x670,roster_float(a+0x670)+500);
+    assert(riku_spar_input(3,b,a,1516)=='H');
+    assert(roster_load(1,0));
     assert(roster_load(0,MP_LARXENE));
     roster_set(b+0x670,roster_float(a+0x670)+150);
     roster_step(0,a,b,'F',1500);

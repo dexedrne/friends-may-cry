@@ -329,9 +329,13 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #ifdef _WIN32
     if(practice){
         if(!i && (!mp.level || (mp.unlimited&1)))return 0;
+        if(i && roster[1].shared_riku && mp.level && damage>0 &&
+           (roster_blocks(&roster[1]) || roster[1].bank==R_DODGE)) return 0;
         if(i && mp.fighter>=3)damage=roster_damage(0,attack);
+        if(!i && roster[1].shared_riku)damage=roster_damage(1,attack);
         if(!i && mp.fighter>=3 && damage>0 && (roster_blocks(&roster[0]) || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
+        if(i && mp.level && roster[1].shared_riku) roster_hurt(&roster[1]);
         if(!i && mp.fighter>=3) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
@@ -1027,13 +1031,17 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             memcpy((void *)(row+8),(void *)(model+8),64);
             memcpy((void *)(row+88),(void *)(model+88),8);
             if(practice && partner>=3){
-                if(mp.level){
+                int shared=0;
+#ifdef _WIN32
+                shared=!gauntlet_stage && roster[1].shared_riku;
+#endif
+                if(mp.level && !shared){
                     uintptr_t boss=call4(0x3e0f10,practice_boss[partner],0,0,0);
                     if(!boss){mp_cleanup();return 0;}
                     memcpy((void *)(row+4),(void *)(boss+4),92);
                 }else{
                     snprintf((char *)(row+8),32,"AG_%s",mp_objects[partner]);
-                    snprintf((char *)(row+40),32,"AR_%s.mset",mp_objects[partner]);
+                    snprintf((char *)(row+40),32,"AR_%s.mset",shared?"RIKU_KIT":mp_objects[partner]);
                 }
             }
             if(practice && mp.fighter>=3){
@@ -1153,7 +1161,7 @@ int practice_frame(void){
     }
     uintptr_t host=rd64(data_at(0x2a11100)),cpu=rd64(data_at(0x2a239b0));
     if(gauntlet_stage){mp_seen_field=1;gauntlet_frame(host,now);return 1;}
-    if(mp.level && mp.cpu>=3) cpu=practice_boss_actor(mp_slot);
+    if(mp.level && mp.cpu>=3 && !roster[1].shared_riku) cpu=practice_boss_actor(mp_slot);
     if(!practice_live(host) || cpu==host || !practice_live(cpu)){
         mp_round_clock(now,0);
         return 1;
@@ -1211,6 +1219,8 @@ int practice_frame(void){
         roster_set(cpu+0x678,arena_positions[1][2]);
         roster_step(1,cpu,host,'.',frame);
     }
+    if(mp.level && roster[1].shared_riku)
+        roster_step(1,cpu,host,riku_spar_input(mp.level,cpu,host,frame),frame);
     if(mp.cpu<3) practice_companion(host,cpu,mp.level,new_attempt);
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
     arena_gauge(sheet,mp_life[0],PRACTICE_HP);
