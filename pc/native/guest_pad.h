@@ -7,15 +7,20 @@ struct guest_pad {
 };
 
 static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attack){
-    if(jump && !pad->jump_down) pad->jump_pending=1;
+    if(jump && !pad->jump_down){
+        pad->attack_pending=0;
+        pad->jump_pending=1;
+    }
     pad->jump_down=jump;
     if(attack && !pad->attack_down) pad->attack_pending=1;
     pad->attack_down=attack;
 }
 
 static inline void guest_sample_defense(struct guest_pad *pad,int action){
-    if(action && (!pad->defense_down || (action=='V' && pad->defense_down!='V')))
+    if(action && (!pad->defense_down || (action=='V' && pad->defense_down!='V'))){
+        pad->attack_pending=0;
         pad->defense_pending=action;
+    }
     pad->defense_down=action;
 }
 

@@ -251,6 +251,17 @@ static void test_four_rows(void) {
     snapshot_apply_pose(fighter,model,601,1.f);
     assert(turns==3 && mirrored_swings==1);
     memset(actor+8,0,64);
+    for(const char *cancel="GVJ"; *cancel; cancel++){
+        struct guest_pad tap={0};
+        guest_sample_buttons(&tap,0,1);
+        guest_sample_buttons(&tap,*cancel=='J',0);
+        if(*cancel!='J') guest_sample_defense(&tap,*cancel);
+        assert(guest_command(&tap,0,'.')==*cancel);
+        assert(guest_command(&tap,0,'.')=='.');
+        guest_sample_buttons(&tap,0,1);
+        assert(guest_command(&tap,0,'.')=='F');
+        assert(guest_command(&tap,0,'.')=='.');
+    }
     struct guest_pad guest_pad={0};
     guest_sample_buttons(&guest_pad,1,0);
     guest_sample_buttons(&guest_pad,0,0);
