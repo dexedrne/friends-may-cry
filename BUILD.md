@@ -35,6 +35,12 @@ for fixture in drive-rules shadow-counter-rules; do
 done
 ```
 
+## Xion’s ground opener
+
+Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
+
+Against the Roxas dummy, the next swing, motion 612, landed twice. The dummy recorded three hits for 12 Arena damage and recovered before the following ground swing. In the campaign route, motion 728 landed next against the field enemy. Testing reduced opener knockback did not change either follow-up. The opener check covers move data on first contact. The real targets and their reactions differ between these replays.
+
 ## Kairi’s native battle voice
 
 From the repository root, build the Kairi look’s 24 replacement banks using the loose KH2 files and numbered English WAVs decoded from the KH3 `Battle_Kairi` bank. The builder uses FFmpeg and writes into the output folder you choose.
