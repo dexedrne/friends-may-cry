@@ -2,7 +2,7 @@
 
 Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds playable Xion and Axel with their own movesets, character switching in Friends Are Everything, and Arena. The Windows OpenKH preview includes offline Arena Practice. The native build carries the newer Arena modes.
 
-**[Download OpenKH ZIP 0.1.4](https://vyvanse.beer/downloads/friends-may-cry-v0.1.4-openkh.zip)** (1.23 GiB)
+**[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
 ## Install with OpenKH
 
@@ -11,13 +11,20 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `064df71ad9351638b40d85f23788d9da6807ca1fb0d50776442298d9bda88a00`.
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`.
 
-### OpenKH 0.1.4
+### Try Network Versus on a LAN
+
+1. On one PC with Python 3, download [relay.py](https://raw.githubusercontent.com/dexedrne/friends-may-cry/main/pc/net/relay.py). Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
+2. On **each** PC, close the game and Mods Manager. In PowerShell, set `$env:KHNMC_COOP_RELAY = "192.168.1.40"` using the same address. Launch Mods Manager from that PowerShell window so the game inherits the setting. Build and run the mod.
+3. On the host, open **Arena → Network Versus**, choose a fighter and rules, then **Host / Join → Host arena**. Share the 16-digit invite. The second player chooses a fighter, opens **Join by code**, and enters the invite. Choose **Enter arena** on both PCs.
+
+### OpenKH 0.1.5
 
 The ZIP contains every file path from Roxas May Cry 1.2.9 and 1.3.0, with a combined Windows DLL and updated tables, title art, and character assets. The campaign keeps RMC combat, difficulty settings, Holo-Missions, late-game and ending content, and postgame.
 
 - Arena is a title-screen entry. Practice opens with a Normal CPU by default. Combo Dummy opens with a passive opponent.
+- Network Versus defaults to 360 HP and 120 seconds. Both players need 0.1.5 or later for the 360 HP rule. The host supplies both health bars. The 40, 80, and 120 HP rules remain available. Network play requires a configured relay.
 - Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
 - Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
 - In **Combo Dummy → Options / Start**, choose **Close** or **Dash Range** on the **Start gap** row. The dummy holds its starting position until the first damaging hit, when the game takes over its motion for launches and knockback. **R3** restores the chosen spacing.
