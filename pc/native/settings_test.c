@@ -203,6 +203,21 @@ int settings_store(const char *s, const char *k, int v) {
     return 1;
 }
 static void test_four_rows(void) {
+    pc_arena=1;
+    mp_pc_round(1000);
+    assert(mp_life[0]==360 && mp_life[1]==360 && mp_until==121000);
+    unsigned sheets[2][2]={{0}};
+    mp_life[1]=240;
+    mp_pc_host_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
+    assert(sheets[0][0]==360 && sheets[1][0]==240 && sheets[0][1]==360 && sheets[1][1]==360);
+    mp_joined=1;
+    mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1],370,60);
+    assert(sheets[0][0]==360 && sheets[1][0]==240);
+    mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1],180,60);
+    assert(sheets[0][0]==180 && sheets[1][0]==60);
+    mp_joined=0;
+    mp_until=0;
+    mp_round=0;
     pc_arena=practice=1;
     mp_pc_round(1000);
     assert(mp_life[0]==360 && mp_life[1]==360 && !practice_dummy_released());
@@ -280,7 +295,23 @@ static void test_four_rows(void) {
     select_row(2);select_row(0);select_row(1);select_row(2);
     unsigned char random[8]={0};
     mp_invite(random);
-    assert(mp_decode() && mp.rounds==1 && mp.time==1 && mp.hp==1);
+    assert(mp_decode() && mp.rounds==1 && mp.time==0 && mp.hp==0);
+    for(unsigned code=0;code<648;code++){
+        snprintf(mp.code+13,4,"%03x",code);
+        assert(mp_decode());
+        unsigned decoded=((mp.fighter*3+mp.arena)*3+mp.rounds);
+        if(code<486){
+            assert(mp.hp<3);
+            decoded=(decoded*3+mp.hp)*6+mp.time*2+mp.coop;
+        }else{
+            assert(mp.hp==3);
+            decoded=486+decoded*6+mp.time*2+mp.coop;
+        }
+        assert(decoded==code);
+        mp_invite(random);
+        assert(strtoul(mp.code+13,NULL,16)==code);
+    }
+    strcpy(mp.code+13,"288");assert(!mp_decode());
     strcpy(mp.code+13,"fff");assert(!mp_decode());
     mp=(typeof(mp)){0};
     puts("Arena title opens Practice, Combo Dummy and Network Versus directly; rules and invite encoding passed");

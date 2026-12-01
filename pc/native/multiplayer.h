@@ -8,14 +8,14 @@ enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
 #include "arena_roster.h"
 static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum"};
 static const unsigned short mp_places[]={0x0402,0x0502,0x0006};
-static const int mp_hp[]={40,80,120}, mp_seconds[]={30,60,120};
-enum { PRACTICE_HP=360 };
+enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
+static const int mp_hp[]={40,80,120,PRACTICE_HP}, mp_seconds[]={30,60,120};
 static const char mp_hex[]="0123456789abcdef";
 static struct {
     enum mp_page screen;
     int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap;
     char code[17];
-} mp;
+} mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
 static inline void practice_set_gap(float positions[2][3], int dash_range){
     float *player=positions[0], *dummy=positions[1];
     float dx=dummy[0]-player[0], dz=dummy[2]-player[2];
@@ -38,16 +38,23 @@ static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigne
 /* The final three hexadecimal digits encode the host's settings in mixed radix. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
-    unsigned config=((((mp.fighter*3+mp.arena)*3+mp.rounds)*3+mp.hp)*3+mp.time)*2+mp.coop;
+    unsigned matchup=(mp.fighter*3+mp.arena)*3+mp.rounds;
+    /* New invites follow the original 486 codes so older builds reject them. */
+    unsigned config=mp.hp==LONG_DUEL_HP_INDEX
+        ? LEGACY_INVITES+(matchup*3+mp.time)*2+mp.coop
+        : ((matchup*3+mp.hp)*3+mp.time)*2+mp.coop;
     snprintf(mp.code+13,4,"%03x",config);
     mp.screen=MP_HOST;
 }
 static int mp_decode(void){
     unsigned cfg;
-    if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1 || cfg>=162*3) return 0;
+    if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1 || cfg>=LEGACY_INVITES+162) return 0;
+    int long_duel=cfg>=LEGACY_INVITES;
+    if(long_duel) cfg-=LEGACY_INVITES;
     mp.coop=cfg%2; cfg/=2;
     mp.time=cfg%3; cfg/=3;
-    mp.hp=cfg%3; cfg/=3;
+    if(long_duel) mp.hp=LONG_DUEL_HP_INDEX;
+    else {mp.hp=cfg%3; cfg/=3;}
     mp.rounds=cfg%3; cfg/=3;
     mp.arena=cfg%3; mp.fighter=cfg/3;
     return 1;
@@ -134,7 +141,7 @@ static enum mp_action mp_select(int row){
         break;
     case MP_RULES:
         if(row==0) mp.rounds=(mp.rounds+1)%3;
-        if(row==1) mp.hp=(mp.hp+1)%3;
+        if(row==1) mp.hp=(mp.hp+1)%4;
         if(row==2) mp.time=(mp.time+1)%3;
         if(row==3) mp.screen=MP_SETUP;
         break;

@@ -27,6 +27,8 @@ static uint32_t host_tick,held_tick;
 static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
+void mp_pc_host_gauges(uintptr_t,uintptr_t);
+void mp_pc_guest_gauges(uintptr_t,uintptr_t,unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_pc_round(unsigned long long),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
 static int in_friends_field(uint16_t room){
@@ -120,6 +122,7 @@ static void host_frame(SOCKET link,const char *header){
         if(duel && !mp_pc_result()) duel_input(host,guest,p[30]);
         held=p[30]; held_tick=host_tick; ack=seq;
     }
+    if(guest && duel && ack) mp_pc_host_gauges(rd64(host+0x5c0),rd64(guest+0x5c0));
     if(host_tick%3==0){
         unsigned char p[65]={0};
         uintptr_t base=(uintptr_t)p;
@@ -151,6 +154,9 @@ static void mirror_positions(const char *state) {
             memcpy(&positions[i][axis],&bits,4);
             if (!isfinite(positions[i][axis]) || fabsf(positions[i][axis])>1000000) return;
         }
+    if(mp_pc_arena())
+        mp_pc_guest_gauges(rd64(actors[0]+0x5c0),rd64(actors[1]+0x5c0),
+                           ntohl(rd32((uintptr_t)state+45)),ntohl(rd32((uintptr_t)state+61)));
     for (int i=0;i<2;i++)
         memcpy((void *)(actors[i]+0x670),positions[i],sizeof positions[i]);
 }

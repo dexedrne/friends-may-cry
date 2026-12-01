@@ -67,6 +67,25 @@ void mp_pc_round(unsigned long long now){
         if(mp_outcome<4) ++mp_wins[mp_outcome-2];
     }
 }
+/* Keep a KO actor alive until the results menu releases the field. */
+static void arena_gauge(uintptr_t sheet,int hp,int max_hp){
+    wr32(sheet+4,max_hp);
+    wr32(sheet,hp>0?hp:1);
+}
+void mp_pc_host_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
+    if(pc_arena && !mp_joined && mp_until){
+        arena_gauge(host_sheet,mp_life[0],mp_hp[mp.hp]);
+        arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
+    }
+}
+void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet,unsigned host_hp,unsigned guest_hp){
+    /* The long-duel invite guarantees a host that sends round HP in its snapshots. */
+    if(pc_arena && mp_joined && mp.hp==LONG_DUEL_HP_INDEX &&
+       host_hp<=PRACTICE_HP && guest_hp<=PRACTICE_HP){
+        arena_gauge(host_sheet,host_hp,PRACTICE_HP);
+        arena_gauge(guest_sheet,guest_hp,PRACTICE_HP);
+    }
+}
 static inline void practice_clock(unsigned long long now,int ready){
     if(!ready){
         if(mp_until && mp_until!=~0ULL && !practice_paused_at) practice_paused_at=now;
@@ -894,9 +913,8 @@ int practice_frame(void){
         practice_companion(host,cpu,key);
     }
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
-    wr32(sheet+4,PRACTICE_HP);wr32(other+4,PRACTICE_HP);
-    /* Retain a live actor for the results menu and the rematch. */
-    wr32(sheet,mp_life[0]>0?mp_life[0]:1);wr32(other,mp_life[1]>0?mp_life[1]:1);
+    arena_gauge(sheet,mp_life[0],PRACTICE_HP);
+    arena_gauge(other,mp_life[1],PRACTICE_HP);
     if(mp.unlimited&2)wr32(sheet+0x180,rd32(sheet+0x184));
     if(mp.unlimited&4){
         wr8(sheet+0x1b1,rd8(sheet+0x1b2));wr8(sheet+0x1b0,100);
