@@ -674,7 +674,8 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
             if(host_hp>max_hp || guest_hp>max_hp) continue;
             if(outcome){
                 int expected=host_hp==guest_hp?4:host_hp>guest_hp?2:3;
-                if(packet_epoch!=epoch || !arena_guest_hp_ready || (!ready && !mp_result) || outcome!=expected)
+                if(packet_epoch!=epoch || !arena_guest_hp_ready || (!ready && !mp_result) || outcome!=expected ||
+                   (mp.hp==MP_HP_360 && !arena_valid_result(get32(p+45))))
                     continue;
             }else if(mp_result && packet_epoch==epoch) continue;
         }
@@ -1598,7 +1599,8 @@ int kh_coop_selftest(KCtx *g){
     ++mp_generation;
     arena_guest_hp_ready=0;
     const struct { unsigned state,host,guest; } wide[]={
-        {ARENA_INTRO_PACKET,360,360},{1,360,360},{1,275,249},{2,275,249}
+        {ARENA_INTRO_PACKET,360,360},{1,360,360},{1,256,255},{1,255,256},
+        {3,0,256},{3,255,256}
     };
     for(unsigned i=0;i<sizeof wide/sizeof *wide;i++){
         put32(opening+18,4);
@@ -1606,12 +1608,13 @@ int kh_coop_selftest(KCtx *g){
         opening[32]=(char)arena_wide_state(wide[i].state,wide[i].host,wide[i].guest);
         memset(opening+33,0,sizeof opening-33);
         put32(opening+45,(wide[i].host&255)|(i==0?(1u<<16)|(1u<<8):
-                                          i==3?ARENA_WIRE_RESULT|(1u<<8)|(1u<<10):0));
+                                          i==5?ARENA_WIRE_RESULT|(1u<<8)|(1u<<12):0));
         opening[64]=(char)wide[i].guest;
         if(send(wire[1],opening,sizeof opening,0)!=sizeof opening) kh_fatal(g,"Arena 360 HP fixture packet");
         guest_frame(g,820+i,members,members+0xe00,place);
-        if(!arena_guest_hp_ready || arena_hp[0]!=(int)wide[i].host || arena_hp[1]!=(int)wide[i].guest ||
-           arena_intro_frames!=(i==0) || mp_result!=(i==3?2:0))
+        unsigned accepted=i==4?3:i; /* The incomplete result must leave both gauges alone. */
+        if(!arena_guest_hp_ready || arena_hp[0]!=(int)wide[accepted].host || arena_hp[1]!=(int)wide[accepted].guest ||
+           arena_intro_frames!=(i==0) || mp_result!=(i==5?3:0) || (i==5 && (arena_score[0] || arena_score[1]!=1)))
             kh_fatal(g,"Arena 360 HP fixture lost health or round state at step %u",i);
     }
     fprintf(stderr,"Arena 360 HP fixture verified countdown, damage past 255 HP, and final score\n");

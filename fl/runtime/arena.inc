@@ -1066,10 +1066,14 @@ static void arena_receive_combat(int side,unsigned word){
     arena_guest_guard[side]=native || roster_tech?(word>>ARENA_WIRE_GUARD_SHIFT)&ARENA_WIRE_GUARD_MASK:0;
 }
 
+static int arena_valid_result(unsigned word){
+    unsigned round=(word>>8)&3,host=(word>>10)&3,guest=(word>>12)&3;
+    return (word&ARENA_WIRE_RESULT) && round && round<=(unsigned)mp.rounds+1 && host+guest<=round;
+}
+
 static int arena_receive_result(unsigned word){
     unsigned round=(word>>8)&3,host=(word>>10)&3,guest=(word>>12)&3;
-    if(!(word&ARENA_WIRE_RESULT) || !round || round>(unsigned)mp.rounds+1 || host+guest>round)
-        round=host=guest=0;
+    if(!arena_valid_result(word)) round=host=guest=0;
     arena_round=round;
     arena_score[0]=host;
     arena_score[1]=guest;

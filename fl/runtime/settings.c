@@ -2383,6 +2383,7 @@ static unsigned arena_result_snapshot(void);
 static u64 arena_round_now(void);
 static u32 arena_remaining_ms(u64,u64);
 static void arena_receive_combat(int,unsigned);
+static int arena_valid_result(unsigned);
 static int arena_receive_result(unsigned);
 static void arena_mirror_combat(KCtx *,int,u64,u64,unsigned,u64,u32);
 static int arena_reversing(int,u64);

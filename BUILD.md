@@ -73,6 +73,8 @@ The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360
 
 ## Master CPU matchup replay
 
+For native Network Versus, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` after a single 360-HP, 120-second round without healing. It checks both seats’ winner, score and final HP against the host’s damage records and flags a timeout before 7,200 frames. The separate socket fixture in `verification/run_arena_combat.py` exercises 256 and 255 HP on each side, an incomplete result reporting a knockout, and the subsequent valid result.
+
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
 
 | First slot | Second slot | Final HP, first / second | Finish | Counter openings with damage / attempted, first | Counter openings with damage / attempted, second |
