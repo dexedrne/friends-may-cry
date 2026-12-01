@@ -703,7 +703,8 @@ int kh_route_arena_opponent_windup(KCtx *g,u64 frame){
     int side=mp_guest;
     u64 actor=side?guest_motion_actor[1]:net_host;
     u64 opponent=side?guest_motion_actor[0]:net_member;
-    if(!kh_mp_arena_active() || (practice && !arena_pvp_spar()) || mp_result || mp_departure ||
+    int practice_opponent=arena_pvp_spar() || (arena_practice_steers_cpu() && !arena_native_boss_cpu());
+    if(!kh_mp_arena_active() || (practice && !practice_opponent) || mp_result || mp_departure ||
        (side?!atomic_load(&guest_controls):!arena_deadline || arena_intro_frames || arena_pause_at) ||
        !actor || !opponent || arena_attack_locked(side,frame) || frame<arena_evade_end[side] ||
        field_blocked(g,0)) return 0;
@@ -2832,6 +2833,18 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     arena_touch_controls_frame(g);
     if(practice_reset!=PRACTICE_SWAP) kh_fatal(g,"touch dummy position swap fixture");
     practice_reset=0;
+    mp.fighter=MP_KAIRI;
+    for(int level=1;level<=3;level++){
+        mp.level=level;
+        arena_touch_controls_frame(g);
+        u8 lt=0;
+        if(touch_settings.pvp_shortcuts!=KH_TOUCH_REVERSAL ||
+           kh_arena_native_pad(g,0x4000,&lt,0) || !atomic_load(&arena_guard_pressed) ||
+           kh_arena_native_pad(g,0x4000,&lt,255) || !atomic_load(&arena_reversal_pressed))
+            kh_fatal(g,"Kairi lost defensive controls on Practice difficulty %d",level);
+        kh_arena_native_pad(g,0,&lt,0);
+    }
+    mp.fighter=0;
     mp.level=MP_PVP_SPAR;
     kh_touch_practice_reset(1);
     arena_touch_controls_frame(g);

@@ -159,7 +159,7 @@ static const char *arena_watch_name(int side){
     return mp_fighters[side?mp.cpu:mp.fighter];
 }
 static int arena_duel_rules(void){return !practice || arena_cpu_duel();}
-static int arena_player_tech(void){return arena_duel_rules() || challenge_stage || arena_combo_dummy();}
+static int arena_player_tech(void){return arena_duel_rules() || challenge_stage || arena_combo_dummy() || mp.fighter==MP_KAIRI;}
 static int arena_awaiting_round(void){return !practice && (mp_guest?!arena_guest_hp_ready:!arena_deadline);}
 static int arena_local_attack_buffer(void){return !arena_watch && (arena_duel_rules() || arena_combo_dummy());}
 static int arena_cpu_level(void){return challenge_stage?2:arena_combo_dummy()?0:mp.level;}
@@ -2428,7 +2428,8 @@ void kh_touch_pvp_press(int action){
 static int arena_touch_tech_count(void){
     if(arena_watch || (roster_local && !arena_roster_dash_supported(mp_guest?mp_pick:mp.fighter,mp_guest))) return 0;
     if(arena_combo_dummy()) return !roster_local || arena_roster_tech(mp.fighter,0)?KH_TOUCH_REVERSAL:KH_TOUCH_DASH;
-    return challenge_stage || arena_pvp_spar() || arena_riku_uses_shared(mp.fighter,0) || (!practice && mp_network_fighter(mp.fighter) &&
+    return challenge_stage || arena_pvp_spar() || (practice && mp.fighter==MP_KAIRI) ||
+           arena_riku_uses_shared(mp.fighter,0) || (!practice && mp_network_fighter(mp.fighter) &&
            mp_network_fighter(mp_guest?mp_pick:mp_peer))?KH_TOUCH_REVERSAL:0;
 }
 void kh_touch_pvp_pad(KCtx *g,u64 frame,u16 *buttons,u8 *lt,u8 *rt){
