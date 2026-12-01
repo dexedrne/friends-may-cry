@@ -71,6 +71,8 @@ Run `python verification/check_gauntlet_hp.py REPLAY_LOG FRAME_DIRECTORY` on the
 
 The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360 HP and waits for two Roxas attack windups. For the control run, replace both `+1 +3 X` lines with `+1 +3 -` to keep the timing and send neutral input. Both native runs saw the windups on frames 827 and 872. With neutral input, Axel took two 10-damage hits and ended at 340 HP. With Square, Guard started on frames 828 and 873 and Axel kept all 360 HP. The guarded run produced no damage callbacks, so the replay establishes the health outcome without identifying where the engine rejected contact.
 
+To check Axel’s HUD, use the same Hard Practice setup and leave Axel idle after the field loads. At 800 × 600, the neutral portrait at 360/360 HP and the hurt portrait at 323/360 HP matched the original Axel sheet pixel for pixel. After a combo left him at 64/360 HP, present 1140 showed hurt and present 1170 showed critical. His HP stayed at 64 between those captures. [Four frames from the native Practice replay](verification/axel-practice-expressions.png)
+
 ## Master CPU matchup replay
 
 For native Network Versus, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` after a single 360-HP, 120-second round without healing. It checks both seats’ winner, score and final HP against the host’s damage records and flags a timeout before 7,200 frames. The separate socket fixture in `verification/run_arena_combat.py` exercises 256 and 255 HP on each side, an incomplete result reporting a knockout, and the subsequent valid result.
