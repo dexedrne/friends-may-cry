@@ -52,11 +52,10 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
     int action=practice_action(buttons,dir,pad.bRightTrigger);
-    if(!(buttons&0x2000)) *attack_press=0;
-    else if(!*attack_press){
-        if(action=='F' && pad.bLeftTrigger>=128) action='H';
-        *attack_press=action=='H'?'H':'F';
-    }else if(action=='F' || (*attack_press=='H' && action=='U')) action=dir;
+    int attack_down=(buttons&0x2000)!=0;
+    if(*attack_press && (action=='F' || action=='U')) action=dir;
+    else if(action=='F' && pad.bLeftTrigger>=128) action='H';
+    *attack_press=attack_down;
     if(!(buttons&0x4000)) *square=0;
     else if(buttons&0x100) *square='.';
     else if(*square) return *square=='V' || *square=='.'?dir:*square;
