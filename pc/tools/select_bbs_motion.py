@@ -41,13 +41,34 @@ def motion_tracks(clip):
             yield bone, axis, keys
 
 
+def joint_names(model, animated_bones):
+    if len(model) < 16 or model[:4] != b"PMO\0":
+        raise ValueError("expected a Birth by Sleep PMO model")
+    offset, = struct.unpack_from("<I", model, 12)
+    if not offset:
+        raise ValueError("model has no skeleton")
+    if offset < 16 or offset + 16 > len(model):
+        raise ValueError("skeleton header outside model")
+    count, = struct.unpack_from("<H", model, offset + 8)
+    start = offset + 16
+    if start + count * 160 > len(model):
+        raise ValueError("truncated skeleton joint table")
+    if count < animated_bones:
+        raise ValueError(f"clip needs {animated_bones} joints but model has {count}")
+    return [model[pos + 16:pos + 32].partition(b"\0")[0].decode("ascii", "backslashreplace")
+            for pos in range(start, start + animated_bones * 160, 160)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pam", type=Path)
     parser.add_argument("--clip", type=int, help="zero-based clip number")
     parser.add_argument("--out", type=Path, help="new PAM file for the selected clip")
     parser.add_argument("--tracks", action="store_true", help="list the selected clip's bone channels and key counts")
+    parser.add_argument("--model", type=Path, help="show PMO joint names alongside the selected clip's tracks")
     args = parser.parse_args()
+    if args.model and not args.tracks:
+        parser.error("--model requires --tracks")
     if (args.clip is not None) != bool(args.out or args.tracks) or (args.out and args.tracks):
         parser.error("use --clip with either --out or --tracks")
     try:
@@ -66,9 +87,10 @@ def main():
             end = min((offset for offset, _ in entries if offset > start), default=len(data))
             if args.tracks:
                 tracks = list(motion_tracks(memoryview(data)[start:end]))
-                print("bone\tchannel\tkeys")
+                names = joint_names(args.model.read_bytes(), data[start + 6]) if args.model else None
+                print("bone\tchannel\tkeys" + ("\tjoint" if names is not None else ""))
                 for bone, axis, keys in tracks:
-                    print(f"{bone}\t{axis}\t{keys}")
+                    print(f"{bone}\t{axis}\t{keys}" + (f"\t{names[bone]}" if names is not None else ""))
                 return
             header = data[:4] + struct.pack("<I", 1) + data[8:16]
             result = header + struct.pack("<I12s", 32, name) + data[start:end]
