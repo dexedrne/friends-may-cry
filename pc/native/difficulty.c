@@ -1,7 +1,7 @@
 #include "campaign.h"
 #include "difficulty.h"
 #ifdef _WIN32
-int mp_pc_hit(uintptr_t,uintptr_t,uintptr_t,int);
+int mp_pc_hit(uintptr_t,uintptr_t,uintptr_t,int,int);
 #endif
 #include "tweaks_game.h"
 #include <math.h>
@@ -135,7 +135,7 @@ u32 rmc_damage_body(u64 victim, u64 packet, u64 attack, s32 lane, s32 home) {
         result = damage_add(damage_mul(result, (s32)rd32(damage_sstm() + 0x180)), 99) / 100;
 done:
 #ifdef _WIN32
-    result=mp_pc_hit(attacker,victim,attack,result);
+    result=mp_pc_hit(attacker,victim,attack,result,lane);
 #endif
     return (u32)result;
 }

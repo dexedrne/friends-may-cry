@@ -98,11 +98,25 @@ void mp_round_clock(unsigned long long now,int ready){
     }
     mp_pc_round(now);
 }
-int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage){
-    (void)attack;
+int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,int lane){
+    /* Only the first stat record is the HP tracked by the round. */
+    if(lane!=0) return damage;
     if(!pc_arena || mp_joined || !mp_until || (!practice && damage<=0)) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if(practice) actors[1]=practice_cpu;
+    /* CalcDamage reports Cure as a positive amount before KH2 applies it. */
+    if(attack && rd8(attack+5)==1 && rd8(attack+4)==6){
+        for(int side=0;side<2;side++){
+            if(!actors[side] || actors[side]!=attacker) continue;
+            if(actors[1-side] && victim==rd64(actors[1-side]+0x5c0)) return 0;
+            if(!victim || victim!=rd64(attacker+0x5c0)) return damage;
+            if(mp_outcome || round_paused_at || mp_life[side]<=0 || damage<=0) return 0;
+            int missing=(practice?PRACTICE_HP:mp_hp[mp.hp])-mp_life[side];
+            int restored=damage<missing?damage:missing;
+            mp_life[side]+=restored;
+            return restored;
+        }
+    }
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
     if(i<0 || !actors[i] || victim!=rd64(actors[i]+0x5c0)) return damage;
     if(!practice && round_paused_at) return 0;
