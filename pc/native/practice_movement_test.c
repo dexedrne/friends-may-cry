@@ -259,6 +259,15 @@ int main(void){
     assert(practice_player_windup(a));
     roster_set(a+0x19c,20);
     assert(!practice_player_windup(a));
+    RFighter saved_larxene=roster[0];
+    roster[0].count=2;
+    roster[0].rows[0]=(RContact){.begin=36,.end=44};
+    roster[0].rows[1]=(RContact){.begin=22,.end=34};
+    roster_set(a+0x19c,34);
+    assert(!practice_player_windup(a));
+    roster_set(a+0x19c,35);
+    assert(practice_player_windup(a));
+    roster[0]=saved_larxene;
     roster_step(0,a,b,'F',1512);
     roster_step(0,a,b,'.',1519);
     assert(roster[0].bank==0 && !practice_horizontal(a,(uintptr_t)delta));

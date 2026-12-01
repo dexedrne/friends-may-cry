@@ -69,11 +69,14 @@ int practice_player_windup(u64 actor){
     if(roster_picks[0]>=3){
         RFighter *f=&roster[0];
         if(f->actor!=actor || f->hit || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;
+        int windup=0;
         for(unsigned i=0;i<f->count;i++){
             RContact *r=&f->rows[i];
-            if(r->bank==f->bank && phase>=r->begin-5 && phase<r->begin) return 1;
+            if(r->bank!=f->bank) continue;
+            if(phase>=r->begin && (r->end<r->begin || phase<=r->end)) return 0;
+            if(phase>=r->begin-5 && phase<r->begin) windup=1;
         }
-        return 0;
+        return windup;
     }
     unsigned reaction;
     if(motion==724 || motion==728) reaction=motion==724?12:8;

@@ -390,19 +390,20 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
     if(arena_roster_tech(roster_picks[!side],!side)){
         const RFighter *fighter=&roster[!side];
         if(fighter->actor!=opponent || fighter->hit || !roster_attack_bank(fighter->bank)) return 0;
-        int last_contact=-1;
+        int windup=0,last_contact=-1;
         for(unsigned i=0;i<fighter->count;i++){
             const RContact *contact=&fighter->rows[i];
             if(contact->bank!=fighter->bank) continue;
             if(!recovery){
-                if(phase>=contact->begin-5 && phase<contact->begin) return 1;
+                if(phase>=contact->begin && (contact->end<contact->begin || phase<=contact->end)) return 0;
+                if(phase>=contact->begin-5 && phase<contact->begin) windup=1;
             }else{
                 /* An open contact has no authored end from which to time a punish. */
                 if(contact->end<contact->begin) return 0;
                 if(contact->end>last_contact) last_contact=contact->end;
             }
         }
-        return recovery && last_contact>=0 && phase>last_contact && phase<=last_contact+12;
+        return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
     if(side && motion>=600 && motion<688){
         reaction=motion==616?20:motion==620?16:13;
@@ -3629,6 +3630,9 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         roster_picks[1]=MP_HOODED_RIKU;
         roster[1]=(RFighter){.actor=member,.bank=0,.count=3,
             .rows={{.begin=22,.end=36},{.begin=36,.end=44},{.begin=65,.end=82}}};
+        roster_set(g,member+0x19c,34);
+        if(arena_attack_phase(g,member,0,0))
+            kh_fatal(g,"CPU anticipated a later strike while the current contact was active");
         roster_set(g,member+0x19c,45);
         if(arena_attack_phase(g,member,0,1))
             kh_fatal(g,"CPU treated the gap in Hooded Riku's attack as recovery");
