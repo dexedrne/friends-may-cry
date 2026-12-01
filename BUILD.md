@@ -105,3 +105,15 @@ Extract the [Axel companion assets](https://github.com/dexedrne/friends-may-cry/
 In the headless Master Roxas vs Axel match, both fighters began at 360 HP and fought the full 7,200 frames. The damage ledger ended at Roxas 252, Axel 205. Both used Light Dash and blocked attacks. Axel avoided hits with Reversal. Roxas used Reversal, but the log recorded no hit during his invulnerability window, so this run did not meet the two-sided Reversal check in `verification/check_master_match.py`.
 
 [Axel raising his chakram in Guard, captured during the native match](verification/axel-native-chakram-guard.webp)
+
+## Inspect a Birth by Sleep weapon-hand animation
+
+Use the character's matching PMO model and PAM animation. List the clips, then inspect the joint names for the selected clip. Replace `RightHand` below with the exact joint name from the model.
+
+```sh
+python pc/tools/select_bbs_motion.py character.pam
+python pc/tools/select_bbs_motion.py character.pam --clip 0 --tracks --model character.pmo
+python pc/tools/select_bbs_motion.py character.pam --clip 0 --samples --model character.pmo --joint-chain RightHand > hand.tsv
+```
+
+The TSV contains local animation channels in root-to-hand order, sampled on each source frame. Joints without authored channels contribute no rows. Retargeting the pose to a KH2 skeleton and binding the weapon are separate steps.

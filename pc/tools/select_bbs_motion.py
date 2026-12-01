@@ -76,7 +76,7 @@ def sample_frames(points, frames):
         yield frame, last_value
 
 
-def joint_names(model, animated_bones):
+def read_joints(model, animated_bones):
     if len(model) < 16 or model[:4] != b"PMO\0":
         raise ValueError("expected a Birth by Sleep PMO model")
     offset, = struct.unpack_from("<I", model, 12)
@@ -92,13 +92,30 @@ def joint_names(model, animated_bones):
         raise ValueError("truncated skeleton joint table")
     if count != animated_bones:
         raise ValueError(f"bone count mismatch (clip {animated_bones}, model {count})")
-    names = [None] * count
+    joints = [None] * count
     for pos in range(start, start + count * 160, 160):
-        index, = struct.unpack_from("<H", model, pos)
-        if index >= count or names[index] is not None:
+        index, parent = struct.unpack_from("<H2xH", model, pos)
+        if index >= count or joints[index] is not None:
             raise ValueError(f"invalid or repeated PMO bone index {index}")
-        names[index] = model[pos + 16:pos + 32].partition(b"\0")[0].decode("ascii", "backslashreplace")
-    return names
+        if parent != 0xffff and parent >= count:
+            raise ValueError(f"invalid PMO parent {parent} for bone {index}")
+        name = model[pos + 16:pos + 32].partition(b"\0")[0].decode("ascii", "backslashreplace")
+        joints[index] = (name, None if parent == 0xffff else parent)
+    return joints
+
+
+def joint_chain(joints, name):
+    matches = [i for i, (joint, _) in enumerate(joints) if joint == name]
+    if len(matches) != 1:
+        raise ValueError(f"expected one joint named {name!r}, found {len(matches)}")
+    index = matches[0]
+    chain = []
+    while index is not None:
+        if index in chain:
+            raise ValueError(f"cycle in PMO skeleton at bone {index}")
+        chain.append(index)
+        index = joints[index][1]
+    return chain[::-1]
 
 
 def main():
@@ -111,7 +128,10 @@ def main():
     action.add_argument("--keys", action="store_true", help="export the selected clip's decoded keyframes as TSV")
     action.add_argument("--samples", action="store_true", help="sample animated channels on every source frame as TSV")
     parser.add_argument("--model", type=Path, help="show PMO joint names alongside the selected clip's tracks")
+    parser.add_argument("--joint-chain", metavar="NAME", help="show animated channels from the root through this exact PMO joint")
     args = parser.parse_args()
+    if args.joint_chain is not None and not args.model:
+        parser.error("--joint-chain requires --model")
     values_requested = args.keys or args.samples
     if args.model and not (args.tracks or values_requested):
         parser.error("--model requires --tracks, --keys or --samples")
@@ -133,12 +153,15 @@ def main():
             end = min((offset for offset, _ in entries if offset > start), default=len(data))
             if args.tracks or values_requested:
                 tracks = list(motion_tracks(memoryview(data)[start:end]))
-                names = joint_names(args.model.read_bytes(), data[start + 6]) if args.model else None
+                joints = read_joints(args.model.read_bytes(), data[start + 6]) if args.model else None
+                if args.joint_chain is not None:
+                    chain = joint_chain(joints, args.joint_chain)
+                    tracks = [track for bone in chain for track in tracks if track[0] == bone]
                 frames, = struct.unpack_from("<H", data, start + 8)
                 header = "bone\tchannel\tframe\tvalue" if values_requested else "bone\tchannel\tkeys"
-                print(header + ("\tjoint" if names is not None else ""))
+                print(header + ("\tjoint" if joints is not None else ""))
                 for bone, axis, keys, maximum, minimum, payload in tracks:
-                    label = f"\t{names[bone]}" if names is not None else ""
+                    label = f"\t{joints[bone][0]}" if joints is not None else ""
                     if values_requested:
                         values = key_values(keys, frames, maximum, minimum, payload)
                         if args.samples:
