@@ -1652,10 +1652,12 @@ static int arena_hp_tier(int hp,int max_hp){
     if((s64)hp*3>(s64)max_hp*2) return 0;
     return (s64)hp*3>max_hp?1:2;
 }
-static unsigned arena_hp_width(int hp,int max_hp,unsigned track){
-    if(hp<=0) return 0;
-    if(hp>=max_hp) return track;
-    unsigned pixels=(u64)hp*track/(unsigned)max_hp;
+static unsigned arena_hp_width(int hp,int max_hp,int tier,unsigned track){
+    int lower=(s64)max_hp*(2-tier)/3;
+    int upper=(s64)max_hp*(3-tier)/3;
+    if(hp<=lower) return 0;
+    if(hp>=upper) return track;
+    unsigned pixels=(u64)(hp-lower)*track/(unsigned)(upper-lower);
     return pixels?pixels:1;
 }
 
@@ -1696,8 +1698,8 @@ static unsigned draw_arena_hp(KCtx *g,Swap *s,u32 idx,u64 n,unsigned hud_width,u
         int tier[2],critical[2];
         for(int i=0;i<2;i++){
             tier[i]=arena_hp_tier(bar.hp[i],bar.max_hp[i]);
-            fill[i]=arena_hp_width(bar.hp[i],bar.max_hp[i],track);
-            trail[i]=arena_hp_width(s->hp_trail[i],bar.max_hp[i],track);
+            fill[i]=arena_hp_width(bar.hp[i],bar.max_hp[i],tier[i],track);
+            trail[i]=arena_hp_width(s->hp_trail[i],bar.max_hp[i],tier[i],track);
             critical[i]=(u64)bar.hp[i]*4<=(unsigned)bar.max_hp[i];
         }
         unsigned pitch=(w*4+255)&~255u;
@@ -2220,9 +2222,12 @@ int kh_gfxc_selftest_pure(KCtx *g){
     int n=0, f=0;
 #define TP(c) do{ n++; if(!(c)){ f++; fprintf(stderr,"vkd3d shared-part selftest FAIL: %s (line %d)\n",#c,__LINE__); } }while(0)
     TP(arena_hp_tier(81,120)==0 && arena_hp_tier(80,120)==1 && arena_hp_tier(41,120)==1 && arena_hp_tier(40,120)==2);
-    TP(arena_hp_width(120,120,150)==150 && arena_hp_width(80,120,150)==100 &&
-       arena_hp_width(40,120,150)==50 && arena_hp_width(0,120,150)==0);
-    TP(arena_hp_width(1,120,32)==1 && arena_hp_width(10,20,150)==75 && arena_hp_width(18,36,150)==75);
+    TP(arena_hp_width(120,120,0,150)==150 && arena_hp_width(100,120,0,150)==75 &&
+       arena_hp_width(80,120,1,150)==150 && arena_hp_width(60,120,1,150)==75 &&
+       arena_hp_width(40,120,2,150)==150 && arena_hp_width(20,120,2,150)==75 &&
+       arena_hp_width(0,120,2,150)==0);
+    TP(arena_hp_width(81,120,0,32)==1 && arena_hp_width(82,120,1,32)==32);
+    TP(arena_hp_width(26,40,1,39)==39 && arena_hp_width(27,40,0,39)==2);
     {
         Swap live={.hp_value={120,98},.hp_max={120,120},.hp_generation=1};
         /* A present without the gauge draw must leave the last health sample available. */
