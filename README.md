@@ -4,7 +4,7 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-**[Download Windows Arena Preview 24 for OpenKH](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
+**[Download Windows Arena Preview 26 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.26/friends-may-cry-v0.1.6-preview.26-openkh.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
 
 In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. After a successful block, press Attack on the next frame to counter.
 
@@ -16,7 +16,7 @@ Hard Roxas, Xion and Axel sparring partners can Light Dash into range and respon
 
 **Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 cancels pending spells and queued item effects from both fighters. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
 
-**Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. Axel and Larxene each deal at most 12 damage per hit in their solo fights. In the two-boss finale, each hit deals at most 5. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
+**Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, Axel, or Kairi, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. Axel and Larxene each deal at most 12 damage per hit in their solo fights. In the two-boss finale, each hit deals at most 5. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
 
 The Windows ZIP includes the Versus guest shortcut fix. Releasing L1 with a shortcut held requires a fresh press for attack, jump, Guard or Reversal.
 
@@ -33,16 +33,17 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** for the campaign or **Arena** for a match.
 
-### Windows Preview 24 fighters
+### Windows Preview 26 fighters
 
 | Mode | Playable fighters |
 | --- | --- |
-| Friends Are Everything, Level 1 Gauntlet, Network Versus | Roxas, Xion, Axel |
-| Practice and Combo Dummy | 20 selections, including Roxas, Xion, Axel, Riku and Larxene |
+| Friends Are Everything and Level 1 Gauntlet | Roxas, Xion, Axel, Kairi |
+| Network Versus | Roxas, Xion, Axel |
+| Practice and Combo Dummy | 21 player selections, including Roxas, Xion, Axel, Kairi, Riku and Larxene |
 
-Riku has one Practice roster entry. Kairi and Sora are absent from the Windows Preview 24 fighter menus.
+In campaign, use **SWITCH** from Axel to play Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 24 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.24/friends-may-cry-v0.1.6-preview.24-openkh.zip.sha256)
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 26 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.26/friends-may-cry-v0.1.6-preview.26-openkh.zip.sha256)
 
 ### Try Network Versus on a LAN
 
