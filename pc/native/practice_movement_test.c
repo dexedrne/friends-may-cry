@@ -106,7 +106,7 @@ int main(void){
     XINPUT_GAMEPAD pad={.wButtons=0x4000};
     assert(practice_key(pad,&square,&attack_press)=='G');
     pad.bRightTrigger=255;
-    assert(practice_key(pad,&square,&attack_press)=='G');
+    assert(practice_key(pad,&square,&attack_press)=='.');
     pad.wButtons=0;
     assert(practice_key(pad,&square,&attack_press)=='.');
     pad.wButtons=0x4000;
@@ -166,8 +166,18 @@ int main(void){
     roster_step(0,a,b,'D',137);
     assert(practice_horizontal(a,(uintptr_t)delta));
     assert(delta[0]==0 && delta[1]==7 && delta[2]==0);
-    roster_step(0,a,b,'D',151);
+    roster_step(0,a,b,'.',143);
+    assert(roster_blocks(&roster[0]) && roster_blocks(&roster[0]));
+    roster_step(0,a,b,'.',144);
+    assert(!roster_blocks(&roster[0]));
+    roster_step(0,a,b,'G',151);
+    assert(roster[0].bank==R_IDLE);
+    roster_step(0,a,b,'D',152);
     assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==12);
+    roster_step(0,a,b,'G',160);
+    assert(roster_blocks(&roster[0]));
+    roster_step(0,a,b,'.',161);
+    assert(!roster_blocks(&roster[0]));
     for(int gap=150;gap<=520;gap+=370){
         roster_set(a+0x670,0);
         roster_set(b+0x670,gap);

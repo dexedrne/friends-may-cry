@@ -6,6 +6,7 @@ typedef struct {
     unsigned short duration[R_BANKS],count;
     RContact rows[512];
     u64 actor,start,until,next_limit,next_reversal,dash_until,next_dash;
+    u64 guard_until,next_guard;
     unsigned combo;
     int bank,hit,reversing,queued_attack,shared_riku;
     u64 jump_end,step_frame,hit_frame,hurt_until;
@@ -58,7 +59,7 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     *attack_press=attack_down;
     if(!(buttons&0x4000)) *square=0;
     else if(buttons&0x100) *square='.';
-    else if(*square) return *square=='V' || *square=='.'?dir:*square;
+    else if(*square) return *square=='E'?'E':dir;
     else *square=action;
     return action;
 }
@@ -131,6 +132,12 @@ static void roster_motion(RFighter *f,int bank,u64 frame){
     f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
                     (bank==R_IDLE || bank==R_RUN)?0:f->duration[bank]);
 }
+static int roster_blocks(RFighter *f){
+    if(f->bank!=R_GUARD || f->step_frame>=f->guard_until) return 0;
+    /* Contacts from the same swing can arrive more than once this frame. */
+    f->guard_until=f->step_frame+1;
+    return 1;
+}
 static void roster_hurt(RFighter *f){
     if(!f->actor)return;
     disable_practice_contacts(f->actor,0);
@@ -167,7 +174,7 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     if((f->shared_riku || roster_picks[side]==MP_LARXENE) && (f->bank<0 || f->bank>=3)) f->combo=0;
     f->move_x=f->move_z=0;
     f->step_frame=frame;
@@ -217,11 +224,16 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     int air_attack=f->shared_riku && f->bank==R_JUMP && frame<f->jump_end && key=='F';
     if(air_attack || frame>=f->until){
         if(key=='V' && frame<f->next_reversal)key='.';
+        if(key=='G' && frame<f->next_guard)key='.';
         if(f->shared_riku && !linked && !f->hit) f->combo=0;
         int walking=key && strchr("WASD",key);
         int bank=air_attack?R_AIR:key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
+            if(bank==R_GUARD){
+                f->guard_until=frame+ARENA_GUARD_FRAMES;
+                f->next_guard=frame+ARENA_GUARD_REARM;
+            }
             if(bank==5)f->next_limit=frame+480;
             if(bank==R_JUMP){
                 f->floor=roster_float(actor+0x674);

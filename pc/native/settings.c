@@ -30,8 +30,8 @@ void mp_guest_guard_tick(void){
 }
 int mp_guest_guard(int press){
     if(press && !guard_rearm && !reversal_window){
-        guard_window=8;
-        guard_rearm=24;
+        guard_window=ARENA_GUARD_FRAMES;
+        guard_rearm=ARENA_GUARD_REARM;
     }
     return guard_window!=0;
 }
@@ -330,7 +330,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(practice){
         if(!i && (!mp.level || (mp.unlimited&1)))return 0;
         if(i && mp.fighter>=3)damage=roster_damage(0,attack);
-        if(!i && mp.fighter>=3 && (roster[0].bank==R_GUARD || roster[0].bank==R_DODGE))return 0;
+        if(!i && mp.fighter>=3 && damage>0 && (roster_blocks(&roster[0]) || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
         if(!i && mp.fighter>=3) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
