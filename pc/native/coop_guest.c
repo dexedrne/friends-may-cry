@@ -373,6 +373,7 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
         else if(x || z) ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(guest,atan2f(x,z));
     }
     driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;
+    if(level) mp_update_guest_blade(guest);
     duel_input(host,guest,key,0);
     if((key=='G' && mp_guest_guard(0)) || (key=='V' && mp_guest_reversal(0))){
         last_defense=host_tick;

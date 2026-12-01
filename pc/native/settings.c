@@ -299,7 +299,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
            attacker!=actors[0] && attacker!=practice_cpu && victim==rd64(actors[0]+0x5c0) &&
            arena_memory(attacker,0x920,0) && rd64(attacker+0x918)==mp_slot)
             attacker=practice_cpu;
-    }else if(attacker && attacker==guest_blade && guest_blade_owned(attacker,actors[1]))
+    }
+    if(attacker && attacker==guest_blade && guest_blade_owned(attacker,actors[1]))
         attacker=actors[1];
     /* CalcDamage reports Cure as a positive amount before KH2 applies it. */
     if(attack && rd8(attack+5)==1 && rd8(attack+4)==6){

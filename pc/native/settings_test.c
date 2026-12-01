@@ -503,6 +503,15 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,7,0)==7);
     mp_pc_round(1001);
     assert(mp_life[1]==PRACTICE_HP-7 && practice_dummy_released() && !mp_outcome);
+    mp.level=2; mp.cpu=0;
+    wr64(practice_cpu+0x8b8,(uintptr_t)blade+0x7b0);
+    mp_update_guest_blade(practice_cpu);
+    mp_life[0]=360; sheets[0][0]=360;
+    assert(mp_pc_hit((uintptr_t)blade,(uintptr_t)sheets[0],0,7,0)==7 && mp_life[0]==353);
+    wr32((uintptr_t)blade+0x6a0,1);
+    assert(mp_pc_hit((uintptr_t)blade,(uintptr_t)sheets[0],0,7,0)==0 && mp_life[0]==353);
+    wr32((uintptr_t)blade+0x6a0,0x9876);
+    mp_release_guest_blade();
     mp.level=3; mp.cpu=0;
     mp_life[1]=360;
     wr32((u64)status,360);
