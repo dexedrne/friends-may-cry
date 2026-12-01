@@ -1,4 +1,4 @@
-/* Shared by the phone panel and the four native PC save-list widgets. */
+/* Arena pages for the four native PC save-list widgets. */
 #pragma once
 #include <math.h>
 #include "arena_defense.h"
@@ -132,7 +132,29 @@ static void mp_label(int row,char *s,size_t n){
     }
 }
 static int mp_kairi_ready;
+/* Keep the same roster and eligibility for confirm and both browse directions. */
+static int mp_browse_fighter(int row,int step){
+    int *fighter, count;
+    int lineup[MP_FIGHTERS+1];
+    if(mp.screen==MP_PRACTICE && (row==0 || row==1)){
+        fighter=row?&mp.cpu:&mp.fighter;
+        count=0;
+        for(int i=0;i<MP_FIGHTERS;i++){
+            lineup[count++]=mp_order[i];
+            if(!row && mp_order[i]==2 && mp_kairi_ready) lineup[count++]=MP_KAIRI;
+        }
+    }else if(row==0 && (mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP)){
+        fighter=mp.screen==MP_GAUNTLET?&mp.gauntlet_fighter:&mp.fighter;
+        lineup[0]=0; lineup[1]=1; lineup[2]=2; lineup[3]=MP_KAIRI;
+        count=3+(mp.screen==MP_GAUNTLET && mp_kairi_ready);
+    }else return 0;
+    int index=0;
+    while(index<count && lineup[index]!=*fighter) index++;
+    *fighter=index==count?lineup[0]:lineup[(index+count+step)%count];
+    return 1;
+}
 static enum mp_action mp_select(int row){
+    if(mp_browse_fighter(row,1)) return MP_STAY;
     switch(mp.screen){
     case MP_VERSUS:
         if(row==3){
@@ -150,15 +172,8 @@ static enum mp_action mp_select(int row){
         break;
     case MP_GAUNTLET:
         if(row==1) return MP_CONNECT;
-        if(mp.gauntlet_fighter==2 && mp_kairi_ready) mp.gauntlet_fighter=MP_KAIRI;
-        else mp.gauntlet_fighter=mp.gauntlet_fighter<2?mp.gauntlet_fighter+1:0;
         break;
     case MP_PRACTICE:
-        if(row==0){
-            if(mp.fighter==2 && mp_kairi_ready) mp.fighter=MP_KAIRI;
-            else mp.fighter=mp_next(mp.fighter==MP_KAIRI?2:mp.fighter);
-        }
-        if(row==1) mp.cpu=mp_next(mp.cpu);
         if(row==2) mp.arena=(mp.arena+1)%PRACTICE_ARENAS;
         if(row==3) mp.screen=riku_appearance_rows()?MP_APPEARANCE:MP_OPTIONS;
         break;
@@ -179,7 +194,6 @@ static enum mp_action mp_select(int row){
         if(row==3) return MP_CONNECT;
         break;
     case MP_SETUP:
-        if(row==0) mp.fighter=(mp.fighter+1)%3;
         if(row==1) mp.arena=(mp.arena+1)%NETWORK_ARENAS;
         if(row==2) mp.screen=MP_RULES;
         if(row==3) mp.screen=MP_ROLE;

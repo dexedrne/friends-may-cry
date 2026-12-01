@@ -620,7 +620,12 @@ static void test_four_rows(void) {
     assert(mp.arena==0);
     kairi_installed=1; mp.fighter=2;
     select_row(0); assert(mp.fighter==MP_KAIRI && mp.cpu==0);
-    select_row(0); assert(mp.fighter==mp_next(2));
+    select_row(0); assert(mp.fighter==3);
+    assert(mp_browse_fighter(0,-1) && mp.fighter==MP_KAIRI);
+    assert(mp_browse_fighter(0,-1) && mp.fighter==2);
+    assert(mp_browse_fighter(1,-1) && mp.cpu==mp_order[MP_FIGHTERS-1]);
+    assert(mp_browse_fighter(1,1) && mp.cpu==0);
+    assert(!mp_browse_fighter(3,-1) && mp.screen==MP_PRACTICE);
     mp.fighter=MP_RIKU; mp.cpu=0;
     select_row(3);assert(mp.screen==MP_APPEARANCE && mp_count()==2);
     for(int i=0;i<4;i++){select_row(0);assert(mp.riku_look[0]==(i+1)%4);}
@@ -1078,6 +1083,9 @@ static void test_gauntlet(int with_kairi){
     assert(mp.fighter==15 && mp.screen==MP_VERSUS);
     assert(mp_select(3)==MP_STAY && mp.screen==MP_GAUNTLET);
     assert(mp_select(0)==MP_STAY);
+    assert(mp_browse_fighter(0,-1) && mp.gauntlet_fighter==0);
+    assert(mp_browse_fighter(0,-1) && mp.gauntlet_fighter==(with_kairi?MP_KAIRI:2));
+    assert(mp_browse_fighter(0,1) && mp_browse_fighter(0,1) && mp.gauntlet_fighter==1);
     char fighter_label[64];mp_label(0,fighter_label,sizeof fighter_label);
     assert(!strcmp(fighter_label,"Player  Xion"));
     assert(mp_select(0)==MP_STAY && mp.gauntlet_fighter==2);

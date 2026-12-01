@@ -608,8 +608,13 @@ static void show_help(void) {
         [NETWORK]="Co-op / PvP", [GUIDE]="Guide", [MULTIPLIERS]="Multipliers", [ROXAS_COSTUME]="Roxas"
     };
     char line[sizeof help];
-    if(page==MULTIPLAYER) snprintf(line,sizeof line,"%s / %s",mp_heading(),feedback?feedback:(mp.screen==MP_KEYS || mp.screen==MP_DIGIT)?mp.code:"Select a row");
-    else if(extras && (page==CHEATS || page==GUIDE || page==HOME)){
+    if(page==MULTIPLAYER){
+        const char *tip="Select a row";
+        if(mp.screen==MP_KEYS || mp.screen==MP_DIGIT) tip=mp.code;
+        else if(!mp_outcome && (mp.screen==MP_PRACTICE || mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP))
+            tip="LB/RB or F1/F2: browse fighter";
+        snprintf(line,sizeof line,"%s / %s",mp_heading(),feedback?feedback:tip);
+    }else if(extras && (page==CHEATS || page==GUIDE || page==HOME)){
         const char *tabs=page==CHEATS?"(CHEATS)  GUIDE  SETTINGS":page==GUIDE?"CHEATS  (GUIDE)  SETTINGS":"CHEATS  GUIDE  (SETTINGS)";
         snprintf(line,sizeof line,"LB  %s  RB / %.76s",tabs,hint());
     }else if (page == STOCK || page == GUIDE) snprintf(line, sizeof line, "%s", hint());
@@ -866,6 +871,15 @@ static u64 input(u64 list, u64 b, u64 c, u64 d) {
     int right=menu_buttons()==0x200 || menu_key(1);
     int forward=right && !right_held;
     right_held=right;
+    if(page==MULTIPLAYER && !mp_outcome && (press!=forward) && row==-1){
+        int cursor=(int)call4(0x2f7fb0,active_list,0,0,0);
+        mp_kairi_ready=look_available(5);
+        if(mp_browse_fighter(cursor,forward?1:-1)){
+            enter(MULTIPLAYER,cursor);
+            call4(0x2eb740,1,1,0,0);
+            return (u32)-1;
+        }
+    }
     if((press || forward) && switch_extras_tab(forward)) return (u32)-1;
     if (press && (page==HOME || page==CHEATS)) {
         guide_parent=page;
