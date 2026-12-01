@@ -20,7 +20,8 @@ static int friends_load(int axel){
     fclose(file);
     u64 hash=14695981039346656037ull;
     if(ok) for(size_t i=0;i<size;i++) hash=(hash^data[i])*1099511628211ull;
-    if(!ok || hash!=(axel?0x242cf003454d08eull:0x9ea044a5be8ae84eull) || !(call4(0x4ad270,call4(0x4ad240,base,0,0,0),0,0,0)==base &&
+    int known_pack=axel?(hash==0x242cf003454d08eull || hash==0xe40bc3fdb6404219ull):hash==0x9ea044a5be8ae84eull;
+    if(!ok || !known_pack || !(call4(0x4ad270,call4(0x4ad240,base,0,0,0),0,0,0)==base &&
        call4(0x4ad270,call4(0x4ad240,base+size-1,0,0,0),0,0,0)==base+size-1)){
         free(mem);
         return 0;
