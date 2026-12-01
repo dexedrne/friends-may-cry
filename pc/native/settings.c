@@ -13,6 +13,7 @@ int mp_pc_active(void){return pc_session;}
 static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
+static int guest_round_hp;
 static unsigned guard_window,guard_rearm,reversal_window,reversal_rearm;
 int mp_guest_reversal(int press){
     if(press && !reversal_rearm && !guard_window){
@@ -64,6 +65,7 @@ static void mp_next_round(void){
     if(practice)practice_reset=1;
     if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
     guard_window=guard_rearm=reversal_window=reversal_rearm=0;
+    guest_round_hp=0;
     mp_outcome=mp_notice=0;mp_until=round_paused_at=0;
 }
 void mp_pc_round(unsigned long long now){
@@ -101,12 +103,26 @@ void mp_pc_host_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
         arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
     }
 }
-void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet,unsigned host_hp,unsigned guest_hp){
-    /* The long-duel invite guarantees a host that sends round HP in its snapshots. */
-    if(pc_arena && mp_joined && mp.hp==LONG_DUEL_HP_INDEX &&
-       host_hp<=PRACTICE_HP && guest_hp<=PRACTICE_HP){
-        arena_gauge(host_sheet,host_hp,PRACTICE_HP);
-        arena_gauge(guest_sheet,guest_hp,PRACTICE_HP);
+/* Short invites predate host-owned gauges. Tag them with the agreed maximum
+   so a new guest can still play with an older host. Long invites already carry HP. */
+unsigned mp_pc_wire_hp(int side){
+    if(!pc_arena || mp_joined || !mp_until) return UINT32_MAX;
+    unsigned tag=mp.hp==LONG_DUEL_HP_INDEX?0:(unsigned)mp_hp[mp.hp]<<16;
+    return tag | (unsigned)mp_life[side];
+}
+void mp_pc_receive_hp(unsigned host,unsigned guest){
+    if(!pc_arena || !mp_joined) return;
+    unsigned limit=mp_hp[mp.hp],tag=mp.hp==LONG_DUEL_HP_INDEX?0:limit<<16;
+    if((host&0xffff0000u)!=tag || (guest&0xffff0000u)!=tag) return;
+    host&=0xffff; guest&=0xffff;
+    if(host>limit || guest>limit) return;
+    mp_life[0]=host; mp_life[1]=guest;
+    guest_round_hp=1;
+}
+void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
+    if(pc_arena && mp_joined && guest_round_hp){
+        arena_gauge(host_sheet,mp_life[0],mp_hp[mp.hp]);
+        arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
     }
 }
 void mp_round_clock(unsigned long long now,int ready){
@@ -130,7 +146,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(mp_joined){
         for(int side=0;side<2;side++){
             if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
-            if(mp.hp==LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
+            if(guest_round_hp || mp.hp==LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
             if(attack && rd8(attack+5)==1 && rd8(attack+4)==6) return damage;
             int hp=(int)rd32(victim);
             return hp>damage?damage:hp>1?hp-1:0;
@@ -313,6 +329,10 @@ static void draw_page(void) {
         if(page==MULTIPLAYER){
             if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
             else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
+            if(mp_outcome && !i && !practice && (!mp_joined || guest_round_hp)){
+                size_t used=strlen(text);
+                snprintf(text+used,sizeof text-used,"  %d - %d",mp_life[0],mp_life[1]);
+            }
             s=text;
         }else if (page == GUIDE) {
             int start = reader.pos[reader.depth], count = guide_count(&reader);
@@ -571,7 +591,7 @@ static int select_row(int row) {
                     if(!feedback && mp.screen!=MP_OPTIONS && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
                     if(!feedback && mp.screen==MP_OPTIONS &&
                        (!roster_load(0,mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
-                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
+                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
                 }
             }
 #else

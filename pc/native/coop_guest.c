@@ -31,7 +31,9 @@ static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
-void mp_pc_guest_gauges(uintptr_t,uintptr_t,unsigned,unsigned);
+void mp_pc_guest_gauges(uintptr_t,uintptr_t);
+unsigned mp_pc_wire_hp(int);
+void mp_pc_receive_hp(unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_guest_guard_tick(void);
 int mp_guest_guard(int press),mp_guest_reversal(int press);
@@ -224,8 +226,11 @@ static void host_frame(SOCKET link,const char *header){
             uintptr_t actors[]={host,guest};
             for(int i=0;i<2;i++){
                 for(int j=0;j<3;j++) wr32(base+33+i*16+j*4,htonl(rd32(actors[i]+0x670+j*4)));
-                wr32(base+45+i*16,htonl(rd32(rd64(actors[i]+0x5c0))));
+                if(!mp_pc_arena()) wr32(base+45+i*16,htonl(rd32(rd64(actors[i]+0x5c0))));
             }
+        }
+        if(mp_pc_arena()){
+            for(int i=0;i<2;i++) wr32(base+45+i*16,htonl(mp_pc_wire_hp(i)));
         }
         send(link,(char *)p,sizeof p,0);
     }
@@ -233,7 +238,10 @@ static void host_frame(SOCKET link,const char *header){
 
 static void mirror_positions(const char *state) {
     uint16_t room=((uint16_t)(unsigned char)state[30]<<8) | (unsigned char)state[31];
-    if (state[32]!=1 || !in_friends_field(room)) return;
+    int result=mp_pc_arena() && state[32]>=2 && state[32]<=4;
+    if(state[32]!=1 && !result) return;
+    if(mp_pc_arena()) mp_pc_receive_hp(ntohl(rd32((uintptr_t)state+45)),ntohl(rd32((uintptr_t)state+61)));
+    if(!in_friends_field(room)) return;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if (actors[0]==actors[1] || !live_replica(actors[0]) || !live_replica(actors[1])) return;
     float positions[2][3];
@@ -246,8 +254,8 @@ static void mirror_positions(const char *state) {
             if (!isfinite(positions[i][axis]) || fabsf(positions[i][axis])>1000000) return;
         }
     if(mp_pc_arena())
-        mp_pc_guest_gauges(rd64(actors[0]+0x5c0),rd64(actors[1]+0x5c0),
-                           ntohl(rd32((uintptr_t)state+45)),ntohl(rd32((uintptr_t)state+61)));
+        mp_pc_guest_gauges(rd64(actors[0]+0x5c0),rd64(actors[1]+0x5c0));
+    if(result) return;
     for (int i=0;i<2;i++)
         memcpy((void *)(actors[i]+0x670),positions[i],sizeof positions[i]);
 }
