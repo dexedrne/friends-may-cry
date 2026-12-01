@@ -4,10 +4,12 @@ typedef struct {short bank,begin,end,attack,power,bone,shape,x,y,z,offset,radius
 typedef struct {
     unsigned short duration[R_BANKS],count;
     RContact rows[512];
-    u64 actor,start,until,next_limit;
+    u64 actor,start,until,next_limit,next_reversal;
     unsigned combo;
-    int bank,hit;
+    int bank,hit,reversing;
     float floor,move_x,move_z;
+    struct arena_reversal_path reversal_path;
+    unsigned reversal_elapsed;
 } RFighter;
 static RFighter roster[2];
 static float arena_positions[2][3];
@@ -28,10 +30,15 @@ static int roster_load(int side,int pick){
 }
 static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
 static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
-static int practice_key(XINPUT_GAMEPAD pad){
+static int practice_key(XINPUT_GAMEPAD pad,int *square){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
-    return practice_action(buttons,dir,pad.bRightTrigger);
+    int action=practice_action(buttons,dir,pad.bRightTrigger);
+    if(!(buttons&0x4000)) *square=0;
+    else if(buttons&0x100) *square='.';
+    else if(*square) return *square=='V' || *square=='.'?dir:*square;
+    else *square=action;
+    return action;
 }
 static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
@@ -57,8 +64,12 @@ int practice_horizontal(u64 actor,u64 delta){
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
         if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE))continue;
-        roster_set(delta,f->move_x);
-        roster_set(delta+8,f->move_z);
+        float x=f->move_x,z=f->move_z;
+        if(f->reversing && f->bank==R_DODGE)
+            arena_reversal_delta(f->reversal_path,roster_float(actor+0x670),roster_float(actor+0x678),
+                                 f->reversal_elapsed,&x,&z);
+        roster_set(delta,x);
+        roster_set(delta+8,z);
         return 1;
     }
     return 0;
@@ -66,16 +77,26 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=0;}
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=f->next_reversal=0;}
     f->move_x=f->move_z=0;
     if(frame>=f->until){
+        if(key=='V' && frame<f->next_reversal)key='.';
         int walking=key && strchr("WASD",key);
         int bank=key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
             if(bank==5)f->next_limit=frame+480;
             if(bank==R_JUMP)f->floor=roster_float(actor+0x674);
+            f->reversing=key=='V';
+            if(f->reversing){
+                float dx=roster_float(actor+0x670)-roster_float(other+0x670);
+                float dz=roster_float(actor+0x678)-roster_float(other+0x678);
+                float yaw=arena_reversal_heading(dx,dz,roster_float(actor+0x68c));
+                f->reversal_path=arena_reversal_path(roster_float(actor+0x670),roster_float(actor+0x678),yaw);
+                f->next_reversal=frame+24;
+            }
             roster_face(actor,other);roster_motion(f,bank,frame);
+            if(f->reversing) f->until=frame+12;
         }
         if(walking){
             f->move_x=12.f*((key=='D')-(key=='A'));
@@ -85,7 +106,9 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     }
     int age=frame-f->start;
     if(f->bank==R_JUMP)roster_set(actor+0x674,f->floor-90*sinf(3.14159265f*(age+1)/40));
-    if(f->bank==R_DODGE && age<12){
+    if(f->reversing && f->bank==R_DODGE && age<12){
+        f->reversal_elapsed=age+1;
+    }else if(f->bank==R_DODGE && age<12){
         float dx=roster_float(actor+0x670)-roster_float(other+0x670);
         float dz=roster_float(actor+0x678)-roster_float(other+0x678);
         float n=fmaxf(1,hypotf(dx,dz));

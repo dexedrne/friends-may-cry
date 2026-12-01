@@ -293,6 +293,12 @@ static void test_four_rows(void) {
     assert(guest_command(&guest_pad,0,'.')=='G');
     guest_sample_defense(&guest_pad,'G');
     assert(guest_command(&guest_pad,0,'.')=='.');
+    guest_sample_defense(&guest_pad,'V');
+    assert(guest_command(&guest_pad,0,'.')=='.');
+    guest_sample_defense(&guest_pad,0);
+    guest_sample_defense(&guest_pad,'G');
+    guest_sample_defense(&guest_pad,'V');
+    assert(guest_command(&guest_pad,0,'.')=='G');
     assert(practice_action(0x4000,'.',127)=='G' && practice_action(0x4000,'.',128)=='V');
     guest_sample_defense(&guest_pad,0);
     guest_sample_defense(&guest_pad,arena_defense(0x4000,255));

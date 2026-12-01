@@ -1129,6 +1129,7 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
 }
 int practice_frame(void){
     static unsigned frame,previous,blocked_buttons;
+    static int square;
     if(!practice)return 0;
     if(mp_departure || mp_outcome)return 1;
     unsigned long long now=GetTickCount64();
@@ -1149,7 +1150,7 @@ int practice_frame(void){
     unsigned reset=pad.wButtons&0x80;
     int reset_now=practice_reset || (reset && !previous);
     if(!mp_until){
-        blocked_buttons=0;
+        blocked_buttons=0; square=0;
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
                 static const float plaza[2][3]={{-1500,-12,100},{-300,-12,100}};
@@ -1186,7 +1187,7 @@ int practice_frame(void){
     if(mp_outcome)return 1;
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
-    roster_step(0,host,cpu,practice_key(pad),frame);
+    roster_step(0,host,cpu,practice_key(pad,&square),frame);
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
         roster_set(cpu+0x670,arena_positions[1][0]);

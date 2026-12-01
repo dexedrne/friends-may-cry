@@ -17,7 +17,7 @@ static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attac
 }
 
 static inline void guest_sample_defense(struct guest_pad *pad,int action){
-    if(action && (!pad->defense_down || (action=='V' && pad->defense_down!='V'))){
+    if(action && !pad->defense_down){
         pad->attack_pending=0;
         pad->defense_pending=action;
     }
