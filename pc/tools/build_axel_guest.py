@@ -66,6 +66,10 @@ def combo_events(guest,campaign,old_ticks,new_ticks):
               for ts,op,args in old[0] if op not in hits]
     ranges.extend(row for row in new[0] if row[1] in hits)
     frames = [([round(t*new_ticks/old_ticks)],op,args) for (t,),op,args in old[1]]
+    return encode_events(ranges, frames)
+
+
+def encode_events(ranges, frames):
     result = bytearray(4)
     for ts,op,args in ranges:
         result.extend(struct.pack('<hhBB'+'h'*len(args),*ts,op,len(args),*args))
@@ -151,7 +155,26 @@ def stage(archive, output):
                 before, = struct.unpack_from('<I',get(old,member[9]),164)
                 after, = struct.unpack_from('<I',raw,176)
                 cues = combo_events(get(old,member[16]),get(donor,trigger),before,after)
-                changes[dst] = replace(old,{member[9]:raw, member[16]:add_combat_call(cues,dst) if lane==0 else cues})
+                if lane==0:
+                    cues = add_combat_call(cues,dst)
+                elif dst==201:
+                    # A normal opener keeps the target close enough for the next swing.
+                    ranges, frames = events(cues)
+                    cues = encode_events([(ts,op,(158,1) if op==10 else args)
+                                          for ts,op,args in ranges if op!=33],frames)
+                changes[dst] = replace(old,{member[9]:raw, member[16]:cues})
+            # Keep the stock moving ground link and finisher on the companion rig.
+            for slot in (202, 203):
+                clip = get(bank,slot)
+                trigger = next(i for i,row in enumerate(directory(clip)) if row[0]==16)
+                cues = get(clip,trigger)
+                if lane==0:
+                    cues = add_combat_call(cues,slot)
+                else:
+                    ranges, frames = events(cues)
+                    cues = encode_events([(ts,op,(args[0],1) if op==10 else args)
+                                          for ts,op,args in ranges],frames)
+                changes[slot] = replace(clip,{trigger:cues})
             # Slot 215 is empty in the companion banks. Guard has no attack events.
             _, guard = GUARD_SLOT
             template = get(bank,201)

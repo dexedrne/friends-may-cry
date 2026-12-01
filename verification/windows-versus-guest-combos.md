@@ -1,5 +1,11 @@
 # Windows Versus guest combos
 
+## Ground-chain update
+
+The companion builder pairs Axel’s short ground opener with the moving companion link and finisher. The opener uses one close-range contact, and all three ground moves use the chakram’s collision group. Axel’s voice cues play on the opener and finisher.
+
+On desktop, the guest’s three contacts dealt 6, 5 and 12 damage in one ground action. The guest displayed the same three motions before the host registered the hits. Run `python verification/check_axel_guest_ground_chain.py HOST_LOG GUEST_LOG` on paired native Versus logs to verify the order and timing.
+
 The host routes a guest's Attack to `atk_combo_g` on the ground and `atk_combo_a` in the air. A second tap during recovery queues one request. Once the current combo action releases the actor and the 45-frame cooldown ends, the host selects ground or air from the actor's state at that moment.
 
 A host dispatch test maintained the native action pointer across 60 frames after a second tap. The first ground attack continued. Clearing the action pointer while the guest was airborne dispatched one aerial follow-up. A neutral sample produced no further attack. A separate Guard sample canceled the pending request.

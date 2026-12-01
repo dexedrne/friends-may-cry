@@ -441,7 +441,12 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         /* Older installs also use the Keyblade bank for companion Axel. */
         static const struct { int first,last; } contact[]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
         int first=contact[motion-201].first,last=contact[motion-201].last;
-        if(companion==2 && arena_axel_weapon_row) return arena_chakram_phase(motion-201,phase,recovery);
+        if(companion==2 && arena_axel_weapon_row){
+            /* Updated ground follow-ups use the stock compressed companion motions. */
+            u64 clip=rd64(g,opponent+0x170);
+            if((motion!=202 && motion!=203) || !GA_OK(clip+144) || rd32(g,clip+144)!=0)
+                return arena_chakram_phase(motion-201,phase,recovery);
+        }
         return recovery ? phase>last && phase<=last+12 : phase>=0 && phase>=first-5 && phase<first;
     }
     if(!side && motion>=201 && motion<=206) reaction=motion==201?11:motion==202?8:10;
@@ -3721,6 +3726,18 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         roster_set(g,member+0x19c,38);
         if(!arena_attack_phase(g,member,0,0) || arena_attack_phase(g,member,0,1))
             kh_fatal(g,"CPU mistimed Axel's aerial finisher");
+        u64 saved_clip=rd64(g,member+0x170), compressed=ga_calloc(1,192);
+        if(!compressed) kh_fatal(g,"Axel ground timing fixture allocation failed");
+        wr64(g,member+0x170,compressed);
+        wr32(g,member+0x184,202);
+        roster_set(g,member+0x19c,8);
+        if(!arena_attack_phase(g,member,0,0)) kh_fatal(g,"CPU missed Axel's moving ground link");
+        roster_set(g,member+0x19c,23);
+        if(!arena_attack_phase(g,member,0,1)) kh_fatal(g,"CPU missed Axel's ground link recovery");
+        wr64(g,member+0x170,saved_clip);
+        ga_free(compressed);
+        wr32(g,member+0x184,206);
+        roster_set(g,member+0x19c,38);
         arena_axel_weapon_row=0;
         if(arena_attack_phase(g,member,0,0) || !arena_attack_phase(g,member,0,1))
             kh_fatal(g,"CPU mistimed the legacy companion bank");
