@@ -262,6 +262,13 @@ static void test_four_rows(void) {
     assert(guest_command(&guest_pad,0,'.')=='J');
     assert(guest_command(&guest_pad,0,'.')=='F');
     assert(guest_command(&guest_pad,0,'.')=='.');
+    guest_sample_buttons(&guest_pad,0,1);
+    assert(guest_command(&guest_pad,0,'.')=='F');
+    guest_sample_buttons(&guest_pad,0,1);
+    assert(guest_command(&guest_pad,0,'D')=='D');
+    guest_sample_buttons(&guest_pad,0,0);
+    guest_sample_buttons(&guest_pad,0,1);
+    assert(guest_command(&guest_pad,0,'.')=='F');
     guest_sample_defense(&guest_pad,'G');
     assert(guest_command(&guest_pad,0,'.')=='G');
     guest_sample_defense(&guest_pad,'G');

@@ -2,14 +2,15 @@
 
 /* Sample combat buttons on game frames so a tap between two network sends survives. */
 struct guest_pad {
-    int jump_down, jump_pending, attack_pending;
+    int jump_down, jump_pending, attack_down, attack_pending;
     int defense_down, defense_pending;
 };
 
 static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attack){
     if(jump && !pad->jump_down) pad->jump_pending=1;
     pad->jump_down=jump;
-    if(attack) pad->attack_pending=1;
+    if(attack && !pad->attack_down) pad->attack_pending=1;
+    pad->attack_down=attack;
 }
 
 static inline void guest_sample_defense(struct guest_pad *pad,int action){
