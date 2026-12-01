@@ -31,7 +31,16 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 1. Set up OpenKH Mods Manager for the Steam PC release of KH2 Final Mix. Install Panacea and extract your game data in the setup wizard. [OpenKH Mods Manager documentation](https://openkh.dev/tool/GUI.ModsManager/)
 2. Back up your saves. Add the ZIP as a local mod. It includes the Roxas May Cry base, so disable standalone Roxas May Cry, older Friends builds, and their separate overlays.
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
-4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Level 1 Gauntlet, Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
+4. Pick **Friends Are Everything** for the campaign or **Arena** for a match.
+
+### Windows Preview 24 fighters
+
+| Mode | Playable fighters |
+| --- | --- |
+| Friends Are Everything, Level 1 Gauntlet, Network Versus | Roxas, Xion, Axel |
+| Practice and Combo Dummy | 20 selections, including Roxas, Xion, Axel, Riku and Larxene |
+
+Riku has one Practice roster entry. Kairi and Sora are absent from the Windows Preview 24 fighter menus.
 
 This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 24 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.24/friends-may-cry-v0.1.6-preview.24-openkh.zip.sha256)
 
