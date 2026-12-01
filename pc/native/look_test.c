@@ -218,6 +218,24 @@ static void switch_to(int target) {
     assert(rd64((u64)actor+0x920)==(u64)bodies[target]);
     assert(rd64((u64)actor+0x928)==(u64)faces[target]);
 }
+static u64 requested_slot(u64 bank,u64 slot,u64 c,u64 d){
+    assert(bank && c==17 && d==23);
+    return slot;
+}
+static void test_axel_links(void){
+    u32 directory[16]={0};
+    axel_pack=(u64)directory;
+    for(int i=0;i<5;i++) directory[8+i]=128+128*i;
+    motion_lookup_original=requested_slot;
+    unsigned slots[]={612,620,736,608}, expected[]={608,616,732,608};
+    for(unsigned i=0;i<N(slots);i++){
+        for(int bank=0;bank<5;bank++)
+            assert(friends_motion(axel_bar(bank),slots[i],17,23)==expected[i]);
+        assert(friends_motion((u64)directory,slots[i],17,23)==slots[i]);
+    }
+    axel_pack=0;
+    motion_lookup_original=NULL;
+}
 #include "friends_test.inc"
 static u64 face_probe(u64 actor,u64 texture,u64 animation,u64 d) {
     (void)texture;(void)animation;(void)d;
@@ -762,7 +780,7 @@ int main(int argc,char **argv) {
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);

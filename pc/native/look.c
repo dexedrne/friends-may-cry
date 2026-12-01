@@ -1202,6 +1202,7 @@ void look_plan(void) {
     HOOK(0x3e63d0,reopen_entry,reopen_original[1]);
     HOOK(0x3b43c0,end_actor,end_original[0]);
     HOOK(0x3b4ec0,end_model,end_original[1]);
+    HOOK(0x40d7a0,friends_motion,motion_lookup_original);
     HOOK(0x3c7880,friends_end,friends_release_original);
     HOOK(0x3e0cc0,form_hand,form_hand_original);
     HOOK(0x3eafc0,friends_lookup,friends_lookup_original);

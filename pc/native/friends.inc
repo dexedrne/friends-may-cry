@@ -44,6 +44,14 @@ static int axel_owned(u64 bar){
     if(axel_pack && bar) for(int i=0;i<5;i++) if(bar==axel_bar(i)) return 1;
     return 0;
 }
+static Fn4 motion_lookup_original;
+static u64 friends_motion(u64 bank,u64 slot,u64 c,u64 d){
+    /* KH2 requests alternate links and finishers from both body and weapon banks. */
+    unsigned index=(unsigned)slot;
+    unsigned replacement=index==612?608:index==620?616:index==736?732:0;
+    if(replacement && axel_owned(bank)) slot=replacement;
+    return motion_lookup_original(bank,slot,c,d);
+}
 static void axel_frame(u64 actor,int enabled){
     if((!enabled && !axel_pack) || !readable(actor,0xd70)) return;
     u64 entry=rd64(actor+0x918);
