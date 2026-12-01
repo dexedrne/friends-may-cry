@@ -31,7 +31,7 @@ int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t,unsigned,unsigned);
 int practice_dummy_released(void);
-void mp_pc_round(unsigned long long),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
+void mp_round_clock(unsigned long long,int),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
     u32 mark=rd32(save+0x419c);
@@ -126,6 +126,7 @@ static void host_frame(SOCKET link,const char *header){
     if(main_actor!=host || driven_actor!=guest || room!=driven_room){
         epoch++; ack=0; held=0; driven_room=room; main_actor=host; driven_actor=guest;
     }
+    ULONGLONG now=GetTickCount64();
     for(int i=0;i<32;i++){
         unsigned char p[32];
         int n=recv(link,(char *)p,sizeof p,0);
@@ -134,11 +135,15 @@ static void host_frame(SOCKET link,const char *header){
         if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
-           !p[30] || !strchr(mp_pc_arena()?"WASD.FJ":duel?"WASD.F":"WASD.",p[30])) continue;
-        if(duel) mp_pc_round(GetTickCount64());
-        if(duel && !mp_pc_result()) duel_input(host,guest,p[30]);
+           !p[30] || !strchr(mp_pc_arena()?"WASD.FJ?":duel?"WASD.F":"WASD.",p[30])) continue;
+        if(duel){
+            mp_round_clock(now,p[30]!='?');
+            if(p[30]!='?' && !mp_pc_result()) duel_input(host,guest,p[30]);
+        }
         held=p[30]; held_tick=host_tick; ack=seq;
     }
+    if(mp_pc_arena())
+        mp_round_clock(now,guest && ack && held!='?' && host_tick-held_tick<=6);
     if(guest && duel && ack) mp_pc_host_gauges(rd64(host+0x5c0),rd64(guest+0x5c0));
     if(host_tick%3==0){
         unsigned char p[65]={0};
@@ -265,7 +270,9 @@ void coop_guest_frame(void) {
     int focused=foreground==GetCurrentProcessId();
     XINPUT_GAMEPAD pad=focused?read_pad():(XINPUT_GAMEPAD){0};
     int arena=mp_pc_arena();
-    if(focused && arena && mp_pc_room() && !mp_pc_result())
+    int room=mp_pc_room();
+    int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
+    if(focused && field_ready && !mp_pc_result())
         guest_sample_jump(&pad_state,(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0);
     else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
@@ -283,7 +290,7 @@ void coop_guest_frame(void) {
     }
     int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState('F')<0);
     command[30]=guest_command(&pad_state,attack,direction);
-    if(mp_pc_arena() && mp_pc_room() && !live_replica(rd64(data_at(0x2a239b0)))) command[30]='?';
+    if(arena && room && !field_ready) command[30]='?';
     if(mp_pc_arena() && !mp_pc_room()) command[30]='0'+mp_pc_pick();
     send(link,command,sizeof command,0);
 }
