@@ -6,6 +6,8 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 [Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). Preview 11 gives the Versus guest Axel’s three-hit ground and air combos from Friends Are Everything, with his right chakram. Tap Attack during a swing to queue one follow-up. Guard, Reversal, or Jump cancels that follow-up. Both fighters’ facing and combat motions synchronize on the guest. Use the updated relay on the host. Both Versus health bars synchronize at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
 
+For Preview 11, install the [cumulative Windows combat hotfix](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.11/friends-may-cry-preview11-combat-hotfix-2.zip) on both PCs. Extract it into the installed mod folder, replace `dll/rmc-native.dll`, and rebuild in Mods Manager. It fixes guest movement and defense after combos and prevents an earlier Attack tap from firing after Guard, Reversal, or Jump.
+
 [Compare Axel’s campaign and Versus combo poses](verification/axel-versus-six-combos.png).
 
 ## Install with OpenKH
