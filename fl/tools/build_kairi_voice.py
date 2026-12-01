@@ -34,17 +34,17 @@ def encode(wav):
     raise ValueError(f"No MS ADPCM audio in {wav}")
 
 
-def replace_recordings(stock, recordings):
+def replace_recordings(stock, recordings, clips=CLIPS):
     count = struct.unpack_from("<H", stock, 0x34)[0]
     table = struct.unpack_from("<I", stock, 0x3C)[0]
-    if stock[:8] != b"SEDBSSCF" or count != len(CLIPS) or table + 4 * count > len(stock):
-        raise ValueError("Unexpected KH2 player battle bank layout")
+    if stock[:8] != b"SEDBSSCF" or count != len(clips) or table + 4 * count > len(stock):
+        raise ValueError("Unexpected KH2 battle bank layout")
     offsets = struct.unpack_from(f"<{count}I", stock, table)
     first_recording = min(offsets)
     if first_recording < table + 4 * count or max(offsets) + 32 > len(stock):
         raise ValueError("Invalid recording table in stock SCD")
     bank = bytearray(stock[:first_recording])
-    for index, clip in enumerate(CLIPS):
+    for index, clip in enumerate(clips):
         struct.pack_into("<I", bank, table + 4 * index, len(bank))
         bank.extend(recordings[clip])
         bank.extend(bytes(-len(bank) % 16))

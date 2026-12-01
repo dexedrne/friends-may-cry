@@ -1681,7 +1681,12 @@ int kh_mp_depart(KCtx *g){
             }
         }
     }
-    if(peer==MP_KAIRI) snprintf((char *)hp(g,slot+8),32,"MP_KAIRI_RTN");
+    if(peer==MP_KAIRI){
+        snprintf(hp(g,slot+8),32,"MP_KAIRI_RTN");
+        if(kh_rmc_find("obj/MP_KAIRI_RTN.mset") &&
+           kh_rmc_find("remastered/obj/MP_KAIRI_RTN.a.us/voice/battle/us/xion"))
+            snprintf(hp(g,slot+40),32,"MP_KAIRI_RTN.mset");
+    }
     if(peer==MP_RIKU) snprintf((char *)hp(g,slot+8),32,"MP_RIKU_RTN");
     if(peer==MP_RIKU_KH2) snprintf((char *)hp(g,slot+8),32,"MP_RIKU_KH2_RTN");
     if(peer==MP_RIKU_DARK) snprintf((char *)hp(g,slot+8),32,"MP_RIKU_DARK_RTN");

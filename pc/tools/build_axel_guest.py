@@ -79,10 +79,10 @@ def combo_events(guest,campaign,old_ticks,new_ticks):
 COMBAT_CALLS = {201: (7, 3), 203: (35, 10), 204: (3, 5), 206: (36, 12)}
 
 
-def add_combat_call(data, slot):
-    if slot not in COMBAT_CALLS:
+def add_combat_call(data, slot, calls=COMBAT_CALLS):
+    if slot not in calls:
         return data
-    frame, cue = COMBAT_CALLS[slot]
+    frame, cue = calls[slot]
     _, points = events(data)
     pos = struct.unpack_from('<H', data, 2)[0]
     for (tick,), _, args in points:
