@@ -1,13 +1,14 @@
 #include "guest_dash.h"
 /* KH2 owns motion playback, collision and hit resolution. Score once per input. */
-enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_BANKS };
+enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_AIR,R_BANKS };
 typedef struct {short bank,begin,end,attack,power,bone,shape,x,y,z,offset,radius,height;} RContact;
 typedef struct {
     unsigned short duration[R_BANKS],count;
     RContact rows[512];
     u64 actor,start,until,next_limit,next_reversal,dash_until,next_dash;
     unsigned combo;
-    int bank,hit,reversing,queued_attack;
+    int bank,hit,reversing,queued_attack,shared_riku;
+    u64 jump_end;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
     unsigned reversal_elapsed;
@@ -21,13 +22,28 @@ static int roster_load(int side,int pick){
     if(pick<3)return 1;
     char rel[96],magic[4];
     snprintf(rel,sizeof rel,"roster/%s.bin",mp_objects[pick]);
-    FILE *in=open_packed(rel);
+    FILE *in=NULL;
+    if(!side && !strcmp(mp_objects[pick],"N_EX940_BTL")){
+        in=open_packed("roster/riku-shared.bin");
+        f->shared_riku=in!=NULL;
+    }
+    if(!in) in=open_packed(rel);
     if(!in)return 0;
-    int ok=fread(magic,1,4,in)==4 && !memcmp(magic,"AR01",4) &&
+    int banks=f->shared_riku?R_BANKS:R_AIR;
+    int ok=fread(magic,1,4,in)==4 && !memcmp(magic,f->shared_riku?"RK02":"AR01",4) &&
         fread(&f->count,2,1,in)==1 && f->count && f->count<=512 &&
-        fread(f->duration,2,R_BANKS,in)==R_BANKS && fread(f->rows,sizeof(RContact),f->count,in)==f->count &&
+        fread(f->duration,2,banks,in)==(size_t)banks && fread(f->rows,sizeof(RContact),f->count,in)==f->count &&
         fgetc(in)==EOF;
-    fclose(in);return ok;
+    fclose(in);
+    if(ok && f->shared_riku){
+        for(int i=0;i<banks;i++) if(!f->duration[i] || f->duration[i]>600) return 0;
+        for(int i=0;i<f->count;i++){
+            RContact *r=f->rows+i;
+            if(r->bank<0 || (r->bank>=R_GUARD && r->bank!=R_AIR) || r->begin<1 ||
+               r->end<=r->begin || r->end>=f->duration[r->bank] || r->power<1 || r->power>40) return 0;
+        }
+    }
+    return ok;
 }
 static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
 static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
@@ -90,7 +106,7 @@ static void roster_motion(RFighter *f,int bank,u64 frame){
     ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(f->actor+0x158,1024+bank,0,0);
     f->bank=bank; f->start=frame;f->hit=0;
     f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
-                    bank>=R_IDLE?0:f->duration[bank]);
+                    (bank==R_IDLE || bank==R_RUN)?0:f->duration[bank]);
 }
 static Fn4 original_motion;
 static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
@@ -119,7 +135,7 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->jump_end=0;f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     f->move_x=f->move_z=0;
     if(side==0 && f->bank>=0 && f->bank<3){
         if(key=='F' && frame<f->until) f->queued_attack=1;
@@ -146,14 +162,23 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         }
         f->dash_until=0;
     }
-    if(frame>=f->until){
+    if(f->jump_end && frame>=f->jump_end){
+        roster_set(actor+0x674,f->floor);
+        f->jump_end=0;
+    }
+    if(f->jump_end && key=='J') key='.';
+    int air_attack=f->shared_riku && f->bank==R_JUMP && frame<f->jump_end && key=='F';
+    if(air_attack || frame>=f->until){
         if(key=='V' && frame<f->next_reversal)key='.';
         int walking=key && strchr("WASD",key);
-        int bank=key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
+        int bank=air_attack?R_AIR:key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
             if(bank==5)f->next_limit=frame+480;
-            if(bank==R_JUMP)f->floor=roster_float(actor+0x674);
+            if(bank==R_JUMP){
+                f->floor=roster_float(actor+0x674);
+                f->jump_end=frame+40;
+            }
             f->reversing=key=='V';
             if(f->reversing){
                 float dx=roster_float(actor+0x670)-roster_float(other+0x670);
@@ -172,7 +197,10 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         }
     }
     int age=frame-f->start;
-    if(f->bank==R_JUMP)roster_set(actor+0x674,f->floor-90*sinf(3.14159265f*(age+1)/40));
+    if(f->jump_end && frame<f->jump_end){
+        unsigned elapsed=40-(unsigned)(f->jump_end-frame);
+        roster_set(actor+0x674,f->floor-90*sinf(3.14159265f*(elapsed+1)/40));
+    }
     if(f->reversing && f->bank==R_DODGE && age<12){
         f->reversal_elapsed=age+1;
     }else if(f->bank==R_DODGE && age<12){
@@ -185,14 +213,13 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
 }
 static int roster_damage(int side,u64 attack){
     RFighter *f=&roster[side];
-    if(!f->actor || f->hit || f->bank<0 || f->bank>=R_GUARD)return 0;
+    if(!f->actor || f->hit || f->bank<0 || (f->bank>=R_GUARD && f->bank!=R_AIR))return 0;
     int id=rd16(attack+2);
     for(int i=0;i<f->count;i++){
         const RContact *r=&f->rows[i];
         if(r->bank!=f->bank || r->attack!=id)continue;
         f->hit=1;
-        int points=f->bank==5?12:f->bank>=3?7:4;
-            return points;
+        return f->shared_riku?r->power:f->bank==5?12:f->bank>=3?7:4;
     }
     return 0;
 }

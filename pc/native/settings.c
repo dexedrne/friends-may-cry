@@ -1037,7 +1037,11 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                 if(!practice_player){mp_cleanup();return 0;}
                 memcpy(practice_names,(void *)(practice_player+8),64);
                 snprintf((char *)(practice_player+8),32,"AR_%s",mp_objects[mp.fighter]);
-                snprintf((char *)(practice_player+40),32,"AR_%s.mset",mp_objects[mp.fighter]);
+                const char *motion=mp_objects[mp.fighter];
+#ifdef _WIN32
+                if(roster[0].shared_riku) motion="RIKU_KIT";
+#endif
+                snprintf((char *)(practice_player+40),32,"AR_%s.mset",motion);
             }
             if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
             if(axel_guest) mp_axel_guest_banks(row,blade_row);

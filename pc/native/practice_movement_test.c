@@ -4,7 +4,9 @@
 
 typedef struct { int wButtons,sThumbLX,sThumbLY,bRightTrigger,bLeftTrigger; } XINPUT_GAMEPAD;
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
-FILE *open_packed(const char *name);
+FILE *open_packed(const char *name){
+    return !strcmp(name,"roster/riku-shared.bin")?fopen("../riku-practice/roster/riku-shared.bin","rb"):NULL;
+}
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 #include "practice_roster.inc"
 
@@ -178,6 +180,16 @@ int main(void){
     roster_step(0,a,b,'G',1015);
     roster_step(0,a,b,'.',1125);
     assert(roster[0].bank==R_IDLE);
+    assert(roster_load(0,15) && roster[0].shared_riku);
+    float floor=roster_float(a+0x674);
+    roster_step(0,a,b,'J',1200);
+    roster_step(0,a,b,'F',1208);
+    assert(roster[0].bank==R_AIR && roster[0].until==1240 && roster_float(a+0x674)<floor);
+    wr16((uintptr_t)attacks[0]+2,1561);
+    assert(roster_damage(0,(uintptr_t)attacks[0])==6);
+    assert(roster_damage(0,(uintptr_t)attacks[0])==0);
+    for(unsigned frame=1209;frame<=1240;frame++) roster_step(0,a,b,'.',frame);
+    assert(roster[0].bank==R_IDLE && roster_float(a+0x674)==floor);
     reset_actors[0]=a;reset_actors[1]=b;
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
