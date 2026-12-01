@@ -2547,8 +2547,8 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     }
     mp.screen=MP_PRACTICE;mp.fighter=0;
     mp_open_picker(0);
-    mp_move(-1);
     int picks[MP_CPU_PICKS],count=mp_picker_picks(picks,0),riku_entries=0;
+    for(int i=0;i<count && !mp_is_riku(mp.preview);i++) mp_move(-1);
     for(int i=0;i<count;i++) riku_entries+=mp_is_riku(picks[i]);
     char riku_label[32];
     mp_label(0,riku_label,sizeof riku_label);
