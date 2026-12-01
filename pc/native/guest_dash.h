@@ -31,3 +31,8 @@ static inline char practice_cpu_input(int level,float x,float y,float z,unsigned
     unsigned recovery=level==1?120:level==2?72:45;
     return fabsf(y)<=110.f && since_attack>=recovery?'F':'.';
 }
+
+/* The companion aerial combo includes its own takeoff. KH2 height decreases upward. */
+static inline int practice_cpu_aerial(int level,float x,float y,float z,unsigned since_attack){
+    return level==3 && since_attack>=45 && y< -90.f && y>= -140.f && hypotf(x,z)<=130.f;
+}

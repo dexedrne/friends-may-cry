@@ -168,7 +168,8 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         return;
     }
     if(arena && mp_guest_guard(0)) return;
-    if(key=='J' && arena){
+    int cpu_aerial=arena && !network_guest && key=='J';
+    if(key=='J' && arena && !cpu_aerial){
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
         ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,140.f);
@@ -178,7 +179,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     }
     int manual_dash=arena && key=='H';
     if(manual_dash) queued_attack=0;
-    if((!manual_dash && key!='F' && !(network_guest && arena && queued_attack)) ||
+    if((!manual_dash && !cpu_aerial && key!='F' && !(network_guest && arena && queued_attack)) ||
        (!manual_dash && host_tick-last_attack<45) || !rd64(actor+0x4a0)) return;
     if(manual_dash || (network_guest && arena)){
         float dx,dz;
@@ -198,7 +199,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     call4(0x3bee60,target,host,0,0);
     call4(0x1b8070,actor,1,target,0);
     const char *action="atk_fire";
-    if(arena) action=duel_airborne(actor)?"atk_combo_a":"atk_combo_g";
+    if(arena) action=(cpu_aerial || duel_airborne(actor))?"atk_combo_a":"atk_combo_g";
     call4(0x3cae60,actor+0x390,action,0,0);
     last_attack=host_tick;
 }
@@ -367,7 +368,8 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
        fabsf(player[1]-cpu[1])<=185.f && !guest_action_locked(guest) &&
        !duel_airborne(guest) && practice_player_windup(host)) key=defense;
     else if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
-    if(key=='F'){
+    else if(practice_cpu_aerial(level,x,player[1]-cpu[1],z,elapsed)) key='J';
+    if(key=='F' || key=='J'){
         if(guest_action_locked(guest)) key='.';
         else if(x || z) ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(guest,atan2f(x,z));
     }

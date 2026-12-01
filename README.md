@@ -12,7 +12,7 @@ B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + 
 
 Network Versus syncs both fighters’ facing, combat motions and HP at 40, 80, 120 and 360 HP. Results list final HP in host–guest order. Guest Axel uses his right chakram for the campaign’s ground and aerial three-hit combos. Tap Attack during a swing to queue a follow-up. Guard, Reversal or Jump cancels it. An attack at range starts Light Dash, and a fresh press at close range starts the combo. Detached weapon hits that score no damage leave the fighter’s HP alone.
 
-Hard Roxas, Xion and Axel sparring partners can Light Dash into range and respond to incoming swings with Guard or Reversal. Combo Dummy offers Close and Dash Range starts. Taking damage interrupts attacks for custom Practice fighters.
+Hard Roxas, Xion and Axel sparring partners can Light Dash into range and respond to incoming swings with Guard or Reversal. In Windows Practice on Hard, those three fighters can use their aerial combo against a player jumping above them at close range. Combo Dummy offers Close and Dash Range starts. Taking damage interrupts attacks for custom Practice fighters.
 
 **Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 cancels pending spells and queued item effects from both fighters. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
 

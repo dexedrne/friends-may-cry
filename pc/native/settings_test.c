@@ -605,6 +605,13 @@ static void test_four_rows(void) {
     mp_label(2,gap,sizeof gap);
     assert(!strcmp(gap,"Start gap  Dash Range"));
     float positions[2][3]={{10.f,4.f,20.f},{13.f,9.f,24.f}};
+    assert(practice_cpu_aerial(3,130,-140,0,45));
+    assert(!practice_cpu_aerial(3,131,-140,0,45));
+    assert(!practice_cpu_aerial(3,130,-141,0,45));
+    assert(!practice_cpu_aerial(3,130,-90,0,45));
+    assert(!practice_cpu_aerial(3,130,120,0,45));
+    assert(!practice_cpu_aerial(3,130,-120,0,44));
+    assert(!practice_cpu_aerial(2,130,-120,0,45));
     assert(practice_cpu_input(0,100,0,0,500,1)=='.');
     assert(practice_cpu_input(2,150,0,0,72,1)=='F');
     assert(practice_cpu_input(2,150,0,0,71,1)=='.');
