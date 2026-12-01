@@ -1169,20 +1169,6 @@ static u64 menu_pool(u64 base,u64 size,u64 c,u64 d) {
     }
     return pool_original(base,size,c,d);
 }
-/* Camp menu: f_2ff210 (rcx object, rdx out, r8d member) copies the menu model's per-slot scale at slot+0x860 to
- * rdx; the pause (camp) menu draws the player as a separate menu instance the field hooks do not see, so Axel stays short there
- * (owner 2026-11-23).  While the camp menu shell runs ([0x9006b0] on, [0x900724] running id 8) and the look is Axel, scale the
- * 4 floats it returned by the same 1.34 the port's runtime/look_scale.c uses.  No guest state changes. */
-#define AXEL_MENU_SCALE 1.34f
-static Fn4 menu_scale_original;
-static u64 menu_scale(u64 obj,u64 out,u64 member,u64 d) {
-    u64 result=menu_scale_original(obj,out,member,d);
-    if (rd8(data_at(0x9006b0)) && rd32(data_at(0x900724))==8 && look_current()==AXEL) {
-        float *s=(float *)out;
-        for (int i=0;i<4;i++) s[i]*=AXEL_MENU_SCALE;
-    }
-    return result;
-}
 /* Return the complete matching companion row so preload, motions and effects agree. */
 static Fn4 native_object_row;
 static u64 holo_object_row(u64 id,u64 b,u64 c,u64 d) {
@@ -1206,7 +1192,6 @@ void look_plan(void) {
 #define HOOK(id,fn,orig) rmc_hook(id,(void *)(fn),(void **)&(orig))
     if (!rmc_int("shop","shopface_fix")) HOOK(0x29efa0,stock_shopface,shop_original);
     HOOK(0x19c3a0,menu_pool,pool_original);
-    HOOK(0x2ff210,menu_scale,menu_scale_original);
     HOOK(0x3b57b0,get_face,face_original);
     HOOK(0x3a0b30,enqueue,enqueue_original);
     HOOK(0x3cddf0,bank_loaded,bank_original);
