@@ -36,3 +36,7 @@ python3 fl/tools/build_kairi_voice.py /path/to/kh2-loose /path/to/kairi-wavs /pa
 ```
 
 Keep the output paths when copying into `Documents/looks/kairi` on iPhone. Names such as `tt0_sora.win32.scd` are the keys KH2 requests. The replacement files contain Kairi’s recordings.
+
+## Riku’s ground combo
+
+Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
