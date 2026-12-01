@@ -17,6 +17,9 @@ CAMPAIGN_JOINT = (None, 0, 65, 66, 67, *LEFT_ARM, 137, 140,
 COMBO_SLOTS = ((604, 201), (608, 202), (616, 203), (724, 204), (728, 205), (732, 206))
 
 
+GUARD_SLOT = (692, 215)
+
+
 def rest_pose(body, expected):
     model = next(data for kind, data in entries(body) if kind == 4)
     count, _, offset = struct.unpack_from('<HHI', model, 160)
@@ -84,7 +87,7 @@ def bake(archive, output):
     basis = np.eye(4)
     basis[:3,:3] = np.linalg.solve(guest[51,:3,:3],source[178,:3,:3])
     output.mkdir(parents=True,exist_ok=True)
-    for src, dst in COMBO_SLOTS:
+    for src, dst in (*COMBO_SLOTS, GUARD_SLOT):
         body_frames = None
         for lane in (0,2):
             bank = data[offsets[lane]:offsets[lane+1]]

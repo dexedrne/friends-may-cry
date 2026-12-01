@@ -5,7 +5,7 @@ import struct
 import tempfile
 from zipfile import ZipFile
 
-from retarget_axel_guest import COMBO_SLOTS, bake
+from retarget_axel_guest import COMBO_SLOTS, GUARD_SLOT, bake
 
 
 def directory(bar):
@@ -96,6 +96,14 @@ def stage(archive, output):
                 after, = struct.unpack_from('<I',raw,176)
                 changes[dst] = replace(old,{member[9]:raw, member[16]:combo_events(
                     get(old,member[16]),get(donor,trigger),before,after)})
+            # Slot 215 is empty in the companion banks. Guard has no attack events.
+            _, guard = GUARD_SLOT
+            template = get(bank,201)
+            members = {row[0]:i for i,row in enumerate(directory(template))}
+            changes[guard] = replace(template,{
+                members[9]: (tracks/f'{guard}{suffix}.motion').read_bytes(),
+                members[16]: struct.pack('<BBH',0,0,4),
+            })
             (obj/(alias+'.mset')).write_bytes(replace(bank,changes))
         mesh = 'dll/rmc/looks/axel/weapons/chakram/obj/W_EX010.mdlx'
         (obj/'MP_AXEL_DISC.mdlx').write_bytes(z.read(mesh))

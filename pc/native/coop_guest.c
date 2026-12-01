@@ -144,7 +144,19 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         return;
     }
     if(arena && key=='G'){
-        if(!guest_action_locked(actor)) mp_guest_guard(1);
+        if(!guest_action_locked(actor) && !mp_guest_guard(0) && mp_guest_guard(1)){
+            float target[3],position[3];
+            memcpy(target,(void *)(host+0x670),sizeof target);
+            memcpy(position,(void *)(actor+0x670),sizeof position);
+            float dx=target[0]-position[0],dz=target[2]-position[2];
+            if(isfinite(dx) && isfinite(dz) && (dx || dz))
+                ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
+            if(!strcmp(name,"MP_AXEL_RTN")){
+                u64 bank=rd64(actor+0x158);
+                if(bank && call4(0x40d7a0,bank,215,0,0))
+                    ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,215,0.f,0.f);
+            }
+        }
         return;
     }
     if(arena && mp_guest_guard(0)) return;
