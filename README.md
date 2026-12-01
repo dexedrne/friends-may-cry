@@ -6,7 +6,9 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 [Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). The playtest gives the Versus guest Axel’s three-hit ground and air combos from Friends Are Everything, with his right chakram. Tap Attack during a swing to queue one follow-up. Guard, Reversal, or Jump cancels that follow-up. Both fighters’ facing and combat motions synchronize on the guest. Use the updated relay on the host. Both Versus health bars synchronize at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
 
-Preview 12 includes the guest input hotfixes. Guard, Reversal, or Jump cancels an earlier buffered Attack. After a completed combo, a ranged Attack can start Light Dash again. Hits arriving after the round ends preserve the final HP.
+**Windows Preview 13 includes Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
+
+Windows menu and combat tests cover HP carryover, retry, incoming damage, and defeating the final bosses in either order. A native gameplay replay cleared the exact Sandlot encounter and returned to the title screen with 4 HP. A hands-on Windows run is still pending.
 
 [Compare Axel’s campaign and Versus combo poses](verification/axel-versus-six-combos.png).
 
@@ -15,9 +17,9 @@ Preview 12 includes the guest input hotfixes. Guard, Reversal, or Jump cancels a
 1. Set up OpenKH Mods Manager for the Steam PC release of KH2 Final Mix. Install Panacea and extract your game data in the setup wizard. [OpenKH Mods Manager documentation](https://openkh.dev/tool/GUI.ModsManager/)
 2. Back up your saves. Add the ZIP as a local mod. It includes the Roxas May Cry base, so disable standalone Roxas May Cry, older Friends builds, and their separate overlays.
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
-4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
+4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Level 1 Gauntlet, Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `e70cda1c9d0e08e1886b447580b06d03003cc5a32a67a548f35da1e46eaa2736`.
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `232451f5d127b7143e51fe26624367bf0b2006dd9ed0f998d71e798f6b798bcf`.
 
 ### Try Network Versus on a LAN
 
