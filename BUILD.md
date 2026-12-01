@@ -53,6 +53,8 @@ Run `python verification/check_riku_grip.py` to check the blade’s attachment p
 
 For the Windows OpenKH build, include both models from `pc/riku-practice/obj`, the shared motion bank in that folder, and `pc/riku-practice/roster/riku-shared.bin`. The opponent model carries its own collision data. Run `make -C pc/native check-settings` to exercise the sparring AI with the shipped profile. The test supplies contact events, checks the 4/5/7 ground chain and single 6-damage aerial hit, and checks Hard difficulty’s defensive and dash decisions. In Windows Practice, verify that the actual blade makes contact and that both gauges reflect those hits.
 
+Run `python verification/check_riku_hp.py REPLAY_LOG FRAME_DIRECTORY` with full back-buffer PPM dumps from the native ground-combo replay, sampled every two or three presents. It checks the rendered player and foe bars against all three damage events and the dummy refill. At 1920×1080 the 366-pixel foe bar measured 353, 338 and 317 pixels for 356, 351 and 344 HP. It returned to 366 pixels at 360 HP while the player bar stayed full. The 960×640 capture also passed. [Native capture at one-third speed](verification/riku-foe-hp.webp)
+
 ## Master CPU matchup replay
 
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
