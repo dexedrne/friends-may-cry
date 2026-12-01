@@ -6,7 +6,7 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download Windows Arena Preview 24 for OpenKH](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
 
-In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. After a successful block, press Attack on the next frame to counter. In Level 1 Gauntlet, each hit from the opening Axel boss deals at most 12 of your starting 20 HP.
+In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. After a successful block, press Attack on the next frame to counter.
 
 B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still for an eight-frame Guard. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
 
@@ -16,7 +16,7 @@ Hard Roxas, Xion and Axel sparring partners can Light Dash into range and respon
 
 **Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 cancels pending spells and queued item effects from both fighters. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
 
-**Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
+**Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. Axel and Larxene each deal at most 12 damage per hit in their solo fights. In the two-boss finale, each hit deals at most 5. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
 
 The Windows ZIP includes the Versus guest shortcut fix. Releasing L1 with a shortcut held requires a fresh press for attack, jump, Guard or Reversal.
 

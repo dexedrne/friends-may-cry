@@ -33,6 +33,9 @@
 @wait area 8 timeout 2500
 @wait field timeout 2000
 @goto object B_EX400 radius 94 stall 220 timeout 1000
+@wait hp-below-max timeout 6000
+@expect not arena-result
+@expect not hp-at-most 7
 @wait arena-result timeout 6000
 @wait frames 45
 +1 +3 B
