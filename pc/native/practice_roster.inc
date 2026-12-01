@@ -226,10 +226,10 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         float from[3],to[3];
         memcpy(from,(void *)(actor+0x670),sizeof from);
         memcpy(to,(void *)(other+0x670),sizeof to);
-        if(guest_dash_step(from,to,0,&f->move_x,&f->move_z)){
+        if(guest_dash_step(from,to,0,f->shared_riku?RIKU_DASH_STEP:GUEST_DASH_STEP,&f->move_x,&f->move_z)){
             if(start_dash){
                 f->next_dash=frame+GUEST_DASH_RECOVERY;
-                f->dash_until=frame+GUEST_DASH_FRAMES;
+                f->dash_until=frame+(f->shared_riku?RIKU_DASH_FRAMES:GUEST_DASH_FRAMES);
                 if(f->bank!=R_RUN) roster_motion(f,R_RUN,frame);
             }
             roster_face(actor,other);

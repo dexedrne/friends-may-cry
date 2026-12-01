@@ -295,6 +295,27 @@ int main(void){
     roster_set(b+0x670,roster_float(a+0x670)+500);
     assert(riku_spar_input(3,b,a,1516)=='H');
     assert(roster_load(1,0));
+    for(int side=0;side<2;side++){
+        u64 actor=side?b:a, target=side?a:b;
+        assert(roster_load(side,15) && roster[side].shared_riku);
+        roster_set(actor+0x670,0);roster_set(target+0x670,1200);
+        for(unsigned frame=0;frame<=18;frame++){
+            roster_step(side,actor,target,frame?'.':'H',1600+frame);
+            assert(practice_horizontal(actor,(uintptr_t)delta));
+            assert(fabsf(delta[0]-(frame<18?56.f:0.f))<0.0001f);
+            roster_set(actor+0x670,roster_float(actor+0x670)+delta[0]);
+        }
+        assert(roster_float(target+0x670)-roster_float(actor+0x670)==192);
+        roster_step(side,actor,target,'H',1641);
+        assert(practice_horizontal(actor,(uintptr_t)delta) && delta[0]==0);
+        roster_set(target+0x670,roster_float(actor+0x670)+150);
+        roster_step(side,actor,target,'H',1642);
+        assert(practice_horizontal(actor,(uintptr_t)delta) && fabsf(delta[0]-40.f)<0.0001f);
+        roster_set(actor+0x670,roster_float(actor+0x670)+delta[0]);
+        roster_step(side,actor,target,'.',1643);
+        assert(practice_horizontal(actor,(uintptr_t)delta) && delta[0]==0);
+        assert(roster_load(side,0));
+    }
     assert(roster_load(0,MP_LARXENE));
     roster_set(b+0x670,roster_float(a+0x670)+150);
     roster_step(0,a,b,'F',1500);

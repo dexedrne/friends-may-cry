@@ -66,7 +66,7 @@ static int guest_dash_motion(uintptr_t actor,uintptr_t target,int starting,float
     float from[3],to[3];
     memcpy(from,(void *)(actor+0x670),sizeof from);
     memcpy(to,(void *)(target+0x670),sizeof to);
-    return guest_dash_step(from,to,starting,x,z);
+    return guest_dash_step(from,to,starting,GUEST_DASH_STEP,x,z);
 }
 
 int practice_horizontal(u64 actor,u64 delta);

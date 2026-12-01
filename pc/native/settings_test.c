@@ -520,16 +520,16 @@ static void test_four_rows(void) {
         assert(!guest_motion_locked(motion,0));
     }
     assert(guest_motion_locked(12,0) && !guest_motion_locked(2,1));
-    assert(guest_dash_step(origin,target,1,&dx,&dz) && fabsf(dx-27)<0.001f && fabsf(dz-36)<0.001f);
-    for(int frame=0;frame<GUEST_DASH_FRAMES && guest_dash_step(origin,target,0,&dx,&dz);frame++){
+    assert(guest_dash_step(origin,target,1,GUEST_DASH_STEP,&dx,&dz) && fabsf(dx-27)<0.001f && fabsf(dz-36)<0.001f);
+    for(int frame=0;frame<GUEST_DASH_FRAMES && guest_dash_step(origin,target,0,GUEST_DASH_STEP,&dx,&dz);frame++){
         origin[0]+=dx; origin[2]+=dz;
     }
     assert(fabsf(hypotf(target[0]-origin[0],target[2]-origin[2])-110)<0.001f);
-    assert(!guest_dash_step(origin,target,1,&dx,&dz));
+    assert(!guest_dash_step(origin,target,1,GUEST_DASH_STEP,&dx,&dz));
     target[1]=111;
-    assert(!guest_dash_step((float[3]){0},target,1,&dx,&dz));
+    assert(!guest_dash_step((float[3]){0},target,1,GUEST_DASH_STEP,&dx,&dz));
     target[1]=0; target[2]=1201;
-    assert(!guest_dash_step((float[3]){0},target,1,&dx,&dz));
+    assert(!guest_dash_step((float[3]){0},target,1,GUEST_DASH_STEP,&dx,&dz));
     assert(practice_action(0x0200,'.',0)=='.' && practice_action(0x2200,'.',0)=='F');
     assert(practice_action(0x4100,'W',255)=='W' && practice_action(0x2100,'.',0)=='.');
     assert(practice_action(0x4000,'W',0)=='E' && practice_action(0x4000,'W',255)=='V');
