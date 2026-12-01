@@ -53,6 +53,10 @@ static int in_friends_field(uint16_t room){
 }
 
 static unsigned dash_frames,dash_recovery;
+static void advance_dash(void){
+    if(dash_frames) --dash_frames;
+    if(dash_recovery) --dash_recovery;
+}
 static int guest_action_locked(uintptr_t actor){
     return guest_motion_locked(rd32(actor+0x184),rd64(actor+0x4b0)!=0);
 }
@@ -172,11 +176,11 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
-    int manual_dash=network_guest && arena && key=='H';
+    int manual_dash=arena && key=='H';
     if(manual_dash) queued_attack=0;
     if((!manual_dash && key!='F' && !(network_guest && arena && queued_attack)) ||
        (!manual_dash && host_tick-last_attack<45) || !rd64(actor+0x4a0)) return;
-    if(network_guest && arena){
+    if(manual_dash || (network_guest && arena)){
         float dx,dz;
         if(dash_frames || guest_action_locked(actor)) return;
         queued_attack=0;
@@ -212,8 +216,7 @@ static void host_frame(SOCKET link,const char *header){
     static uintptr_t main_actor;
     host_tick++;
     mp_guest_guard_tick();
-    if(dash_frames) --dash_frames;
-    if(dash_recovery) --dash_recovery;
+    advance_dash();
     uint16_t room=rd16(data_at(0x717008));
     uintptr_t host=0,guest=0;
     if(friends_network_mode && in_friends_field(room)){
@@ -343,13 +346,16 @@ int coop_menu_start(const char *invite,int guest,int coop){
 }
 /* Development controller. Open the UDP socket on the first game frame. */
 int practice_live(uintptr_t actor){return live_replica(actor);}
-void practice_companion(uintptr_t host,uintptr_t guest,int level){
+void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
+    if(reset || driven_actor!=guest || !level) dash_frames=dash_recovery=0;
+    else advance_dash();
     float player[3],cpu[3];
     memcpy(player,(void *)(host+0x670),sizeof player);
     memcpy(cpu,(void *)(guest+0x670),sizeof cpu);
     float x=player[0]-cpu[0],z=player[2]-cpu[2];
     unsigned elapsed=duel_actor==guest?host_tick+1-last_attack:120;
-    char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed);
+    char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed,!dash_recovery);
+    if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
     if(key=='F'){
         if(guest_action_locked(guest)) key='.';
         else if(x || z) ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(guest,atan2f(x,z));

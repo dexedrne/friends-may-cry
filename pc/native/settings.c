@@ -1100,7 +1100,7 @@ static void mp_cleanup(void){
 }
 #ifdef _WIN32
 int practice_live(uintptr_t);
-void practice_companion(uintptr_t,uintptr_t,int);
+void practice_companion(uintptr_t,uintptr_t,int,int);
 int practice_mp(void){return practice && (mp.unlimited&2);}
 static uintptr_t practice_boss_actor(uintptr_t slot){
     uintptr_t actor=rd64(data_at(0x2a171c8));
@@ -1186,7 +1186,8 @@ int practice_frame(void){
         round_paused_at=0;
         practice_reset=0;
     }
-    if(!mp_until || reset_now){
+    int new_attempt=!mp_until || reset_now;
+    if(new_attempt){
         for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
     }
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
@@ -1202,7 +1203,7 @@ int practice_frame(void){
         roster_set(cpu+0x678,arena_positions[1][2]);
         roster_step(1,cpu,host,'.',frame);
     }
-    if(mp.cpu<3) practice_companion(host,cpu,mp.level);
+    if(mp.cpu<3) practice_companion(host,cpu,mp.level,new_attempt);
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
     arena_gauge(sheet,mp_life[0],PRACTICE_HP);
     arena_gauge(other,mp_life[1],PRACTICE_HP);

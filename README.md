@@ -8,6 +8,8 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 Windows Preview 22 includes Larxene’s dagger combo, custom fighter hit recovery, and sparring CPU changes in the main playtest ZIP. Hold LT + B (L2 + Circle) for Light Dash. Tap Attack during a ground swing to queue the next hit. With Riku, jump and tap Attack for Falling Cut. Combo Dummy offers Close and Dash Range starting gaps.
 
+The [Preview 22 Windows CPU update](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.22/rmc-native.dll) lets Hard Roxas, Xion and Axel sparring partners use Light Dash from range. Replace `dll/rmc-native.dll` in the installed mod and rebuild in OpenKH.
+
 **Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 ends pending spells from both fighters so delayed hits from the previous attempt clear with the drill. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
 
 **Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
