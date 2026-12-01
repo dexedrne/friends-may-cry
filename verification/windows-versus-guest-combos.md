@@ -47,3 +47,5 @@ Run `python pc/tools/build_axel_guest.py PREVIEW_10.zip STAGING_DIRECTORY` with 
 The glove surface moves differently on the two rigs because the same glove vertex has different skin weights. Preview 19 uses the posed vertex on each glove to place the disc relative to Axel’s hand. The comparison sampled every frame of the six attacks and Guard. Across 288 frames, the guest matched the campaign disc position relative to the glove marker within 0.001 KH2 model units. The seven corrections change weapon motion only. Body motion and attack event records matched Preview 18 byte for byte.
 
 [Compare campaign and guest Guard at frames 0, 3, 5 and 7](axel-guest-guard.png).
+
+![Axel’s campaign and Versus grip in all six attacks, rendered from Preview 19](axel-grip-combos.png)

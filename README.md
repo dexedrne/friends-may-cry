@@ -16,7 +16,7 @@ In Preview 18, pressing **Square / X** makes the Versus guest face the opponent 
 
 Windows menu and combat tests cover HP carryover, retry, incoming damage, and defeating the final bosses in either order. A native gameplay replay cleared the exact Sandlot encounter and returned to the title screen with 4 HP. A hands-on Windows run is still pending.
 
-[Compare Axel’s campaign and Versus combo poses](verification/axel-versus-six-combos.png).
+[Compare Axel’s campaign and Versus combo poses](verification/axel-grip-combos.png).
 
 ## Install with OpenKH
 
