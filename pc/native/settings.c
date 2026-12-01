@@ -749,6 +749,7 @@ static int select_row(int row) {
                 }
             }else if(action==MP_CONNECT){
                 int guest=mp.screen==MP_JOIN;
+                struct mp_settings before_join=mp;
                 mp_local=mp.fighter;
                 if(guest && !mp_decode()) feedback="Invalid invite";
                 else{
@@ -772,6 +773,7 @@ static int select_row(int row) {
                     }
                     if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
                 }
+                if(guest) mp=before_join;
             }
 #else
             (void)action;
@@ -1131,6 +1133,7 @@ static void mp_cleanup(void){
         memcpy((void *)mp_slot,mp_old_row,96);
     if(practice_player){memcpy((void *)(practice_player+8),practice_names,64);practice_player=0;}
     if(gauntlet_stage) mp=pre_gauntlet;
+    restore_practice_selection();
     gauntlet_stage=gauntlet_next=gauntlet_partner_hp=0;
     gauntlet_partner=gauntlet_partner_slot=0;
     mp_round=0;

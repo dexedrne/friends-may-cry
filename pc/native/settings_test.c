@@ -687,6 +687,14 @@ static void test_four_rows(void) {
     select_row(1);
     for(int i=0;i<3;i++) select_row(2);
     assert(mp.arena==3 && mp_back());
+    mp.fighter=MP_RIKU;
+    assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.fighter==0 && mp.arena==0);
+    select_row(0); select_row(1);
+    assert(mp_back() && mp.fighter==MP_RIKU && mp.arena==3);
+    select_row(2); select_row(0); select_row(1);
+    mp_cleanup();
+    assert(mp.fighter==MP_RIKU && mp.arena==3);
+    mp.screen=MP_VERSUS;
     assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.arena==0);
     select_row(2);select_row(0);select_row(1);select_row(2);
     unsigned char random[8]={0};

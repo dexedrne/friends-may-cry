@@ -20,6 +20,13 @@ static struct mp_settings {
     int gauntlet_fighter, riku_look[2];
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
+static int saved_practice_fighter=-1,saved_practice_arena;
+static void restore_practice_selection(void){
+    if(saved_practice_fighter<0) return;
+    mp.fighter=saved_practice_fighter;
+    mp.arena=saved_practice_arena;
+    saved_practice_fighter=-1;
+}
 static const struct {const char *label,*body[2];} riku_looks[]={
     {"Hooded",{"AR_N_EX940_BTL","AG_N_EX940_BTL"}},
     {"KH3",{"AR_SOLO_RIKU","AG_SOLO_RIKU"}},
@@ -161,6 +168,8 @@ static enum mp_action mp_select(int row){
             mp.gauntlet_fighter=(mp.fighter<3 || (mp.fighter==MP_KAIRI && mp_kairi_ready))?mp.fighter:0;
             mp.screen=MP_GAUNTLET;
         }else if(row==2){
+            saved_practice_fighter=mp.fighter;
+            saved_practice_arena=mp.arena;
             if(mp.fighter>=3) mp.fighter=0;
             if(mp.arena>=NETWORK_ARENAS) mp.arena=0;
             mp.screen=MP_SETUP;
@@ -223,7 +232,8 @@ static int mp_back(void){
     case MP_VERSUS: return 0;
     case MP_OPTIONS: mp.screen=riku_appearance_rows()?MP_APPEARANCE:MP_PRACTICE; break;
     case MP_APPEARANCE: mp.screen=MP_PRACTICE; break;
-    case MP_PRACTICE: case MP_SETUP: case MP_GAUNTLET: mp.screen=MP_VERSUS; break;
+    case MP_SETUP: restore_practice_selection(); mp.screen=MP_VERSUS; break;
+    case MP_PRACTICE: case MP_GAUNTLET: mp.screen=MP_VERSUS; break;
     case MP_RULES: mp.screen=MP_SETUP; break;
     case MP_ROLE: mp.screen=MP_SETUP; break;
     case MP_HOST: mp.screen=MP_ROLE; break;
