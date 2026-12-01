@@ -264,7 +264,7 @@ static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int
         if((mp_life[1] && (attacker==practice_cpu || (entry && entry==mp_slot))) ||
            (gauntlet_partner_hp && (attacker==gauntlet_partner || (entry && entry==gauntlet_partner_slot)))){
             life=&mp_life[0];
-            int max_hit=gauntlet_stage==GAUNTLET_STAGES?5:12;
+            int max_hit=gauntlet_stage==2?12:GAUNTLET_MAX_HP/4;
             if(damage>max_hit) damage=max_hit;
         }
     }

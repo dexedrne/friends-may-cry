@@ -1096,10 +1096,10 @@ static void test_gauntlet(int with_kairi){
         assert(rd16((uintptr_t)seed+0x32a)==(stage==3?126:2));
         mp_departure=0;practice_cpu=(uintptr_t)fighters[1];
         mp_pc_round(100);
-        assert(mp_life[0]==(stage==1?20:stage==2?13:6));
+        assert(mp_life[0]==(stage==3?13:20));
         assert(mp_life[1]==(stage==1?24:36));
-        if(stage==1) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,27,0)==12 && mp_life[0]==8);
-        if(stage==2) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,31,0)==12 && mp_life[0]==1);
+        if(stage==1) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,27,0)==5 && mp_life[0]==15);
+        if(stage==2) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,31,0)==12 && mp_life[0]==8);
         if(stage==3){
             gauntlet_partner=(uintptr_t)fighters[2];
             assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,50,0)==5);

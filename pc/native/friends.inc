@@ -71,10 +71,14 @@ static int axel_owned(u64 bar){
 }
 static Fn4 motion_lookup_original;
 static u64 friends_motion(u64 bank,u64 slot,u64 c,u64 d){
-    /* KH2 requests alternate links and finishers from both body and weapon banks. */
-    unsigned index=(unsigned)slot;
-    unsigned replacement=index==612?608:index==620?616:index==736?732:0;
-    if(replacement && axel_owned(bank)) slot=replacement;
+    if(axel_owned(bank)){
+        switch(slot){
+        case 604: case 612: slot=608; break;
+        case 608: slot=604; break;
+        case 620: slot=616; break;
+        case 736: slot=732; break;
+        }
+    }
     return motion_lookup_original(bank,slot,c,d);
 }
 static void axel_frame(u64 actor,int enabled){
