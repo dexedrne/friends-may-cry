@@ -117,12 +117,16 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage){
     }
 #endif
     if(practice && !mp.level && i==1 && damage>0){
+        /* KH2 discards the damage at 1 HP if we clamp it to zero. */
+        if(rd32(victim)==1) wr32(victim,PRACTICE_HP);
         practice_dummy_pinned=0;
 #ifdef _WIN32
         roster[1].actor=0;
 #endif
     }
     if(!mp_outcome && !(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
+    /* Another contact can arrive before practice_frame refreshes the gauge. */
+    if(practice && !mp.level && i==1 && !mp_life[1]) mp_life[1]=PRACTICE_HP;
     int hp=(int)rd32(victim);
     return hp>damage?damage:hp>1?hp-1:0;
 }

@@ -257,6 +257,15 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,0)==0 && !practice_dummy_released());
     assert(mp_pc_hit(arena_host,(u64)status,0,40)==40 && mp_life[1]==320);
     assert(practice_dummy_released());
+    mp_life[1]=1;
+    wr32((u64)status,1);
+    int applied=mp_pc_hit(arena_host,(u64)status,0,10);
+    assert(applied==10 && rd32((u64)status)>(unsigned)applied);
+    wr32((u64)status,rd32((u64)status)-applied);
+    assert(mp_life[1]==PRACTICE_HP && !mp_outcome);
+    assert(mp_pc_hit(arena_host,(u64)status,0,7)==7);
+    mp_pc_round(1001);
+    assert(mp_life[1]==PRACTICE_HP-7 && practice_dummy_released() && !mp_outcome);
     arena_host=arena_partner=practice_cpu=0;
     mp_life[1]=0;
     mp_pc_round(1000+24*60*60*1000ULL);
