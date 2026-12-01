@@ -1,0 +1,76 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 4500
+@expect world 2
+@expect area 4
+@wait frames 43
++1 +3 X
+@wait frames 12
+@goto object AG_N_CM020_BTL radius 100 stall 200 timeout 450
+@press B until hits 1 every 12 hold 3 timeout 90
+@wait frames 90
++1 +3 RT+X
+@wait frames 18
+@goto object AG_N_CM020_BTL radius 100 stall 200 timeout 450
+@press B until hits 1 every 12 hold 3 timeout 90
+@wait frames 70
+@expect not arena-result

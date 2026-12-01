@@ -194,7 +194,7 @@ static u64 arena_round_now(void){
 }
 enum { ARENA_REVERSAL_FRAMES=12, ARENA_EVADE_REARM=24, ARENA_EVADE_SPEED=9 };
 enum { ARENA_HOODED_LINK_STAGGER=24 };
-enum { KAIRI_EVADE_MOTION=814, KH2_RIKU_BACKSTEP_MOTION=46, ARENA_HOST_AUTOGUARD_MOTION=42 };
+enum { KAIRI_GUARD_MOTION=692, KAIRI_EVADE_MOTION=814, KH2_RIKU_BACKSTEP_MOTION=46, ARENA_HOST_AUTOGUARD_MOTION=42 };
 static _Atomic int arena_reversal_pressed;
 static u64 arena_reversal_at[2];
 static u64 arena_counted_reversal[2];
@@ -2068,6 +2068,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_guard[side].ready=frame+ARENA_GUARD_REARM;
                 arena_guard[side].blocked_until=0;
                 roster_face(g,actor,opponent);
+                if(!side && mp.fighter==MP_KAIRI) arena_play_motion(g,actor,KAIRI_GUARD_MOTION);
                 if(test_log) fprintf(stderr,"arena guard side=%d frame=%llu\n",side,(unsigned long long)frame);
             }
             arena_guard[side].held=guard;
@@ -2103,6 +2104,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         }
         if(opponent && (!side || peer)) arena_dash[side].held=dash;
         if(roster_dash && !roster_tech) continue;
+        if(!side && mp.fighter==MP_KAIRI && frame==arena_guard[0].until &&
+           rd32(g,actor+0x184)==KAIRI_GUARD_MOTION) arena_reset_fighter(g,actor);
         /* The directly played roll has no native action to return Kairi to locomotion. */
         if(!side && mp.fighter==MP_KAIRI && arena_evade_end[0] &&
            frame+ARENA_REVERSAL_FRAMES>=arena_evade_end[0] && rd32(g,actor+0x184)==KAIRI_EVADE_MOTION)
@@ -2306,7 +2309,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         damage=roster_damage(g,1-target,attack);
         if(!damage) return 0;
     }
-    if((arena_duel_rules() || (!target && challenge_stage) || roster[target].shared_riku) &&
+    if((arena_duel_rules() || (!target && arena_player_tech()) || roster[target].shared_riku) &&
        damage>0 && frame<arena_guard[target].until){
         int close=arena_guard_close(g,defender,attacker);
         if(close || standard_spell){
@@ -2760,8 +2763,10 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             if(y+.85*d>hud_edges[view]) kh_fatal(g,"Arena touch stick overlaps the HUD: view=%u side=%d",view,side);
         }
     }
-    if(kh_touch_pvp_action(KH_SLOT_B,touch_settings)!=KH_TOUCH_DASH || kh_touch_pvp_action(KH_SLOT_X,touch_settings))
-        kh_fatal(g,"touch combo dash shortcut fixture");
+    if(kh_touch_pvp_action(KH_SLOT_B,touch_settings)!=KH_TOUCH_DASH ||
+       kh_touch_pvp_action(KH_SLOT_X,touch_settings)!=KH_TOUCH_GUARD ||
+       kh_touch_pvp_action(KH_SLOT_Y,touch_settings)!=KH_TOUCH_REVERSAL)
+        kh_fatal(g,"touch combo defensive shortcuts fixture");
     u16 combo_buttons=0;
     u8 combo_lt=0,combo_rt=0;
     kh_touch_pvp_press(KH_TOUCH_DASH);

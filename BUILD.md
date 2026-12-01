@@ -49,6 +49,8 @@ A native Practice replay with Kairi landed ground and aerial hits against the pa
 
 Run `python verification/check_kairi_grip.py /path/to/looks/kairi` to check Kairi’s right-hand rig against the installed combo pack. Across 344 poses in nine attack slots, the 22 hand-joint transforms held their grip relative to their parents, and each blade track had the same number of poses as its body track. The opening idle has empty hands. After attacking, Kairi returns to standing with the Keyblade in her right hand. [Native Practice captures](verification/kairi-arena-poses.webp)
 
+In native Combo Dummy, Square guards and R2 + Square reverses. Kairi uses her body bank’s guard motion 692 and reversal motion 814. The 42-step controller replay registered both inputs and scored a 4-damage attack after each recovery against passive Lexaeus. [Replay inputs](verification/kairi-defense.route) · [Guard, Reversal and follow-up captures](verification/kairi-defense.webp)
+
 ## Riku’s ground combo
 
 Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
