@@ -6,13 +6,13 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 [Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). The playtest gives the Versus guest Axel’s three-hit ground and air combos from Friends Are Everything, with his right chakram. Tap Attack during a swing to queue one follow-up. Guard, Reversal, or Jump cancels that follow-up. Both fighters’ facing and combat motions synchronize on the guest. Use the updated relay on the host. Both Versus health bars synchronize at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
 
-**In Preview 17, press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 ends pending spells from both fighters so delayed hits from the previous attempt clear with the drill. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
+**Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 ends pending spells from both fighters so delayed hits from the previous attempt clear with the drill. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
 
 **Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
 
 The Windows ZIP includes the Versus guest shortcut fix. Releasing L1 with a shortcut held requires a fresh press for attack, jump, Guard or Reversal.
 
-Press **Square / X** to Guard. Hold **R2 / RT** first, then press **Square / X** for Reversal. In custom roster Practice, Reversal steps sideways and you can attack after 12 frames. Moving dodge steps away. Windows Arena credits weapon hits from either hand while the weapon belongs to the fighter.
+In Preview 18, pressing **Square / X** makes the Versus guest face the opponent and hold position through Guard. Axel raises his chakram using the campaign Guard animation. [Compare Axel’s Guard poses](verification/axel-guest-guard.png). Hold **R2 / RT** first, then press **Square / X** for Reversal. In custom roster Practice, Reversal steps sideways and you can attack after 12 frames. Moving dodge steps away. Windows Arena credits weapon hits from either hand while the weapon belongs to the fighter.
 
 Windows menu and combat tests cover HP carryover, retry, incoming damage, and defeating the final bosses in either order. A native gameplay replay cleared the exact Sandlot encounter and returned to the title screen with 4 HP. A hands-on Windows run is still pending.
 
@@ -25,7 +25,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Level 1 Gauntlet, Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `033c5630a5589cf9b63c6a118f1d73718fe22f752fc4929f0172078dcccd0680`.
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `99c200737701fd396335c69e048f0d550a987c6abba7c11ec8940d2a94e989f7`.
 
 ### Try Network Versus on a LAN
 
