@@ -829,13 +829,13 @@ static unsigned arena_cancel_attacks(KCtx *g,u64 player,u64 opponent){
     u32 blade_id=duel_blade_owned(g,duel_blade,opponent)?
         (u32)kh_call(&call,GS_BASE+0x4ad240,duel_blade,0,0,0):0;
     unsigned retired=0;
-    /* The native iterator selects temporary attacks. Battle update normally retires them on bit 11. */
+    /* Bit 6 skips fighter contact in both battle passes. Spells keep the object until their effect ends. */
     for(u64 attack=kh_call(&call,GS_BASE+0x3cfe90,0,0,0,0);attack;
         attack=kh_call(&call,GS_BASE+0x3cfe90,attack,0,0,0)){
         u32 owner=rd32(g,attack+0xc);
         u32 flags=rd32(g,attack+8);
-        if(!(flags&0x800) && owner && (owner==player_id || owner==opponent_id || owner==blade_id)){
-            wr32(g,attack+8,flags|0x800);
+        if(!(flags&0x840) && owner && (owner==player_id || owner==opponent_id || owner==blade_id)){
+            wr32(g,attack+8,flags|0x40);
             ++retired;
         }
     }

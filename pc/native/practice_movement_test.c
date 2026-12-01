@@ -121,7 +121,7 @@ int main(void){
     reset_actors[0]=a;reset_actors[1]=b;
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
-        wr32((uintptr_t)attacks[i]+8,0x40);
+        wr32((uintptr_t)attacks[i]+8,0x100);
     }
     unsigned char sheets[2][0x278]={0};
     for(int i=0;i<2;i++){
@@ -142,9 +142,9 @@ int main(void){
     practice_refill_mp((uintptr_t)sheets[0]);
     assert(mp_refills==3 && !rd64((uintptr_t)sheets[0]+0x1bc));
     assert(reset_steps[0]==4 && reset_steps[1]==4);
-    assert(rd32((uintptr_t)attacks[0]+8)==0x840 && rd32((uintptr_t)attacks[1]+8)==0x840);
-    assert(rd32((uintptr_t)attacks[2]+8)==0x840 && rd32((uintptr_t)attacks[3]+8)==0x840);
-    assert(rd32((uintptr_t)attacks[4]+8)==0x40);
+    assert(rd32((uintptr_t)attacks[0]+8)==0x140 && rd32((uintptr_t)attacks[1]+8)==0x140);
+    assert(rd32((uintptr_t)attacks[2]+8)==0x140 && rd32((uintptr_t)attacks[3]+8)==0x140);
+    assert(rd32((uintptr_t)attacks[4]+8)==0x100);
     mp_outcome=2;
     assert(!practice_horizontal(a,(uintptr_t)delta));
     puts("Practice roster crossed Station Plaza, stopped and evaded using KH2 movement deltas.");
