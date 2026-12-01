@@ -398,6 +398,21 @@ static void test_four_rows(void) {
     mp.coop=1;
     title(0,0,0,0);
     assert(page==MULTIPLAYER && mp.screen==MP_VERSUS && !mp.coop);
+    mp_outcome=3; mp_life[0]=0; mp_life[1]=17;
+    unsigned char result_text[70];
+    for(int seat=0;seat<2;seat++){
+        mp_joined=seat;
+        guest_round_hp=seat;
+        draw_page();
+        menu_encode(result_text,"Guest wins  0 - 17");
+        assert(!strcmp((char *)rows[0]+2,(char *)result_text));
+    }
+    guest_round_hp=0;
+    draw_page();
+    menu_encode(result_text,"Guest wins");
+    assert(!strcmp((char *)rows[0]+2,(char *)result_text));
+    mp_joined=mp_outcome=0;
+    draw_page();
     assert(cursor_group(0,0,0,0)==0 && mp_count()==3);
     assert(select_row(-2)==-2);
     assert(select_row(0)==-1 && mp.screen==MP_PRACTICE);
