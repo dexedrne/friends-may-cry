@@ -4,10 +4,11 @@ from pathlib import Path
 import re
 
 
-def check(log):
-    match = re.search(r"^Master CPU match Roxas vs Axel hp=(\d+),(\d+)$", log, re.M)
+def check(log, swapped=False):
+    fighters = ("Axel", "Roxas") if swapped else ("Roxas", "Axel")
+    match = re.search(rf"^Master CPU match {fighters[0]} vs {fighters[1]} hp=(\d+),(\d+)$", log, re.M)
     if not match or match.groups() != ("360", "360"):
-        raise ValueError("expected the 360 HP Roxas vs Axel Master match")
+        raise ValueError(f"expected the 360 HP {fighters[0]} vs {fighters[1]} Master match")
     hp = [360, 360]
     hits = [0, 0]
     start = re.search(r"^arena round 1 started frame=(\d+)$", log[match.end():], re.M)
@@ -36,16 +37,18 @@ def check(log):
     elapsed = end - int(start[1])
     if min(hp) and not 7200 <= elapsed <= 7201:
         raise ValueError(f"round ended with both fighters alive after {elapsed} frames")
-    if "route report: 19 of 19 steps done" not in combat[finish.end():]:
+    steps = 31 if swapped else 19
+    if f"route report: {steps} of {steps} steps done" not in combat[finish.end():]:
         raise ValueError("incomplete match replay")
-    return f"Roxas {left} HP, Axel {right} HP, {elapsed} frames, landed hits {hits[0]} and {hits[1]}"
+    return f"{fighters[0]} {left} HP, {fighters[1]} {right} HP, {elapsed} frames, landed hits {hits[0]} and {hits[1]}"
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--swapped", action="store_true", help="expect Axel in the first slot and Roxas in the second")
     args = parser.parse_args()
     try:
-        print(check(args.log.read_text()))
+        print(check(args.log.read_text(), args.swapped))
     except ValueError as error:
         parser.exit(1, f"{error}\n")

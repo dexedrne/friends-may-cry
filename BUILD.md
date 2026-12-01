@@ -48,3 +48,14 @@ Keep the output paths when copying into `Documents/looks/kairi` on iPhone. Names
 ## Riku’s ground combo
 
 Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
+
+## Master CPU matchup replay
+
+Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
+
+| First slot | Second slot | Final HP, first / second | Finish | Counters landed / attempted, first | Counters landed / attempted, second |
+| --- | --- | --- | --- | --- | --- |
+| Roxas | Axel | 259 / 7 | Time, 7200 frames | 10 / 60 | 2 / 55 |
+| Axel | Roxas | 0 / 107 | KO, 5605 frames | 1 / 10 | 4 / 8 |
+
+These two native replays used the same game build. Every damage entry reconciled with the running HP totals. The fighters use different actor implementations in the two slots, so this pair measures the matchup in each configuration.
