@@ -422,14 +422,14 @@ static int duel_attack_recovering(KCtx *g,u64 actor,unsigned motion){
 
 void orig_f_3cad00(KCtx *);
 void f_3cad00(KCtx *g){
-    if((!practice || arena_practice_steers_cpu()) && !mp_guest && kh_mp_arena_active() && mp_network_fighter(mp_peer) &&
+    if((!practice || arena_combo_dummy() || arena_practice_steers_cpu()) && !mp_guest && kh_mp_arena_active() && mp_network_fighter(mp_peer) &&
        net_member && A0(g)==net_member+0x390 && net_member==rd64(g,GS_BASE+0x2a239b0) &&
        GA_OK(A1(g)) && GA_OK(A1(g)+3)){
         KCtx call=*g;
         u64 name=kh_call(&call,GS_BASE+0x4ad270,rd32(g,A1(g)),0,0,0);
         if(GA_OK(name) && GA_OK(name+18)){
             const char *action=hp(g,name);
-            /* Campaign follow and jump actions fight the Arena's own steering. */
+            /* Campaign follow and jump actions also move a passive dummy after a hit. */
             if(!strcmp(action,"move_player") || !strcmp(action,"move_player_combat") ||
                !strcmp(action,"follow_player") || !strcmp(action,"move_target_near") ||
                !strcmp(action,"jump_player") || !strcmp(action,"jump_target")){

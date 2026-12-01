@@ -431,7 +431,7 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         if(motion==620){
             /* The finisher's contact frame depends on the fighter's motion bank. */
             if(roster_picks[0]==0 || roster_picks[0]==2) reaction=21;
-            else if(roster_picks[0]==1) reaction=29;
+            else if(roster_picks[0]==1) return recovery ? phase>20 && phase<=32 : phase>=6 && phase<10;
             else if(roster_picks[0]==MP_KAIRI) reaction=25;
         }
     }

@@ -52,6 +52,19 @@ static int friends_load(int track){
             wr16(trigger+6,16);
         }
     }
+    if(!kairi && !axel){
+        /* A304 crosses the target before its original collision window. */
+        u64 weapon=base+FRIEND_WEAPON;
+        u64 finisher=weapon+rd32(weapon+24+620*16);
+        u64 trigger=finisher+rd32(finisher+40);
+        if(rd16(trigger+4)==29 && rd16(trigger+6)==39 && rd16(trigger+10)==129 &&
+           rd16(trigger+14)==25 && rd16(trigger+16)==39){
+            wr16(trigger+4,10);
+            wr16(trigger+6,20);
+            wr16(trigger+14,10);
+            wr16(trigger+16,20);
+        }
+    }
     for(int i=0;i<(axel?5:2);i++){
         u64 bar=base+(kairi?rd32(base+4+4*i):axel?rd32(base+32+4*i):(i?FRIEND_WEAPON:FRIEND_BODY));
         call4(0x3a64f0,bar,0,0,0);

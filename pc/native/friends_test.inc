@@ -21,6 +21,11 @@ static void friends_test(const char *root){
     friends_option=1;look_frame();
     u64 retail=rd64(a+0x158);
     assert(friends_pack && retail==friends_pack+FRIEND_BODY && rd64(a+0x930)==baked);
+    u64 xion_weapon=friends_pack+FRIEND_WEAPON;
+    u64 finisher=xion_weapon+rd32(xion_weapon+24+620*16);
+    u64 finisher_trigger=finisher+rd32(finisher+40);
+    assert(rd16(finisher_trigger+4)==10 && rd16(finisher_trigger+6)==20 && rd16(finisher_trigger+10)==129);
+    assert(rd16(finisher_trigger+14)==10 && rd16(finisher_trigger+16)==20);
     assert(!memcmp((void *)(retail+20+16*764),"A340",4));
     assert(!memcmp((void *)(baked+20+16*760),"WarD",4));
     assert(rd64((u64)weapon+0x158)==friends_pack+FRIEND_WEAPON && rd64(a+0xd50)!=(u64)table+288);

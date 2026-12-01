@@ -39,7 +39,7 @@ done
 
 Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
 
-Against the Roxas dummy, the next swing, motion 612, landed twice. The dummy recorded three hits for 12 Arena damage and recovered before the following ground swing. In the campaign route, motion 728 landed next against the field enemy. Testing reduced opener knockback did not change either follow-up. The opener check covers move data on first contact. The real targets and their reactions differ between these replays.
+Play the [close-range Combo Dummy replay](verification/xion-combo-dummy-close.route) and add `--close-combo CLOSE_LOG` to verify the full string. Xion's opener and two hits from motion 612 lead into motion 620 for a single four-hit, 24-damage combo. The finisher uses an earlier collision window in Xion's shared motion bank. The native dummy also ignores campaign follow actions after a hit. At Light Dash spacing the finisher can land after the dummy has recovered. The campaign opener replay uses a live field enemy and checks only the first contact.
 
 ## Kairi’s native battle voice
 
