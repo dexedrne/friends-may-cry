@@ -403,8 +403,9 @@ static void test_four_rows(void) {
     mp_pc_hit(guest_blade,(uintptr_t)sheets[0],0,17,0);
     assert(mp_life[0]==343);
     wr32(guest_blade+0x6a0,1); /* The attachment now belongs to another actor. */
-    mp_pc_hit(guest_blade,(uintptr_t)sheets[0],0,17,0);
+    assert(mp_pc_hit(guest_blade,(uintptr_t)sheets[0],0,400,0)==0);
     assert(mp_life[0]==343);
+    assert(mp_pc_hit(guest_blade,(uintptr_t)sheets[1],0,17,0)==17);
     wr32(guest_blade+0x6a0,0x9876);
     mp_release_guest_blade();
     assert(!guest_blade && rd32((uintptr_t)blade+0x4dc)==7);
