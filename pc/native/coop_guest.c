@@ -82,6 +82,8 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
         if(left){
             float at[3];memcpy(at,(void *)(actor+0x670),sizeof at);
             arena_reversal_delta(reversal_path,at[0],at[2],13-left,&x,&z);
+        }else if(mp_pc_arena() && mp_guest_guard(0)){
+            x=z=0.f;
         }
         memcpy((void *)result,&x,4); memcpy((void *)(result+8),&z,4);
     }
