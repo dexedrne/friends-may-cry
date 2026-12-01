@@ -181,14 +181,19 @@ int main(void){
     roster_step(0,a,b,'.',1125);
     assert(roster[0].bank==R_IDLE);
     assert(roster_load(0,15) && roster[0].shared_riku);
+    for(unsigned frame=1200;frame<=1308;frame++){
+        int key=(frame==1200 || frame==1209 || frame==1240)?'F':'.';
+        roster_step(0,a,b,key,frame);
+        assert(roster[0].bank==(frame<1230?0:frame<1264?1:frame<1308?2:R_IDLE));
+    }
     float floor=roster_float(a+0x674);
-    roster_step(0,a,b,'J',1200);
-    roster_step(0,a,b,'F',1208);
-    assert(roster[0].bank==R_AIR && roster[0].until==1240 && roster_float(a+0x674)<floor);
+    roster_step(0,a,b,'J',1400);
+    roster_step(0,a,b,'F',1408);
+    assert(roster[0].bank==R_AIR && roster[0].until==1440 && roster_float(a+0x674)<floor);
     wr16((uintptr_t)attacks[0]+2,1561);
     assert(roster_damage(0,(uintptr_t)attacks[0])==6);
     assert(roster_damage(0,(uintptr_t)attacks[0])==0);
-    for(unsigned frame=1209;frame<=1240;frame++) roster_step(0,a,b,'.',frame);
+    for(unsigned frame=1409;frame<=1440;frame++) roster_step(0,a,b,'.',frame);
     assert(roster[0].bank==R_IDLE && roster_float(a+0x674)==floor);
     reset_actors[0]=a;reset_actors[1]=b;
     for(unsigned i=0;i<5;i++){
