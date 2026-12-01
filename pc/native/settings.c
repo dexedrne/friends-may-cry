@@ -1208,7 +1208,7 @@ int practice_frame(void){
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
     arena_gauge(sheet,mp_life[0],PRACTICE_HP);
     arena_gauge(other,mp_life[1],PRACTICE_HP);
-    if(mp.unlimited&2)wr32(sheet+0x180,rd32(sheet+0x184));
+    if(mp.unlimited&2)practice_refill_mp(sheet);
     if(mp.unlimited&4){
         wr8(sheet+0x1b1,rd8(sheet+0x1b2));wr8(sheet+0x1b0,100);
         if(rd8(sheet+0x1af)==2)wr32(sheet+0x1b4,rd32(sheet+0x1b8));

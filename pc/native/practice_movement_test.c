@@ -11,7 +11,14 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 static void face(u64 actor,float yaw){assert(actor && isfinite(yaw));}
 static u64 reset_actors[2];
 static unsigned char attacks[5][16];
-static unsigned reset_steps[2];
+static unsigned reset_steps[2],mp_refills;
+static u64 refill_mp(u64 sheet,u64 b,u64 c,u64 d){
+    assert(!b && !c && !d);
+    ++mp_refills;
+    wr32(sheet+0x180,rd32(sheet+0x184));
+    wr64(sheet+0x1bc,0);
+    return 0;
+}
 static uintptr_t weapon_objects[3];
 static u64 decode_owner(u64 id,u64 b,u64 c,u64 d){
     assert(id>=3 && id<=5 && !b && !c && !d);
@@ -55,6 +62,7 @@ static void play(u64 motion,int bank,float start,float blend){
     else assert(bank>=1024);
 }
 unsigned char *rmc_site(unsigned id){
+    if(id==0x3c20c0)return (void *)refill_mp;
     if(id==0x4ad270)return (void *)decode_owner;
     if(id==0x4ad240)return (void *)actor_id;
     if(id==0x3cfe90)return (void *)next_attack;
@@ -115,7 +123,24 @@ int main(void){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
         wr32((uintptr_t)attacks[i]+8,0x40);
     }
+    unsigned char sheets[2][0x278]={0};
+    for(int i=0;i<2;i++){
+        uintptr_t sheet=(uintptr_t)sheets[i];
+        wr64(reset_actors[i]+0x5c0,sheet);
+        wr32(sheet+0x184,80+20*i);
+        wr64(sheet+0x1bc,0x123456789abcdefULL);
+    }
     reset_combo_dummy(a,b);
+    assert(mp_refills==2);
+    for(int i=0;i<2;i++){
+        assert(rd32((uintptr_t)sheets[i]+0x180)==(unsigned)(80+20*i));
+        assert(!rd64((uintptr_t)sheets[i]+0x1bc));
+    }
+    practice_refill_mp((uintptr_t)sheets[0]);
+    assert(mp_refills==2);
+    wr32((uintptr_t)sheets[0]+0x1c0,1);
+    practice_refill_mp((uintptr_t)sheets[0]);
+    assert(mp_refills==3 && !rd64((uintptr_t)sheets[0]+0x1bc));
     assert(reset_steps[0]==4 && reset_steps[1]==4);
     assert(rd32((uintptr_t)attacks[0]+8)==0x840 && rd32((uintptr_t)attacks[1]+8)==0x840);
     assert(rd32((uintptr_t)attacks[2]+8)==0x840 && rd32((uintptr_t)attacks[3]+8)==0x840);

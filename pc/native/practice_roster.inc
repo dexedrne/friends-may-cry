@@ -44,6 +44,11 @@ static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
     ((void (*)(u64,float))rmc_site(0x3b6560))(a,yaw);
 }
+static void practice_refill_mp(u64 sheet){
+    /* The stock refill also ends an active MP Charge. */
+    if(rd32(sheet+0x180)!=rd32(sheet+0x184) || rd64(sheet+0x1bc))
+        call4(0x3c20c0,sheet,0,0,0);
+}
 static void reset_combo_dummy(u64 player,u64 dummy){
     u32 player_id=call4(0x4ad240,player,0,0,0);
     u32 dummy_id=call4(0x4ad240,dummy,0,0,0);
@@ -62,6 +67,7 @@ static void reset_combo_dummy(u64 player,u64 dummy){
         call4(0x3b4da0,actor,0,0,0);
         ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,0,0.f,0.f);
         call4(0x3b64d0,actor,actor+0x670,0,0);
+        practice_refill_mp(rd64(actor+0x5c0));
         roster_face(actor,actors[1-i]);
     }
 }
