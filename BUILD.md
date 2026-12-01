@@ -81,3 +81,11 @@ These two native replays used the same game build. Every damage entry reconciled
 The counter columns pair each CPU attempt with damage credited to the same Guard or Reversal opening. An attack already in flight can deal damage during a later opening. In a replay experiment, keeping the second fighter committed to its counter swing took Axel from 1 damaging opening in 55 attempts to 0 in 29, and he was knocked out after 5298 frames. The reversed matchup produced the same result as before. The published AI retains its defensive cancels.
 
 Master Axel now closes to 85 model units for a grounded counter. His ordinary attack range, aerial counter, player controls and weapon collision are unchanged. With the same replays, second-slot Axel landed 29 hits and lost 172–120 on time. First-slot Axel dealt damage in three of nine counter openings and lost by KO with Roxas at 140 HP. Second-slot Axel dealt damage during none of his 35 attempted counter openings, so the closer score came from his overall exchanges.
+
+## Native Arena Axel
+
+Extract the [Axel companion assets](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.24/native-arena-axel-chakram.zip) into the native runtime’s Documents folder alongside the Arena Pack. With the updated runtime, choosing Axel as the opponent or joining fighter loads his campaign-derived ground and aerial combos and his right chakram. Guard uses companion motion 215. The runtime restores the companion weapon entry when leaving Arena. Older asset installations use the shared companion animations until these files are present.
+
+In the headless Master Roxas vs Axel match, both fighters began at 360 HP and fought the full 7,200 frames. The damage ledger ended at Roxas 252, Axel 205. Both used Light Dash and blocked attacks. Axel avoided hits with Reversal. Roxas used Reversal, but the log recorded no hit during his invulnerability window, so this run did not meet the two-sided Reversal check in `verification/check_master_match.py`.
+
+[Axel raising his chakram in Guard, captured during the native match](verification/axel-native-chakram-guard.webp)

@@ -2780,6 +2780,7 @@ void kh_settings_frame(KCtx *g,uint64_t frame){
        (arena_result_leaving && kh_route_cond_eval(g,KR_TITLE_SCREEN,0,frame,NULL))){
         arena_pvp_lock_frame(g,0,0,0);
         arena_camera_restore(g);
+        arena_restore_axel_weapon(g);
         if(mp_saved_slot && GA_OK(mp_saved_slot+95)) memcpy(hp(g,mp_saved_slot),mp_saved_row,96);
         if(roster_player){memcpy(hp(g,roster_player+8),roster_names,64);roster_player=0;}
         practice=practice_reset=mp_restart=arena_result_leaving=0;roster_local=0;memset(roster,0,sizeof roster);

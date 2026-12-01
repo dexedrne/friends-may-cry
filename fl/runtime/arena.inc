@@ -1,6 +1,16 @@
 static u64 roster_player;
 static char roster_names[64];
 static unsigned char mp_saved_row[96];
+static u64 arena_axel_weapon_row;
+static unsigned char arena_weapon_names[64];
+
+static void arena_restore_axel_weapon(KCtx *g){
+    if(!arena_axel_weapon_row) return;
+    KCtx lookup=*g;
+    if(kh_call(&lookup,GS_BASE+0x3e0f10,0x872,0,0,0)==arena_axel_weapon_row)
+        memcpy(hp(g,arena_axel_weapon_row+8),arena_weapon_names,sizeof arena_weapon_names);
+    arena_axel_weapon_row=0;
+}
 static unsigned char arena_start[0x10fc0];
 static int arena_nmc_room;
 static int arena_partner_final_ko;
@@ -418,11 +428,16 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
     }
     if(side && (motion==724 || motion==728)) reaction=motion==724?12:8;
     int companion=arena_fighter(1);
-    if(!side && (companion==0 || companion==1) && motion>=201 && motion<=206){
-        /* The Roxas and Xion companion's attack windows are in the Keyblade bank. */
+    if(!side && (companion==0 || companion==1 || companion==2) && motion>=201 && motion<=206){
+        /* Older installs also use the Keyblade bank for companion Axel. */
         static const struct { int first,last; } contact[]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
         int first=contact[motion-201].first,last=contact[motion-201].last;
-        return recovery ? phase>last && phase<=last+12 : phase>=first-5 && phase<first;
+        if(companion==2 && arena_axel_weapon_row){
+            static const struct { int first,last; } chakram[]={{14,50},{2,32},{44,92},{0,36},{3,41},{43,63}};
+            first=chakram[motion-201].first; last=chakram[motion-201].last;
+            if(!recovery && motion==201 && phase>=27 && phase<32) return 1;
+        }
+        return recovery ? phase>last && phase<=last+12 : phase>=0 && phase>=first-5 && phase<first;
     }
     if(!side && motion>=201 && motion<=206) reaction=motion==201?11:motion==202?8:10;
     if(!reaction) return 0;
@@ -1652,7 +1667,20 @@ int kh_mp_depart(KCtx *g){
         }
     }
     roster_local=!mp.coop && mp_is_boss(mp_guest?peer:mp.fighter);atomic_store(&roster_pad,'.');
-    if(peer==2) snprintf((char *)hp(g,slot+8),32,"MP_AXEL_RTN");
+    if(peer==2){
+        snprintf(hp(g,slot+8),32,"MP_AXEL_RTN");
+        if(kh_rmc_find("obj/MP_AXEL_RTN.mset") && kh_rmc_find("obj/MP_AXEL_DISC.mset") &&
+           kh_rmc_find("obj/MP_AXEL_DISC.mdlx") && kh_rmc_find("obj/MP_AXEL_DISC.a.us")){
+            u64 weapon=kh_call(&lookup,GS_BASE+0x3e0f10,0x872,0,0,0);
+            if(weapon){
+                arena_axel_weapon_row=weapon;
+                memcpy(arena_weapon_names,hp(g,weapon+8),sizeof arena_weapon_names);
+                snprintf(hp(g,weapon+8),32,"MP_AXEL_DISC");
+                snprintf(hp(g,weapon+40),32,"MP_AXEL_DISC.mset");
+                snprintf(hp(g,slot+40),32,"MP_AXEL_RTN.mset");
+            }
+        }
+    }
     if(peer==MP_KAIRI) snprintf((char *)hp(g,slot+8),32,"MP_KAIRI_RTN");
     if(peer==MP_RIKU) snprintf((char *)hp(g,slot+8),32,"MP_RIKU_RTN");
     if(peer==MP_RIKU_KH2) snprintf((char *)hp(g,slot+8),32,"MP_RIKU_KH2_RTN");
@@ -2077,6 +2105,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_guard[side].blocked_until=0;
                 roster_face(g,actor,opponent);
                 if(!side && arena_uses_guard_motion()) arena_play_motion(g,actor,ARENA_PLAYER_GUARD_MOTION);
+                if(side && arena_axel_weapon_row) arena_play_motion(g,actor,215);
                 if(test_log) fprintf(stderr,"arena guard side=%d frame=%llu\n",side,(unsigned long long)frame);
             }
             arena_guard[side].held=guard;
@@ -2114,6 +2143,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         if(roster_dash && !roster_tech) continue;
         if(!side && arena_uses_guard_motion() && frame==arena_guard[0].until &&
            rd32(g,actor+0x184)==ARENA_PLAYER_GUARD_MOTION) arena_reset_fighter(g,actor);
+        if(side && arena_axel_weapon_row && frame==arena_guard[1].until && rd32(g,actor+0x184)==215)
+            arena_play_motion(g,actor,0);
         /* The directly played roll has no native action to return Kairi to locomotion. */
         if(!side && mp.fighter==MP_KAIRI && arena_evade_end[0] &&
            frame+ARENA_REVERSAL_FRAMES>=arena_evade_end[0] && rd32(g,actor+0x184)==KAIRI_EVADE_MOTION)
@@ -3672,6 +3703,21 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             roster_set(g,member+0x19c,35);
             if(!arena_attack_phase(g,member,0,1)) kh_fatal(g,"CPU missed aerial finisher recovery");
         }
+        u64 saved_weapon_row=arena_axel_weapon_row;
+        mp_peer=roster_picks[1]=2;
+        arena_axel_weapon_row=member;
+        wr32(g,member+0x184,201);
+        roster_set(g,member+0x19c,29);
+        if(!arena_attack_phase(g,member,0,0) || arena_attack_phase(g,member,0,1))
+            kh_fatal(g,"CPU missed the second chakram contact windup");
+        wr32(g,member+0x184,206);
+        roster_set(g,member+0x19c,38);
+        if(!arena_attack_phase(g,member,0,0) || arena_attack_phase(g,member,0,1))
+            kh_fatal(g,"CPU mistimed Axel's aerial finisher");
+        arena_axel_weapon_row=0;
+        if(arena_attack_phase(g,member,0,0) || !arena_attack_phase(g,member,0,1))
+            kh_fatal(g,"CPU mistimed the legacy companion bank");
+        arena_axel_weapon_row=saved_weapon_row;
         mp_peer=saved_peer; mp_guest=saved_guest; roster_picks[1]=prior_pick;
         wr32(g,member+0x184,saved_motion);
         RFighter saved_roster=roster[1];
