@@ -90,13 +90,6 @@ int mp_pc_result(void){return mp_outcome;}
 int mp_pc_room(void){return mp_room;}
 void mp_pc_lobby(int fighter){if(mp_partner<0 && fighter>=0 && fighter<3) mp_partner=fighter;}
 int mp_pc_partner(void){return mp_partner;}
-void mp_pc_snapshot(unsigned state,unsigned room){
-    if(!pc_session || !mp_joined)return;
-    if(pc_arena){
-        if(state==16u+(unsigned)mp_local) mp_room=mp_places[mp.arena];
-        mp_outcome=(state>=2 && state<=4)?(int)state:0;
-    }else if(state==1 && (room&255)>=2 && (room&255)<=18 && (room>>8)<64) mp_room=room;
-}
 static void mp_next_round(void){
     if(practice)practice_reset=1;
     if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
@@ -155,14 +148,29 @@ unsigned mp_pc_wire_hp(int side){
     unsigned tag=mp.hp==LONG_DUEL_HP_INDEX?0:(unsigned)mp_hp[mp.hp]<<16;
     return tag | (unsigned)mp_life[side];
 }
-void mp_pc_receive_hp(unsigned host,unsigned guest){
-    if(!pc_arena || !mp_joined) return;
+int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
+    if(!pc_session || !mp_joined) return 1;
+    if(!pc_arena){
+        if(state==1 && (room&255)>=2 && (room&255)<=18 && (room>>8)<64) mp_room=room;
+        return 1;
+    }
+    if(state==16u+(unsigned)mp_local) mp_room=mp_places[mp.arena];
+    if(!mp_room || room!=(unsigned)mp_room || state<1 || state>4) return 0;
     unsigned limit=mp_hp[mp.hp],tag=mp.hp==LONG_DUEL_HP_INDEX?0:limit<<16;
-    if((host&0xffff0000u)!=tag || (guest&0xffff0000u)!=tag) return;
+    if(tag && !guest_round_hp && host<=0xffff && guest<=0xffff){
+        /* Older short-invite hosts send untagged sheets and own the result. */
+        mp_outcome=state==1?0:(int)state;
+        return 1;
+    }
+    if((host&0xffff0000u)!=tag || (guest&0xffff0000u)!=tag) return 0;
     host&=0xffff; guest&=0xffff;
-    if(host>limit || guest>limit) return;
+    if(host>limit || guest>limit) return 0;
+    unsigned winner=host==guest?4:host>guest?2:3;
+    if(state!=1 && (!guest_round_hp || state!=winner)) return 0;
     mp_life[0]=host; mp_life[1]=guest;
     guest_round_hp=1;
+    mp_outcome=state==1?0:(int)state;
+    return 1;
 }
 void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
     if(pc_arena && mp_joined && guest_round_hp){

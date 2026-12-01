@@ -34,13 +34,13 @@ int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
 unsigned mp_pc_wire_hp(int);
-void mp_pc_receive_hp(unsigned,unsigned);
+int mp_pc_snapshot(unsigned,unsigned,unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_guest_guard_tick(void);
 void mp_release_guest_blade(void),mp_update_guest_blade(uintptr_t);
 int mp_guest_guard(int press),mp_guest_reversal(int press);
 static struct arena_reversal_path reversal_path;
-void mp_round_clock(unsigned long long,int),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
+void mp_round_clock(unsigned long long,int),mp_pc_lobby(int);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
     u32 mark=rd32(save+0x419c);
@@ -295,7 +295,6 @@ static void mirror_positions(const char *state) {
     uint16_t room=((uint16_t)(unsigned char)state[30]<<8) | (unsigned char)state[31];
     int result=mp_pc_arena() && state[32]>=2 && state[32]<=4;
     if(state[32]!=1 && !result) return;
-    if(mp_pc_arena()) mp_pc_receive_hp(ntohl(rd32((uintptr_t)state+45)),ntohl(rd32((uintptr_t)state+61)));
     if(!in_friends_field(room)) return;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if (actors[0]==actors[1] || !live_replica(actors[0]) || !live_replica(actors[1])) return;
@@ -432,8 +431,9 @@ void coop_guest_frame(void) {
         }
         if(incoming<=tick) continue;
         tick=incoming;
-        mp_pc_snapshot((unsigned char)p[32],((unsigned char)p[30]<<8)|(unsigned char)p[31]);
-        mirror_positions(p);
+        if(mp_pc_snapshot((unsigned char)p[32],((unsigned char)p[30]<<8)|(unsigned char)p[31],
+                          ntohl(rd32((uintptr_t)p+45)),ntohl(rd32((uintptr_t)p+61))))
+            mirror_positions(p);
         memcpy(command+18,p+18,4);
         memcpy(command+26,p+22,4);
         if (now-reported >= 1000) {

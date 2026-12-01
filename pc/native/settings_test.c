@@ -339,10 +339,25 @@ static void test_four_rows(void) {
     mp_pc_host_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
     assert(sheets[0][0]==360 && sheets[1][0]==240 && sheets[0][1]==360 && sheets[1][1]==360);
     mp_joined=1;
-    mp_pc_receive_hp(370,60);
+    int old_session=pc_session,old_room=mp_room;
+    pc_session=1; mp_room=mp_places[mp.arena];
+    assert(!mp_pc_snapshot(2,mp_room,360,0));
+    assert(!mp_outcome && !guest_round_hp);
+    assert(!mp_pc_snapshot(1,mp_room,370,60));
     mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
     assert(sheets[0][0]==360 && sheets[1][0]==240);
-    mp_pc_receive_hp(180,60);
+    assert(!mp_pc_snapshot(1,mp_room+1,360,360));
+    assert(mp_pc_snapshot(1,mp_room,360,360));
+    assert(mp_pc_snapshot(1,mp_room,256,255));
+    assert(!mp_pc_snapshot(3,mp_room,256,255));
+    assert(!mp_outcome && mp_life[0]==256 && mp_life[1]==255);
+    assert(mp_pc_snapshot(2,mp_room,256,255) && mp_outcome==2);
+    assert(!mp_pc_snapshot(0,0,0,0) && mp_outcome==2);
+    assert(mp_pc_snapshot(1,mp_room,360,360) && !mp_outcome);
+    assert(mp_pc_snapshot(3,mp_room,0,255) && mp_outcome==3 && !mp_life[0]);
+    assert(mp_pc_snapshot(1,mp_room,360,360) && !mp_outcome);
+    assert(mp_pc_snapshot(4,mp_room,256,256) && mp_outcome==4);
+    assert(mp_pc_snapshot(1,mp_room,180,60) && !mp_outcome);
     mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
     assert(sheets[0][0]==180 && sheets[1][0]==60);
     unsigned char dummy[0x680]={0};
@@ -370,14 +385,18 @@ static void test_four_rows(void) {
         unsigned host=mp_pc_wire_hp(0),guest=mp_pc_wire_hp(1);
         mp_joined=1; mp_until=0; guest_round_hp=0;
         mp_life[0]=mp_life[1]=maximum;
-        if(rule!=LONG_DUEL_HP_INDEX){mp_pc_receive_hp(maximum/2,1);assert(!guest_round_hp);}
-        mp_pc_receive_hp(host,guest+maximum+1); assert(!guest_round_hp);
-        mp_pc_receive_hp(host,guest);
+        if(rule!=LONG_DUEL_HP_INDEX){
+            assert(mp_pc_snapshot(1,mp_room,maximum/2,1) && !guest_round_hp);
+            assert(mp_pc_snapshot(2,mp_room,maximum/2,1) && mp_outcome==2 && !guest_round_hp);
+        }
+        assert(!mp_pc_snapshot(1,mp_room,host,guest+maximum+1)); assert(!guest_round_hp);
+        assert(mp_pc_snapshot(1,mp_room,host,guest));
         assert(guest_round_hp && mp_life[0]==maximum/2 && !mp_life[1]);
         mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
         assert(sheets[0][0]==(unsigned)maximum/2 && sheets[1][0]==1 && sheets[1][1]==(unsigned)maximum);
         assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0);
     }
+    pc_session=old_session; mp_room=old_room;
     mp_life[0]=360; mp_life[1]=240;
     mp.hp=LONG_DUEL_HP_INDEX;
     mp_until=host_deadline;
