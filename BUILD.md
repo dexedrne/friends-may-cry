@@ -51,6 +51,8 @@ A native Practice replay with Kairi landed ground and aerial hits against the pa
 
 Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
 
+For the Windows OpenKH build, include both models from `pc/riku-practice/obj`, the shared motion bank in that folder, and `pc/riku-practice/roster/riku-shared.bin`. The opponent model carries its own collision data. Run `make -C pc/native check-settings` to exercise the sparring AI with the shipped profile. The test supplies contact events, checks the 4/5/7 ground chain and single 6-damage aerial hit, and checks Hard difficulty’s defensive and dash decisions. In Windows Practice, verify that the actual blade makes contact and that both gauges reflect those hits.
+
 ## Master CPU matchup replay
 
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
