@@ -346,22 +346,37 @@ int coop_menu_start(const char *invite,int guest,int coop){
 }
 /* Development controller. Open the UDP socket on the first game frame. */
 int practice_live(uintptr_t actor){return live_replica(actor);}
+int practice_player_windup(u64 actor);
 void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
-    if(reset || driven_actor!=guest || !level) dash_frames=dash_recovery=0;
+    static unsigned last_defense;
+    static char defense;
+    if(reset || driven_actor!=guest || !level){
+        dash_frames=dash_recovery=0;
+        last_defense=host_tick-26;
+        defense='G';
+    }
     else advance_dash();
+    mp_guest_guard_tick();
     float player[3],cpu[3];
     memcpy(player,(void *)(host+0x670),sizeof player);
     memcpy(cpu,(void *)(guest+0x670),sizeof cpu);
     float x=player[0]-cpu[0],z=player[2]-cpu[2];
     unsigned elapsed=duel_actor==guest?host_tick+1-last_attack:120;
     char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed,!dash_recovery);
-    if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
+    if(level==3 && host_tick-last_defense>=26 && hypotf(x,z)<230.f &&
+       fabsf(player[1]-cpu[1])<=185.f && !guest_action_locked(guest) &&
+       !duel_airborne(guest) && practice_player_windup(host)) key=defense;
+    else if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
     if(key=='F'){
         if(guest_action_locked(guest)) key='.';
         else if(x || z) ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(guest,atan2f(x,z));
     }
     driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;
     duel_input(host,guest,key,0);
+    if((key=='G' && mp_guest_guard(0)) || (key=='V' && mp_guest_reversal(0))){
+        last_defense=host_tick;
+        defense=key=='G'?'V':'G';
+    }
 }
 void coop_guest_frame(void) {
     extern int practice_frame(void);

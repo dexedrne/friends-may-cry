@@ -472,6 +472,17 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,7,0)==7);
     mp_pc_round(1001);
     assert(mp_life[1]==PRACTICE_HP-7 && practice_dummy_released() && !mp_outcome);
+    mp.level=3; mp.cpu=0;
+    mp_life[1]=360;
+    wr32((u64)status,360);
+    memcpy((void *)(practice_cpu+0x670),(float[]){100},4);
+    assert(mp_guest_guard(1));
+    assert(mp_pc_hit(arena_host,(u64)status,0,12,0)==0 && mp_life[1]==360);
+    mp_guest_guard_tick();
+    assert(mp_guest_reversal(1)==12);
+    assert(mp_pc_hit(arena_host,(u64)status,0,12,0)==0 && mp_life[1]==360);
+    for(int frame=0;frame<12;frame++) mp_guest_guard_tick();
+    assert(mp_pc_hit(arena_host,(u64)status,0,12,0)==12 && mp_life[1]==348);
     /* Larxene's attacking copies use the same battle object entry as the boss. */
     unsigned char boss_copy[0x920]={0},boss_entry[96]={0};
     mp_slot=(uintptr_t)boss_entry;

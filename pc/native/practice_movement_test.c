@@ -203,6 +203,13 @@ int main(void){
     assert(roster_load(0,MP_LARXENE));
     roster_set(b+0x670,roster_float(a+0x670)+150);
     roster_step(0,a,b,'F',1500);
+    wr32(a+0x184,1024);
+    roster_set(a+0x19c,14);
+    assert(!practice_player_windup(a));
+    roster_set(a+0x19c,15);
+    assert(practice_player_windup(a));
+    roster_set(a+0x19c,20);
+    assert(!practice_player_windup(a));
     roster_step(0,a,b,'F',1512);
     roster_step(0,a,b,'.',1519);
     assert(roster[0].bank==0 && !practice_horizontal(a,(uintptr_t)delta));

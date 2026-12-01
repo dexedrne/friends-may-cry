@@ -307,8 +307,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
     if(i<0 || !actors[i] || victim!=rd64(actors[i]+0x5c0)) return damage;
     if(mp_outcome || (!practice && round_paused_at)) return 0;
-    if(!practice && i==1 && reversal_window && damage>0) return 0;
-    if(!practice && i==1 && guard_window && damage>0){
+    int companion_defends=!practice || (mp.level==3 && mp.cpu<3);
+    if(companion_defends && i==1 && reversal_window && damage>0) return 0;
+    if(companion_defends && i==1 && guard_window && damage>0){
         float host[3],guest[3];
         memcpy(host,(void *)(actors[0]+0x670),sizeof host);
         memcpy(guest,(void *)(actors[1]+0x670),sizeof guest);
@@ -1188,6 +1189,7 @@ int practice_frame(void){
     }
     int new_attempt=!mp_until || reset_now;
     if(new_attempt){
+        guard_window=guard_rearm=reversal_window=reversal_rearm=0;
         for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
     }
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);

@@ -63,6 +63,26 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     else *square=action;
     return action;
 }
+int practice_player_windup(u64 actor){
+    float phase=roster_float(actor+0x19c);
+    unsigned motion=rd32(actor+0x184);
+    if(roster_picks[0]>=3){
+        RFighter *f=&roster[0];
+        if(f->actor!=actor || f->hit || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;
+        for(unsigned i=0;i<f->count;i++){
+            RContact *r=&f->rows[i];
+            if(r->bank==f->bank && phase>=r->begin-5 && phase<r->begin) return 1;
+        }
+        return 0;
+    }
+    unsigned reaction;
+    if(motion==724 || motion==728) reaction=motion==724?12:8;
+    else if(motion>=600 && motion<688){
+        reaction=motion==616?20:13;
+        if(motion==620) reaction=roster_picks[0]==0?21:roster_picks[0]==1?29:16;
+    }else return 0;
+    return phase>=reaction && phase<reaction+6;
+}
 static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
     ((void (*)(u64,float))rmc_site(0x3b6560))(a,yaw);
