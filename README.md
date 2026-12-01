@@ -4,7 +4,9 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-[Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). In Preview 10, tap Attack during a swing to queue one follow-up for the Versus guest. Guard, Reversal, or Jump cancels that follow-up. Both fighters’ facing and combat motions synchronize on the guest. Use the updated relay on the host. Both Versus health bars synchronize at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
+[Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). Preview 11 gives the Versus guest Axel’s three-hit ground and air combos from Friends Are Everything, with his right chakram. Tap Attack during a swing to queue one follow-up. Guard, Reversal, or Jump cancels that follow-up. Both fighters’ facing and combat motions synchronize on the guest. Use the updated relay on the host. Both Versus health bars synchronize at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
+
+[Compare Axel’s campaign and Versus combo poses](verification/axel-versus-six-combos.png).
 
 ## Install with OpenKH
 
@@ -56,7 +58,7 @@ The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f77892
 - **Watch CPU Match** with adjustable difficulty.
 - **Level 1 Gauntlet** and **Solo Riku** for single-player challenges.
 
-**B** confirms and attacks. **A** cancels and jumps. The ongoing goal is for each fighter to feel the same in campaign and Arena, with consistent movement, input timing, and movesets. The current development build has passed 114 Arena checks on Linux. Full campaign and Arena parity, online guest verification, and iPhone verification are still in progress.
+**B / Circle** confirms and attacks. **A / Cross** cancels and jumps. Press **X / Square** to Guard. Hold **RT / R2** and press **X / Square** for Reversal. The ongoing goal is for each fighter to feel the same in campaign and Arena, with consistent movement, input timing, and movesets. The current development build has passed 114 Arena checks on Linux. Full campaign and Arena parity, online guest verification, and iPhone verification are still in progress.
 
 Read the [build guide](BUILD.md) for dependencies and two standalone rules tests.
 

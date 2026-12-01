@@ -1,12 +1,12 @@
-# Windows Versus guest combos in Preview 10
+# Windows Versus guest combos
 
 The host routes a guest's Attack to `atk_combo_g` on the ground and `atk_combo_a` in the air. A second tap during recovery queues one request. Once the current combo action releases the actor and the 45-frame cooldown ends, the host selects ground or air from the actor's state at that moment.
 
 A host dispatch test maintained the native action pointer across 60 frames after a second tap. The first ground attack continued. Clearing the action pointer while the guest was airborne dispatched one aerial follow-up. A neutral sample produced no further attack. A separate Guard sample canceled the pending request.
 
-## Fighter movesets
+## Preview 10 fighter movesets
 
-The released ZIP contains the same 28,658-byte action script in the Roxas, Xion and Axel guest models. The SHA-256 of each model's BAR type 3 member is `d1e1cd8c0a222676f53a6d5093c776d6e4632d44dec93755b22d36ce08c73b58`. All three guests select the same `N_PO010_RTN.mset` motion archive.
+Preview 10 contains the same 28,658-byte action script in the Roxas, Xion and Axel guest models. The SHA-256 of each model's BAR type 3 member is `d1e1cd8c0a222676f53a6d5093c776d6e4632d44dec93755b22d36ce08c73b58`. In that build all three guests select the same `N_PO010_RTN.mset` motion archive.
 
 | Combo phase | Guest motion slot | Campaign Axel player slot |
 | --- | ---: | ---: |
@@ -17,24 +17,27 @@ The released ZIP contains the same 28,658-byte action script in the Roxas, Xion 
 | Air link | 205 | 728 |
 | Air finisher | 206 | 732 |
 
-Campaign Axel uses a 229-joint player rig with a character-specific motion overlay. The Versus guest uses a 62-joint rig. Matching Axel's campaign attacks on the guest requires retargeting the body and weapon motions and checking contact against the guest's collision groups. The shared inputs alone leave that work open.
+Campaign Axel uses a 229-joint player rig with a character-specific motion overlay. The Versus guest uses a 62-joint rig. Matching Axel's campaign attacks on the guest requires retargeting the body and weapon motions and checking contact against the guest's collision groups. Preview 11 implements the six primary Axel combo slots below.
 
 [Guest rig measurements and pose comparison](windows-versus-guest-scale.md)
 
-## Axel animation development
+## Axel in Preview 11
 
-The retargeting tool reads the Preview 10 ZIP and writes five pairs of raw body and right-chakram motion tracks. It maps the campaign skeleton to the guest skeleton, preserves guest limb lengths and carries the weapon trajectory from campaign socket 178 to guest socket 51. The inherited air link at guest slot 205 still needs a separate pass.
+The host and guest select Axel's own motion bank when the Versus guest picks him. His body uses the 62-joint companion rig. The companion script spawns weapon object 0x872, attaches it to wrist joint 35 and synchronizes its motion. The loader gives this object Axel's chakram model and motion bank for the match and restores its object entry when leaving.
 
-| Guest slot | Campaign slot | Body and weapon frames |
-| --- | --- | ---: |
-| 201 | 604 | 32 |
-| 202 | 608 | 32 |
-| 203 | 616 | 48 |
-| 204 | 724 | 30 |
-| 206 | 732 | 75 |
+The weapon tracks account for the transform from wrist 35 to the grip at joint 51. A frame-by-frame comparison of the packaged models and motion banks measured a maximum disc trajectory difference relative to the grip below 0.00005 units per coordinate. Each guest contact window retained its campaign timing, attack ID and collision group. The fallback air link described during development turned out to have both body and weapon overlay tracks at campaign slot 728 in the release ZIP.
 
-All 217 frames retained the campaign joints’ rest-relative rotations on the mapped bones within 0.00001 per matrix element. Across all five clips, the maximum right-chakram trajectory difference relative to the weapon socket was below 0.00004 units per coordinate. Absolute socket positions differ with guest proportions. The opener comparison uses the actual campaign and guest meshes, chakram mesh, and corresponding animation frames.
+| Move | Guest slot | Campaign slot | Frames |
+| --- | --- | --- | ---: |
+| Ground opener | 201 | 604 | 32 |
+| Ground link | 202 | 608 | 32 |
+| Ground finisher | 203 | 616 | 48 |
+| Air opener | 204 | 724 | 30 |
+| Air link | 205 | 728 | 40 |
+| Air finisher | 206 | 732 | 75 |
 
-![Campaign and retargeted guest ground opener with equipped chakram](axel-guest-ground-opener.png)
+![Campaign and Versus guest at the first contact window of each attack](axel-versus-six-combos.png)
 
-To reproduce, run `python pc/tools/retarget_axel_guest.py PREVIEW_10.zip OUTPUT_DIRECTORY` with NumPy installed. The exported tracks are development assets. Runtime integration still needs an Axel-specific motion bank and weapon attachment, hit-window verification, and a match on both seats.
+The damage fixture checked that a guest-owned weapon contact for 17 damage took host HP from 360 to 343. Changing weapon ownership prevented a second deduction. The session cleanup test restored the weapon's original team and object names. A headless two-peer native replay in Station Plaza loaded the replacement guest body and weapon motion banks under the companion filenames. Both Axels landed damage, and the guest displayed attack motion before damage landed. This replay used the native client. Visual timing, collision against a moving opponent and match balance still need a two-PC gameplay pass.
+
+Run `python pc/tools/build_axel_guest.py PREVIEW_10.zip STAGING_DIRECTORY` with NumPy installed to reproduce the dedicated assets.
