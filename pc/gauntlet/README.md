@@ -23,3 +23,5 @@ In an 800×600 render of the first fight, Axel’s 24 HP occupied three successi
 In fight one, each hit from Axel deals at most 12 damage. A rendered test at 2853×2007 recorded an opening hit taking the player from 20 HP to 8 HP. The orange player bar occupied 155 of 544 pixels below MP, and Axel’s full green bar stayed at the top. [Opening hit at 8 HP](../../verification/gauntlet-opening-hit.webp).
 
 With Xion entering fight two at full health, the first strike that previously dealt 31 damage now took her from 20 HP to 8. Left idle, she lost to the next strike 115 frames later. Retry restored 20 HP and zero EXP against Axel. She defeated him again and returned to Station Plaza.
+
+As playable Axel or Kairi on native, use Light Dash to close on the opening boss and chase again after knockback. Both cleared the opening fight with six 4-damage contacts and their full 20 HP. To replay as Kairi, add one Right press and its nine-frame wait after the second Right in the fighter picker. [Axel’s opener replay](../../verification/gauntlet-axel-opener.route)
