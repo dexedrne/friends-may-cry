@@ -35,3 +35,5 @@ On the phone, check whether each dagger visually meets the target when its hit w
 ## Birth by Sleep prototype idea
 
 Try Aqua after Larxene. Start with one Keyblade swing and one spell, such as Cartwheel into a short-range Blizzard. Keep Attack, Guard and Reversal on the campaign inputs. First verify the donor animation against Aqua’s skeleton, attach the Keyblade to her hand, and measure the spell’s first active frame, range and recovery against a stationary dummy. A working import and a playable Aqua are still open work.
+
+To inspect an extracted Birth by Sleep animation set, run `python pc/tools/select_bbs_motion.py path/to/Aqua.pam`. It lists the clip index, recorded name, frame count, frame rate and animated bone count. Use `--clip INDEX --out swing.pam` on that same command to copy one animation for rig verification. Paths here are examples. Pair the result with the corresponding character PMO before retargeting. The selection tool preserves the source clip’s channel data. Keyblade attachment, contacts, spell effects and recovery still need testing in KH2.
