@@ -28,6 +28,8 @@ Square on the third frame of the ten-frame finisher leaves the attack intact. Pr
 
 Once Larxene returns to idle or enters Guard, the next Attack starts with the opening dagger slash. The restart replay taps Attack once, lets it recover, attacks again, guards, then attacks a third time. Each isolated slash uses slot 1024. [Combo restart replay](../../verification/larxene-combo-restart.route).
 
+In Hard Practice against Roxas, press Square as he starts a swing to block it. Use R2 + Square on his next windup to reverse. In the native controller replay, Guard blocked on frame 832 and Reversal avoided contact on frame 874. Larxene kept all 360 HP. [Replay the two defenses](../../verification/larxene-spar-defense.route).
+
 ## Next playtest
 
 On the phone, check whether each dagger visually meets the target when its hit window opens and whether Guard feels responsive after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.

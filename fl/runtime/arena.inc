@@ -2353,7 +2353,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         damage=roster_damage(g,1-target,attack);
         if(!damage) return 0;
     }
-    if((arena_duel_rules() || (!target && arena_player_tech()) || roster[target].shared_riku) &&
+    if((arena_duel_rules() || (!target && arena_player_tech()) || scripted_duelist || roster[target].shared_riku) &&
        damage>0 && frame<arena_guard[target].until){
         int close=arena_guard_close(g,defender,attacker);
         if(close || standard_spell){
