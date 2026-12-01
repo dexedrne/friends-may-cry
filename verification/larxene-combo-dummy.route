@@ -48,7 +48,11 @@
 +1 +1 B
 @wait frames 28
 +1 +1 B
-@wait frames 86
+@wait frames 14
++1 +1 X
+@wait frames 6
++1 +1 X
+@wait frames 56
 +1 +2 RT+X
 @wait frames 25
 +1 +2 LT+B

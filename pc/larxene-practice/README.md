@@ -24,9 +24,11 @@ On iPhone, open Arena → Practice, select the player row and choose Larxene. Fr
 
 The native replay recorded KH2 attack IDs 1847, 1848 and 1920 on frames 666, 704 and 705. The dummy’s HP fell from 360 to 356, 352 and 348 before recovery. Repeating the attack inputs from Dash Range (520 units) produced no damage. [Close-spacing replay inputs](../../verification/larxene-combo-dummy.route).
 
+Square on the third frame of the ten-frame finisher leaves the attack intact. Pressing Square again on the first recovery frame starts Guard and its animation immediately. To check this timing and the three-hit HP sequence, run `python verification/check_larxene_replay.py REPLAY_LOG` on the native replay log.
+
 ## Next playtest
 
-On the phone, check whether each dagger visually meets the target when its hit window opens and when Guard becomes available after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.
+On the phone, check whether each dagger visually meets the target when its hit window opens and whether Guard feels responsive after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.
 
 ## Birth by Sleep prototype idea
 
