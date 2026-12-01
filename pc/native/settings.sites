@@ -47,3 +47,12 @@ b0d54d # Theater unlock flag
 3cfe90 # iterate active temporary attacks on Combo Dummy reset
 3ca440 # clear fighter action script on Combo Dummy reset
 3c20c0 # native MP refill and charge reset
+745170 # preserve the save CRC during arena-start validation
+79cf00 # field transition state
+b1d5e0 # leave title for Arena
+b1d5e8 # selected title command
+b1d5f4 # title timer while waiting for the Arena
+2a23a70 # scheduled spell scripts
+3c5030 # retire a scheduled spell
+2ae75b0 # pending item list head
+2ae75b8 # pending item list tail

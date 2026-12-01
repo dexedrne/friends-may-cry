@@ -14,7 +14,7 @@ Network Versus syncs both fighters’ facing, combat motions and HP at 40, 80, 1
 
 Hard Roxas, Xion and Axel sparring partners can Light Dash into range and respond to incoming swings with Guard or Reversal. Combo Dummy offers Close and Dash Range starts. Taking damage interrupts attacks for custom Practice fighters.
 
-**Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 ends pending spells from both fighters so delayed hits from the previous attempt clear with the drill. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
+**Press R3 during a Combo Dummy spell to reset and cast again immediately.** R3 cancels pending spells and queued item effects from both fighters. Both fighters return to their starting positions, face each other, and refill HP and MP. R3 ends MP Charge and clears the previous actions and active hits from the fighters and the player’s equipped weapons. Leaving the Gauntlet picker restores your Practice fighter.
 
 **Level 1 Gauntlet.** Open **Arena → Level 1 Gauntlet**, select Roxas, Xion, or Axel, and choose **Start gauntlet**. Start with 20 HP against Axel in Sandlot. **Next fight** restores up to 5 HP before Larxene in Station Plaza and the final fight against Marluxia and Larxene together. Defeat both bosses to clear the gauntlet. **Retry gauntlet** restarts at fight one after a loss.
 

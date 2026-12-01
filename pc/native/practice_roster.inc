@@ -108,7 +108,25 @@ static void disable_practice_contacts(u64 player,u64 dummy){
             wr32(hit+8,flags|0x40);
     }
 }
+static void cancel_practice_items(u64 player,u64 dummy){
+    u64 head=data_at(0x2ae75b0),tail=data_at(0x2ae75b8),previous=0;
+    for(u64 task=rd64(head);task;){
+        u32 next_id=rd32(task+0x18);
+        u64 next=call4(0x4ad270,next_id,0,0,0);
+        u64 owner=rd64(task+8);
+        if(rd32(task+4) && (owner==player || owner==dummy)){
+            /* Match KH2's unlink order before releasing the item task. */
+            if(previous) wr32(previous+0x18,next_id);
+            else wr64(head,next);
+            if(rd64(tail)==task) wr64(tail,previous);
+            wr32(task+0x18,(u32)call4(0x4ad240,0,0,0,0));
+            call4(0x152570,task,0,0,0);
+        }else previous=task;
+        task=next;
+    }
+}
 static void reset_combo_dummy(u64 player,u64 dummy){
+    cancel_practice_items(player,dummy);
     disable_practice_contacts(player,dummy);
     /* Stop the caster's pending spell scripts before they can create fresh contacts. */
     for(u64 task=rd64(data_at(0x2a23a70));task;){

@@ -29,6 +29,14 @@ static u32 spells[3][4]={{8,1,0,6},{9,5,0,7},{10,0,0,0}};
 static unsigned char spell_vms[3][0x68];
 static uintptr_t spell_head=(uintptr_t)&spells[0];
 static unsigned spells_cancelled;
+static unsigned char items[5][32];
+static u64 item_head,item_tail;
+static unsigned items_freed;
+static u64 free_item(u64 task,u64 b,u64 c,u64 d){
+    assert(!b && !c && !d && rd32(task+0x18)==0);
+    for(unsigned i=0;i<5;i++) if(task==(u64)items[i]) items_freed|=1u<<i;
+    return 0;
+}
 static u64 cancel_spell(u64 task,u64 release,u64 c,u64 d){
     assert(release==1 && !c && !d);
     if(task==(uintptr_t)&spells[0]) spells_cancelled|=1;
@@ -39,6 +47,7 @@ static u64 cancel_spell(u64 task,u64 release,u64 c,u64 d){
 static u64 decode_owner(u64 id,u64 b,u64 c,u64 d){
     assert(!b && !c && !d);
     if(!id)return 0;
+    if(id>=11 && id<=15)return (u64)items[id-11];
     if(id>=8 && id<=10)return (uintptr_t)spell_vms[id-8];
     if(id==6 || id==7)return (uintptr_t)&spells[id-5];
     assert(id>=3 && id<=5);
@@ -54,7 +63,7 @@ static int actor_index(u64 actor){
 }
 static u64 actor_id(u64 actor,u64 b,u64 c,u64 d){
     (void)b;(void)c;(void)d;
-    return 1+actor_index(actor);
+    return actor?1+actor_index(actor):0;
 }
 static u64 next_attack(u64 hit,u64 b,u64 c,u64 d){
     (void)b;(void)c;(void)d;
@@ -83,6 +92,9 @@ static void play(u64 motion,int bank,float start,float blend){
 }
 unsigned char *rmc_site(unsigned id){
     if(id==0x3ba9a0)return (void *)airborne;
+    if(id==0x2ae75b0)return (void *)&item_head;
+    if(id==0x2ae75b8)return (void *)&item_tail;
+    if(id==0x152570)return (void *)free_item;
     if(id==0x2a23a70)return (void *)&spell_head;
     if(id==0x3c5030)return (void *)cancel_spell;
     if(id==0x3c20c0)return (void *)refill_mp;
@@ -339,7 +351,16 @@ int main(void){
     wr64((uintptr_t)spell_vms[0]+0x60,a);
     wr64((uintptr_t)spell_vms[1]+0x60,(uintptr_t)&weapon_objects[2]);
     wr64((uintptr_t)spell_vms[2]+0x60,b);
+    item_head=(u64)items[0];
+    item_tail=(u64)items[4];
+    for(unsigned i=0;i<5;i++){
+        wr32((u64)items[i]+4,i==3?0:1);
+        wr64((u64)items[i]+8,i==1?(u64)&weapon_objects[2]:i==2?b:a);
+        wr32((u64)items[i]+0x18,i==4?0:12+i);
+    }
     reset_combo_dummy(a,b);
+    assert(items_freed==0x15 && item_head==(u64)items[1] && item_tail==(u64)items[3]);
+    assert(rd32(item_head+0x18)==14 && rd32(item_tail+0x18)==0);
     assert(mp_refills==2);
     for(int i=0;i<2;i++){
         assert(rd32((uintptr_t)sheets[i]+0x180)==(unsigned)(80+20*i));

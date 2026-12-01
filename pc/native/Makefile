@@ -119,6 +119,7 @@ $(BUILD)/logo-test: logo_test.c logo.c config.h settings.h | $(BUILD)
 $(BUILD)/practice-movement-test: practice_movement_test.c practice_roster.inc guest_dash.h multiplayer.h arena_roster.h arena_defense.h tweaks_game.h | $(BUILD)
 	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable $< -o $@ -lm
 check-settings: $(BUILD)/settings-test $(BUILD)/logo-test $(BUILD)/practice-movement-test
+	python3 tools/check_arena_sites.py
 	$(BUILD)/practice-movement-test
 	$(BUILD)/settings-test
 	$(BUILD)/logo-test
