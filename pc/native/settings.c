@@ -317,8 +317,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
     if(i<0 || !actors[i] || victim!=rd64(actors[i]+0x5c0)){
         /* An unscored contact must not KO a duelist through the stock gauge. */
-        if(!practice && victim && ((actors[0] && victim==rd64(actors[0]+0x5c0)) ||
-                                   (actors[1] && victim==rd64(actors[1]+0x5c0)))) return 0;
+        if(victim && ((actors[0] && victim==rd64(actors[0]+0x5c0)) ||
+                      (actors[1] && victim==rd64(actors[1]+0x5c0)))) return 0;
         return damage;
     }
     if(mp_outcome || (!practice && round_paused_at)) return 0;
