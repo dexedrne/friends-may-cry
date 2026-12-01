@@ -5,6 +5,7 @@
 typedef struct { int wButtons,sThumbLX,sThumbLY,bRightTrigger,bLeftTrigger; } XINPUT_GAMEPAD;
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
 FILE *open_packed(const char *name){
+    if(!strcmp(name,"roster/B_EX400.bin")) return fopen("../larxene-practice/roster/B_EX400.bin","rb");
     return !strcmp(name,"roster/riku-shared.bin")?fopen("../riku-practice/roster/riku-shared.bin","rb"):NULL;
 }
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
@@ -196,6 +197,36 @@ int main(void){
     for(unsigned frame=1409;frame<=1440;frame++) roster_step(0,a,b,'.',frame);
     assert(roster[0].bank==R_IDLE && roster_float(a+0x674)==floor);
     reset_actors[0]=a;reset_actors[1]=b;
+    assert(roster_load(0,MP_LARXENE));
+    roster_set(b+0x670,roster_float(a+0x670)+150);
+    roster_step(0,a,b,'F',1500);
+    roster_step(0,a,b,'F',1512);
+    roster_step(0,a,b,'.',1519);
+    assert(roster[0].bank==0 && !practice_horizontal(a,(uintptr_t)delta));
+    wr16((uintptr_t)attacks[0]+2,1847);
+    assert(roster_damage(0,(uintptr_t)attacks[0])==4);
+    roster_step(0,a,b,'.',1520);
+    assert(roster[0].bank==1 && practice_horizontal(a,(uintptr_t)delta));
+    assert(delta[0]==16 && delta[2]==0);
+    roster_set(b+0x670,roster_float(a+0x670));
+    roster_set(b+0x678,roster_float(a+0x678)+150);
+    roster_step(0,a,b,'F',1548);
+    assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==0 && delta[2]==16);
+    wr16((uintptr_t)attacks[0]+2,1848);
+    assert(roster_damage(0,(uintptr_t)attacks[0])==4);
+    roster_step(0,a,b,'.',1549);
+    assert(roster[0].bank==2 && roster[0].dagger_followup);
+    wr16((uintptr_t)attacks[0]+2,1920);
+    assert(roster_damage(0,(uintptr_t)attacks[0])==4 && !roster_damage(0,(uintptr_t)attacks[0]));
+    roster_step(0,a,b,'G',1559);
+    assert(roster[0].bank==R_GUARD && !roster[0].dagger_followup);
+    roster_step(0,a,b,'F',1600);
+    roster_step(0,a,b,'F',1608);
+    roster_step(0,a,b,'.',1659);
+    assert(roster[0].bank==0);
+    roster_step(0,a,b,'.',1660);
+    assert(roster[0].bank==1 && !practice_horizontal(a,(uintptr_t)delta));
+
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
         wr32((uintptr_t)attacks[i]+8,0x100);

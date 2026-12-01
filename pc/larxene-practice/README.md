@@ -10,7 +10,7 @@ Larxene is the next fighter to develop after the core six. Her playable Windows 
 | Launcher | 1027 | 50 |
 | Limit | 1029 | 10 |
 
-For Windows Preview 21, replace `roster/B_EX400.bin` in the installed mod with the file in this directory, then rebuild in OpenKH.
+For Windows Preview 21, extract the two hotfix files into the installed Friends May Cry mod folder, keeping their `dll/` and `roster/` paths, then rebuild in OpenKH. The DLL lets a queued follow-up track the opponent after a confirmed dagger hit. [Download the Windows hotfix](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.21/larxene-practice-hotfix.zip).
 
 ## Dagger contacts
 
