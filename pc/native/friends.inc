@@ -35,7 +35,7 @@ static int friends_load(int track){
     if(ok) for(size_t i=0;i<size;i++) hash=(hash^data[i])*1099511628211ull;
     int known_pack=kairi?(size==KAIRI_COMBO_V1_SIZE?hash==KAIRI_COMBO_V1_FNV:
                            hash==KAIRI_COMBO_FNV || hash==KAIRI_COMBO_GRIP_FNV):
-        axel?(hash==0x242cf003454d08eull || hash==0xe40bc3fdb6404219ull):hash==0x9ea044a5be8ae84eull;
+        axel?(hash==0x242cf003454d08eull || hash==0xe40bc3fdb6404219ull || hash==0x262b7148c3fcd73bull):hash==0x9ea044a5be8ae84eull;
     if(!ok || !known_pack || !(call4(0x4ad270,call4(0x4ad240,base,0,0,0),0,0,0)==base &&
        call4(0x4ad270,call4(0x4ad240,base+size-1,0,0,0),0,0,0)==base+size-1)){
         free(mem);
@@ -73,8 +73,7 @@ static Fn4 motion_lookup_original;
 static u64 friends_motion(u64 bank,u64 slot,u64 c,u64 d){
     if(axel_owned(bank)){
         switch(slot){
-        case 604: case 612: slot=608; break;
-        case 608: slot=604; break;
+        case 612: slot=608; break;
         case 620: slot=616; break;
         case 736: slot=732; break;
         }

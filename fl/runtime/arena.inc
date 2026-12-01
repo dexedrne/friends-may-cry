@@ -393,6 +393,14 @@ static void arena_spar_approach(KCtx *g,ArenaSparPad *pad,float dx,float dz){
     pad->y=(s16)(cosf(angle)*30000);
 }
 
+/* Axel's companion bank and Friends overlay share the same authored chakram contacts. */
+static int arena_chakram_phase(int attack,float phase,int recovery){
+    static const struct { int first,last; } contacts[]={{14,50},{2,32},{44,92},{0,36},{3,41},{43,63}};
+    int first=contacts[attack].first,last=contacts[attack].last;
+    if(!recovery && attack==0 && phase>=27 && phase<32) return 1;
+    return recovery ? phase>last && phase<=last+12 : phase>=0 && phase>=first-5 && phase<first;
+}
+
 static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
     unsigned motion=rd32(g,opponent+0x184),reaction=0;
     float phase=roster_float(g,opponent+0x19c);
@@ -414,6 +422,13 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         }
         return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
+    if(side && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160))){
+        switch(motion){
+        case 604: return arena_chakram_phase(0,phase,recovery);
+        case 608: case 612: return arena_chakram_phase(1,phase,recovery);
+        case 616: case 620: return arena_chakram_phase(2,phase,recovery);
+        }
+    }
     if(side && motion>=600 && motion<688){
         reaction=motion==616?20:motion==620?16:13;
         /* Kairi's slash lands later than the other fighters using this slot. */
@@ -431,11 +446,7 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         /* Older installs also use the Keyblade bank for companion Axel. */
         static const struct { int first,last; } contact[]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
         int first=contact[motion-201].first,last=contact[motion-201].last;
-        if(companion==2 && arena_axel_weapon_row){
-            static const struct { int first,last; } chakram[]={{14,50},{2,32},{44,92},{0,36},{3,41},{43,63}};
-            first=chakram[motion-201].first; last=chakram[motion-201].last;
-            if(!recovery && motion==201 && phase>=27 && phase<32) return 1;
-        }
+        if(companion==2 && arena_axel_weapon_row) return arena_chakram_phase(motion-201,phase,recovery);
         return recovery ? phase>last && phase<=last+12 : phase>=0 && phase>=first-5 && phase<first;
     }
     if(!side && motion>=201 && motion<=206) reaction=motion==201?11:motion==202?8:10;
