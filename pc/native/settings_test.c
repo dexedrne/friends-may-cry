@@ -1042,7 +1042,8 @@ static void test_hud_order(void) {
     assert(nseen==4 && seen[0]==(u64)head && seen[1]==(u64)g && seen[2]==(u64)circle && seen[3]==(u64)party);
     appearance=0;
 }
-static void test_gauntlet(void){
+static void test_gauntlet(int with_kairi){
+    mp_kairi_ready=kairi_installed=with_kairi;
     struct mp_settings saved=mp;
     unsigned char fighters[3][0xd70]={0},weapon[0x920]={0},seed[0x10fc0]={0};
     unsigned status[3][2]={{20,20},{24,24},{28,28}};
@@ -1056,10 +1057,16 @@ static void test_gauntlet(void){
     assert(mp_select(0)==MP_STAY);
     char fighter_label[64];mp_label(0,fighter_label,sizeof fighter_label);
     assert(!strcmp(fighter_label,"Player  Xion"));
+    assert(mp_select(0)==MP_STAY && mp.gauntlet_fighter==2);
+    assert(mp_select(0)==MP_STAY && mp.gauntlet_fighter==(with_kairi?MP_KAIRI:0));
+    if(with_kairi){
+        mp_label(0,fighter_label,sizeof fighter_label);
+        assert(!strcmp(fighter_label,"Player  Kairi"));
+    }else assert(mp_select(0)==MP_STAY && mp.gauntlet_fighter==1);
     assert(mp_select(1)==MP_CONNECT);
     pre_gauntlet=mp;gauntlet_start(1,20);
     for(int stage=1;stage<=3;stage++){
-        assert(mp.fighter==1 && gauntlet_stage==stage && mp_departure && mp.arena==(stage==2?3:0));
+        assert(mp.fighter==(with_kairi?MP_KAIRI:1) && gauntlet_stage==stage && mp_departure && mp.arena==(stage==2?3:0));
         wr16((uintptr_t)seed+0x32a,2);
         gauntlet_seed((uintptr_t)seed);
         assert(seed[0x24ff]==1 && rd32((uintptr_t)seed+0x36e0)==0);
@@ -1117,6 +1124,7 @@ static void test_gauntlet(void){
     assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,36,0)==(int)status[1][0]);
     mp_pc_round(102);assert(mp_outcome==2);
     mp_cleanup();arena_host=0;soft_reset=0;mp=saved;
+    mp_kairi_ready=kairi_installed=0;
 }
 int main(void) {
     char err[128];
@@ -1149,7 +1157,8 @@ int main(void) {
         puts("Settings edition routes passed");
         return 0;
     }
-    test_gauntlet();
+    test_gauntlet(0);
+    test_gauntlet(1);
     menu_path();
     test_names();
     test_tutorial();

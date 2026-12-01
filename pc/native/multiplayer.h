@@ -121,7 +121,7 @@ static enum mp_action mp_select(int row){
     switch(mp.screen){
     case MP_VERSUS:
         if(row==3){
-            mp.gauntlet_fighter=mp.fighter<3?mp.fighter:0;
+            mp.gauntlet_fighter=(mp.fighter<3 || (mp.fighter==MP_KAIRI && mp_kairi_ready))?mp.fighter:0;
             mp.screen=MP_GAUNTLET;
         }else if(row==2){
             if(mp.fighter>=3) mp.fighter=0;
@@ -135,7 +135,8 @@ static enum mp_action mp_select(int row){
         break;
     case MP_GAUNTLET:
         if(row==1) return MP_CONNECT;
-        mp.gauntlet_fighter=(mp.gauntlet_fighter+1)%3;
+        if(mp.gauntlet_fighter==2 && mp_kairi_ready) mp.gauntlet_fighter=MP_KAIRI;
+        else mp.gauntlet_fighter=mp.gauntlet_fighter<2?mp.gauntlet_fighter+1:0;
         break;
     case MP_PRACTICE:
         if(row==0){
