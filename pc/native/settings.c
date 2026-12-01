@@ -228,7 +228,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
     if(i<0 || !actors[i] || victim!=rd64(actors[i]+0x5c0)) return damage;
-    if(!practice && round_paused_at) return 0;
+    if(mp_outcome || (!practice && round_paused_at)) return 0;
     if(!practice && i==1 && reversal_window && damage>0) return 0;
     if(!practice && i==1 && guard_window && damage>0){
         float host[3],guest[3];
@@ -243,7 +243,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
 #ifdef _WIN32
     if(practice){
-        if(mp_outcome || (!i && (!mp.level || (mp.unlimited&1))))return 0;
+        if(!i && (!mp.level || (mp.unlimited&1)))return 0;
         if(i && mp.fighter>=3)damage=roster_damage(0,attack);
         if(!i && mp.fighter>=3 && (roster[0].bank==R_GUARD || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
@@ -259,7 +259,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         roster[1].actor=0;
 #endif
     }
-    if(!mp_outcome && !(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
+    if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
     /* Another contact can arrive before practice_frame refreshes the gauge. */
     if(practice && !mp.level && i==1 && !mp_life[1]) mp_life[1]=PRACTICE_HP;
     int hp=(int)rd32(victim);

@@ -418,6 +418,10 @@ static void test_four_rows(void) {
     assert(!mp_outcome);
     mp_round_clock(419000,1);
     assert(mp_outcome==2);
+    mp_pc_host_gauges((uintptr_t)sheets[0],(uintptr_t)status);
+    assert(mp_pc_hit(arena_host,(uintptr_t)status,0,30,0)==0);
+    assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,30,0)==0);
+    assert(mp_pc_wire_hp(0)==sheets[0][0] && mp_pc_wire_hp(1)==rd32((uintptr_t)status));
     mp_next_round();
     assert(!mp_until && !round_paused_at && !mp_outcome);
     mp_until=0;
