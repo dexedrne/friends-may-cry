@@ -236,11 +236,27 @@ static void test_four_rows(void) {
     assert(sheets[0][0]==360 && sheets[1][0]==240);
     mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1],180,60);
     assert(sheets[0][0]==180 && sheets[1][0]==60);
-    mp_joined=0;
     unsigned char dummy[0x600]={0};
     arena_host=(u64)actor;
     arena_partner=(u64)dummy;
     wr64(arena_partner+0x5c0,(u64)status);
+    wr64(arena_host+0x5c0,(u64)sheets[0]);
+    unsigned long long host_deadline=mp_until;
+    mp_until=0; /* Guests never start the host round clock. */
+    wr32((u64)status,3);
+    assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0);
+    assert(mp_pc_hit(arena_partner,(u64)sheets[0],0,200,0)==0);
+    assert(mp_pc_hit(arena_host,(u64)sheets[1],0,50,0)==50);
+    assert(mp_pc_hit(arena_host,(u64)status,0,50,1)==50);
+    mp_departure=1;
+    assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==50);
+    mp_departure=0;
+    mp.hp=1;
+    assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==2);
+    assert(mp_pc_hit(arena_host,(u64)status,0,1,0)==1);
+    mp.hp=LONG_DUEL_HP_INDEX;
+    mp_until=host_deadline;
+    mp_joined=0;
     wr32((u64)status,240);
     assert(mp_pc_hit(arena_host,(u64)status,0,400,1)==400 && mp_life[1]==240);
     unsigned char cure[16]={0};

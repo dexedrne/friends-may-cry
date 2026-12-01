@@ -101,8 +101,18 @@ void mp_round_clock(unsigned long long now,int ready){
 int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,int lane){
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
-    if(!pc_arena || mp_joined || !mp_until || (!practice && damage<=0)) return damage;
+    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && damage<=0)) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
+    if(mp_joined){
+        for(int side=0;side<2;side++){
+            if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
+            if(mp.hp==LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
+            if(attack && rd8(attack+5)==1 && rd8(attack+4)==6) return damage;
+            int hp=(int)rd32(victim);
+            return hp>damage?damage:hp>1?hp-1:0;
+        }
+        return damage;
+    }
     if(practice) actors[1]=practice_cpu;
     /* CalcDamage reports Cure as a positive amount before KH2 applies it. */
     if(attack && rd8(attack+5)==1 && rd8(attack+4)==6){
