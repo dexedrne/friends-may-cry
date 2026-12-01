@@ -2,7 +2,7 @@
 
 ## Ground-chain update
 
-The companion builder pairs Axel’s short ground opener with the moving companion link and finisher. The opener uses one close-range contact, and all three ground moves use the chakram’s collision group. Axel’s voice cues play on the opener and finisher.
+The companion builder pairs Axel’s short ground opener with the moving companion link and finisher. The opener uses one close-range contact, and all three ground moves use the chakram’s collision group. Axel’s voice cues play on the opener and finisher. The finish keeps up to two units of the clip’s existing horizontal movement per update during windup.
 
 On desktop, the guest’s three contacts dealt 6, 5 and 12 damage in one ground action. The guest displayed the same three motions before the host registered the hits. Run `python verification/check_axel_guest_ground_chain.py HOST_LOG GUEST_LOG` on paired native Versus logs to verify the order and timing.
 

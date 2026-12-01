@@ -1380,6 +1380,22 @@ void f_3b7ca0(KCtx *g){
         fprintf(stderr,"coop: horizontal motion active, host=%llx companion=%llx place=%04x input=%02x\n",
             (unsigned long long)rd64(g,GS_BASE+0x2a11100),(unsigned long long)actor,coop_place,(unsigned)(u8)coop_direction);
     }
+    /* Keep a small part of Axel's finisher windup before the guest input overwrites movement. */
+    if(kh_mp_arena_active() && !mp_guest && actor==net_member && mp_peer==2 &&
+       rd32(g,actor+0x184)==203 && rd64(g,actor+0x4b0)){
+        float phase,x,z;
+        memcpy(&phase,hp(g,actor+0x19c),4);
+        memcpy(&x,hp(g,KH_RAX(g)),4);
+        memcpy(&z,hp(g,KH_RAX(g)+8),4);
+        float travel=hypotf(x,z);
+        if(phase>=0 && phase<14 && travel>0 && isfinite(travel)){
+            float scale=fminf(1,2/travel);
+            x*=scale; z*=scale;
+            memcpy(hp(g,KH_RAX(g)),&x,4);
+            memcpy(hp(g,KH_RAX(g)+8),&z,4);
+            return;
+        }
+    }
     /* Practice CPUs supply their own movement speed once the native controller is disabled. */
     float speed=arena_practice_steers_cpu()?8.f:2.f;
     float x=speed*((coop_direction=='D')-(coop_direction=='A'));

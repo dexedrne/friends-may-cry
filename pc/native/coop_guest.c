@@ -93,6 +93,19 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
             arena_reversal_delta(reversal_path,at[0],at[2],13-left,&x,&z);
         }else if(mp_pc_arena() && mp_guest_guard(0)){
             x=z=0.f;
+        }else if(mp_pc_arena() && !mp_pc_result() && mp_pc_partner()==2 &&
+                 rd32(actor+0x184)==203 && rd64(actor+0x4b0)){
+            /* Leave a short step during the finisher windup. Cap the imported root travel. */
+            float phase, native_x, native_z;
+            memcpy(&phase,(void *)(actor+0x19c),4);
+            memcpy(&native_x,(void *)result,4);
+            memcpy(&native_z,(void *)(result+8),4);
+            float travel=hypotf(native_x,native_z);
+            if(phase>=0 && phase<14 && travel>0 && isfinite(travel)){
+                float scale=fminf(1,2/travel);
+                x=native_x*scale;
+                z=native_z*scale;
+            }
         }
         memcpy((void *)result,&x,4); memcpy((void *)(result+8),&z,4);
     }
