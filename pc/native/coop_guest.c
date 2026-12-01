@@ -53,9 +53,12 @@ static int in_friends_field(uint16_t room){
 }
 
 static unsigned dash_frames,dash_recovery;
+static int guest_action_locked(uintptr_t actor){
+    return guest_motion_locked(rd32(actor+0x184),rd64(actor+0x4b0)!=0);
+}
+
 static int guest_dash_motion(uintptr_t actor,uintptr_t target,int starting,float *x,float *z){
-    unsigned motion=rd32(actor+0x184);
-    if((motion>=10 && motion<=19) || (motion>=201 && motion<=206)) return 0;
+    if(guest_action_locked(actor)) return 0;
     float from[3],to[3];
     memcpy(from,(void *)(actor+0x670),sizeof from);
     memcpy(to,(void *)(target+0x670),sizeof to);
@@ -124,8 +127,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     if(network_guest && arena && key=='F') queued_attack=1;
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
-        unsigned motion=rd32(actor+0x184);
-        if((motion>=10 && motion<=19) || (motion>=201 && motion<=206)) return;
+        if(guest_action_locked(actor)) return;
         float a[3],b[3],yaw;
         memcpy(a,(void *)(actor+0x670),sizeof a);
         memcpy(b,(void *)(host+0x670),sizeof b);
@@ -141,16 +143,12 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         return;
     }
     if(arena && key=='G'){
-        unsigned motion=rd32(actor+0x184);
-        if(!(motion>=10 && motion<=19) && !(motion>=201 && motion<=206))
-            mp_guest_guard(1);
+        if(!guest_action_locked(actor)) mp_guest_guard(1);
         return;
     }
     if(arena && mp_guest_guard(0)) return;
     if(key=='J' && arena){
-        unsigned motion=rd32(actor+0x184);
-        if((motion>=10 && motion<=19) || (motion>=201 && motion<=206) ||
-           duel_airborne(actor)) return;
+        if(guest_action_locked(actor) || duel_airborne(actor)) return;
         ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,140.f);
         call4(0x3b4da0,actor,0x14,0,0);
         ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
@@ -160,9 +158,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
        host_tick-last_attack<45 || !rd64(actor+0x4a0)) return;
     if(network_guest && arena){
         float dx,dz;
-        unsigned motion=rd32(actor+0x184);
-        if(dash_frames || (motion>=10 && motion<=19) ||
-           (motion>=201 && motion<=206 && rd64(actor+0x4b0))) return;
+        if(dash_frames || guest_action_locked(actor)) return;
         queued_attack=0;
         if(!dash_recovery && guest_dash_motion(actor,host,1,&dx,&dz)){
             dash_frames=GUEST_DASH_FRAMES;

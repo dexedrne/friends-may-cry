@@ -437,6 +437,11 @@ static void test_four_rows(void) {
     mp_pc_round(1000);
     assert(!practice_dummy_released());
     float origin[3]={0}, target[3]={312,0,416}, dx=0,dz=0;
+    for(unsigned motion=201; motion<=206; motion++){
+        assert(guest_motion_locked(motion,1));
+        assert(!guest_motion_locked(motion,0));
+    }
+    assert(guest_motion_locked(12,0) && !guest_motion_locked(2,1));
     assert(guest_dash_step(origin,target,1,&dx,&dz) && fabsf(dx-27)<0.001f && fabsf(dz-36)<0.001f);
     for(int frame=0;frame<GUEST_DASH_FRAMES && guest_dash_step(origin,target,0,&dx,&dz);frame++){
         origin[0]+=dx; origin[2]+=dz;
