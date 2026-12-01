@@ -1,0 +1,73 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 5500
+@expect world 2
+@expect area 4
+@goto object B_EX110 radius 105 stall 400 timeout 1000
+@press B until arena-result every 17 hold 4 timeout 700
+@wait frames 24
++1 +3 B
+@wait area 8 timeout 2500
+@wait field timeout 2000
+@goto object B_EX400 radius 94 stall 220 timeout 1000
++1 +3 RB
+@press B until arena-result every 14 hold 4 timeout 1500
+@wait frames 24
++1 +3 B
+@wait area 4 timeout 2500
+@wait field timeout 2000
+@wait frames 35
+@goto object N_CM000_BTL radius 262 stall 180 timeout 600
++1 +3 RB
+@press B until frames 300 every 14 hold 4 timeout 320
++1 +3 DPAD_DOWN
++11 +14 DPAD_DOWN
++21 +24 B
++37 +40 B
++53 +56 B
+@wait frames 40
+@goto object B_EX400 radius 94 stall 200 timeout 650
+@press B until frames 265 every 10 hold 4 timeout 280
++1 +3 DPAD_DOWN
++11 +14 DPAD_DOWN
++21 +24 B
++37 +40 B
++53 +56 B
+@wait frames 35
+@goto object N_CM000_BTL radius 380 stall 160 timeout 650
++1 +4 RT+X
+@wait frames 15
++1 +4 LT+B
+@wait frames 15
++1 +4 LB+X
+@wait frames 16
+@press B until frames 100 every 9 hold 4 timeout 120
++1 +4 LT+B
+@wait frames 13
+@press B until arena-result every 10 hold 4 timeout 750
+@wait frames 45
++1 +3 A
+@wait title-screen timeout 900

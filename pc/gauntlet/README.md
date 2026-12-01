@@ -1,0 +1,17 @@
+# Level 1 Gauntlet Sandlot
+
+The staged Windows room adds battle program `0x7e` to `ard/us/tt04.ard`. It spawns Larxene as the second boss. The Arena runtime supplies Marluxia through the usual opponent slot. All Preview 12 battle programs keep their original instructions, including the empty program 2. The other campaign room members match Preview 12 byte for byte.
+
+On entry to the final encounter, the runtime must select battle program `0x7e` in the disposable Arena save. Sandlot is world 2, room 4. Its battle program is the little-endian 16-bit field at save offset `0x32a`. The Windows menu and encounter controller still need to select this program and track both opponents.
+
+To reproduce the staged room, run the following from the repository root with the full Windows Preview 12 ZIP and the native Arena Pack's room.
+
+```sh
+python pc/tools/build_gauntlet_room.py PREVIEW_12.zip /path/to/rmc/arena-duo-tt04.ard pc/gauntlet/ard/us/tt04.ard
+```
+
+The staged file has SHA-256 `3c40f6e549e2f02efb2fe79efa50b57e8f9c5b06c0466327958b5ff84cde0e8e`.
+
+## Gameplay verification
+
+A headless native replay used a disposable Arena seed with program 126 selected and its checksum recalculated. The native final-room override loaded the exact staged Windows room. The player cleared Axel in Sandlot, Larxene in Station Plaza, and the two-boss finale in Sandlot. The final room trace reported battle program `0x7e`. Larxene reached 0 HP first. Marluxia kept fighting until his HP reached 0. The result recorded a player win with 4 HP remaining and the route returned to the title screen. The recorded inputs are in [gauntlet-duo.route](../../verification/gauntlet-duo.route).
