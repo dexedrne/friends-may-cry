@@ -15,6 +15,14 @@ KH_APP_HOME="$run/home" KH_TMPDIR="$run/tmp" \
 
 Extract the [Arena Pack](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-arena-pack.zip) into the runtime's Documents folder. The runtime looks there for the `rmc`, `looks`, and `logos` directories. Use your own supported Steam executable, baked English data with the base NMC mod, and locally generated lift. The [KH2 runtime project](https://github.com/dexedrne/nmc-recomp) documents the preparation tools and platform requirements.
 
+The native Arena combat suite checks touch Guard and Reversal, CPU reaction windows and damage. Run it with the same game paths as the general self-test and an Arena Pack in the test home.
+
+```sh
+KH_APP_HOME="$run/home" KH_TMPDIR="$run/tmp" \
+    KH_EXE=/path/to/kh2fm.exe KHNMC_DATA=/path/to/extracted/kh2/data \
+    python3 verification/run_arena_combat.py ./fl/khnmc-iospaths
+```
+
 ## Standalone rules checks
 
 These checks run from the source preview with a C compiler. The Drive test covers the historical prototypes. The Shadow Counter test covers Arena timing and wire expiry.
