@@ -37,6 +37,7 @@ unsigned mp_pc_wire_hp(int);
 void mp_pc_receive_hp(unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_guest_guard_tick(void);
+void mp_release_guest_blade(void),mp_update_guest_blade(uintptr_t);
 int mp_guest_guard(int press),mp_guest_reversal(int press);
 static float reversal_x,reversal_z,reversal_start_x,reversal_start_z;
 void mp_round_clock(unsigned long long,int),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
@@ -91,6 +92,7 @@ static u32 original_team,last_attack;
 static int queued_attack;
 
 static void release_duel(void){
+    mp_release_guest_blade();
     if(duel_actor && rd64(data_at(0x2a239b0))==duel_actor && live_replica(duel_actor) &&
        rd64(duel_actor+0x5c0)==duel_sheet && rd32(duel_actor+0x4dc)==2)
         wr32(duel_actor+0x4dc,original_team);
@@ -114,6 +116,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     }
     wr32(actor+0x4dc,2);
     int arena=mp_pc_arena();
+    if(network_guest && arena) mp_update_guest_blade(actor);
     if(key=='V' || key=='G' || key=='J'){
         dash_frames=0;
         queued_attack=0;

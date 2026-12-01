@@ -78,6 +78,7 @@ static u64 mock_decode(u64 id, u64 b, u64 c, u64 d) {
     (void)b;
     (void)c;
     (void)d;
+    if(id==0x9876) return arena_partner;
     if (id>=5 && id<=8) return (u64)draw_more[id-5];      /* this job's HUD-order list */
     if (clean_camp_frame) return id>=1 && id<=4?(u64)draw_nodes[id-1]:0;
     return id == 1 ? (u64)&ref : (u64)actor;
@@ -96,6 +97,11 @@ static u64 mock_level(u64 a, u64 b, u64 c, u64 d) {
     (void)d;
     return (u64)level;
 }
+static unsigned char blade_names_row[96];
+static u64 lookup_blade_row(u64 id,u64 b,u64 c,u64 d){
+    assert(id==0x872 && !b && !c && !d);
+    return (uintptr_t)blade_names_row;
+}
 static unsigned mirrored_swings,turns;
 static void mirror_turn(uintptr_t fighter,float yaw){
     assert(fighter && yaw==1.f); ++turns;
@@ -110,6 +116,7 @@ static void mirror_swing(uintptr_t bank,int slot,float start,float blend){
 }
 unsigned char *rmc_site(unsigned id) {
     switch (id) {
+    case 0x3e0f10: return (void *)lookup_blade_row;
     case 0x3b6560: return (void *)mirror_turn;
     case 0x40d7a0: return (void *)mirror_bank;
     case 0x3c8cd0: return (void *)mirror_swing;
@@ -334,6 +341,35 @@ static void test_four_rows(void) {
     mp_joined=0;
     wr32((u64)status,240);
     assert(mp_pc_hit(arena_host,(u64)status,0,400,1)==400 && mp_life[1]==240);
+    unsigned char axel_row[96]={0},saved_names[64];
+    memcpy(blade_names_row+8,"N_PO010_SIT_RTN",16);
+    memcpy(blade_names_row+40,"N_PO010_SIT_RTN.mset",21);
+    memcpy(saved_names,blade_names_row+8,64);
+    mp_axel_guest_banks((uintptr_t)axel_row,(uintptr_t)blade_names_row);
+    assert(!strcmp((char*)axel_row+40,"MP_AXEL_RTN.mset"));
+    assert(!strcmp((char*)blade_names_row+40,"MP_AXEL_DISC.mset"));
+    assert(!strcmp((char*)blade_names_row+8,"MP_AXEL_DISC"));
+    mp_restore_blade_names();
+    assert(!memcmp(saved_names,blade_names_row+8,64) && !mp_blade_row);
+    unsigned char blade[0x920]={0},owner[0x920]={0};
+    u32 blade_type=0x872;
+    uintptr_t previous_partner=arena_partner;
+    arena_partner=(uintptr_t)owner;
+    wr64(arena_partner+0x8b8,(uintptr_t)blade+0x7b0);
+    wr64((uintptr_t)blade+0x918,(uintptr_t)&blade_type);
+    wr32((uintptr_t)blade+0x6a0,0x9876);
+    wr32((uintptr_t)blade+0x4dc,7);
+    mp_update_guest_blade(arena_partner);
+    assert(guest_blade==(uintptr_t)blade && rd32(guest_blade+0x4dc)==2);
+    mp_pc_hit(guest_blade,(uintptr_t)sheets[0],0,17,0);
+    assert(mp_life[0]==343);
+    wr32(guest_blade+0x6a0,1); /* The attachment now belongs to another actor. */
+    mp_pc_hit(guest_blade,(uintptr_t)sheets[0],0,17,0);
+    assert(mp_life[0]==343);
+    wr32(guest_blade+0x6a0,0x9876);
+    mp_release_guest_blade();
+    assert(!guest_blade && rd32((uintptr_t)blade+0x4dc)==7);
+    arena_partner=previous_partner; mp_life[0]=360;
     unsigned char cure[16]={0};
     cure[4]=6; cure[5]=1;
     assert(mp_pc_hit(arena_host,(u64)status,(u64)cure,40,0)==0 && mp_life[1]==240);

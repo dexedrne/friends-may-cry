@@ -1,0 +1,120 @@
+"""Stage the dedicated Windows Versus Axel body, chakram and combat motion banks."""
+import argparse
+from pathlib import Path
+import struct
+import tempfile
+from zipfile import ZipFile
+
+from retarget_axel_guest import COMBO_SLOTS, bake
+
+
+def directory(bar):
+    count, = struct.unpack_from('<I',bar,4)
+    rows = list(struct.iter_unpack('<HH4sII',bar[16:16+16*count]))
+    if bar[:4]!=b'BAR\x01' or len(rows)!=count or any(n and (o<16+16*count or o+n>len(bar)) for _,_,_,o,n in rows):
+        raise ValueError('Invalid KH2 archive')
+    return rows
+
+
+def get(bar,index):
+    _,_,_,pos,size = directory(bar)[index]
+    return bar[pos:pos+size]
+
+
+def replace(bar, changes):
+    rows = directory(bar)
+    result = bytearray(bar[:16+16*len(rows)])
+    reused = {}
+    for i,(kind,link,name,pos,size) in enumerate(rows):
+        if not size and i not in changes:
+            continue
+        if i in changes or (pos,size) not in reused:
+            result.extend(bytes(-len(result)%128))
+            offset = len(result)
+            payload = changes[i] if i in changes else bar[pos:pos+size]
+            result.extend(payload)
+            if i not in changes:
+                reused[pos,size] = offset
+            size = len(payload)
+        else:
+            offset = reused[pos,size]
+        struct.pack_into('<HH4sII',result,16+16*i,kind,0 if i in changes else link,name,offset,size)
+    return result
+
+
+def events(data):
+    ranges, frames, split = struct.unpack_from('<BBH',data)
+    pos = 4
+    out = [[],[]]
+    for i,(count,fmt) in enumerate(((ranges,'<hhBB'),(frames,'<hBB'))):
+        if i and pos!=split:
+            raise ValueError('Invalid motion event offset')
+        for _ in range(count):
+            *times,op,n = struct.unpack_from(fmt,data,pos)
+            pos += struct.calcsize(fmt)
+            args = struct.unpack_from('<'+'h'*n,data,pos)
+            pos += 2*n
+            out[i].append((times,op,args))
+    return out
+
+
+def combo_events(guest,campaign,old_ticks,new_ticks):
+    old, new = events(guest), events(campaign)
+    # Keep companion action cues on the same phase and use the campaign hit windows verbatim.
+    hits = {10,33}
+    ranges = [([round(t*new_ticks/old_ticks) if t>=0 else t for t in ts],op,args)
+              for ts,op,args in old[0] if op not in hits]
+    ranges.extend(row for row in new[0] if row[1] in hits)
+    frames = [([round(t*new_ticks/old_ticks)],op,args) for (t,),op,args in old[1]]
+    result = bytearray(4)
+    for ts,op,args in ranges:
+        result.extend(struct.pack('<hhBB'+'h'*len(args),*ts,op,len(args),*args))
+    struct.pack_into('<BBH',result,0,len(ranges),len(frames),len(result))
+    for ts,op,args in frames:
+        result.extend(struct.pack('<hBB'+'h'*len(args),*ts,op,len(args),*args))
+    return result
+
+
+def stage(archive, output):
+    with tempfile.TemporaryDirectory() as temp, ZipFile(archive) as z:
+        tracks = Path(temp)
+        bake(archive,tracks)
+        overlay = z.read('dll/rmc/looks/axel/friends.bin')
+        offsets = struct.unpack_from('<5I',overlay,32)
+        obj = output/'obj'
+        obj.mkdir(parents=True,exist_ok=True)
+        for lane,original,alias,suffix in ((0,'N_PO010_RTN','MP_AXEL_RTN',''),(2,'N_PO010_SIT_RTN','MP_AXEL_DISC','-chakram')):
+            bank = z.read('obj/'+original+'.mset')
+            changes = {}
+            for src,dst in COMBO_SLOTS:
+                old = get(bank,dst)
+                donor = get(overlay[offsets[lane]:offsets[lane+1]],src)
+                member = {row[0]:i for i,row in enumerate(directory(old))}
+                trigger = next(i for i,row in enumerate(directory(donor)) if row[0]==16)
+                raw = (tracks/f'{dst}{suffix}.motion').read_bytes()
+                before, = struct.unpack_from('<I',get(old,member[9]),164)
+                after, = struct.unpack_from('<I',raw,176)
+                changes[dst] = replace(old,{member[9]:raw, member[16]:combo_events(
+                    get(old,member[16]),get(donor,trigger),before,after)})
+            (obj/(alias+'.mset')).write_bytes(replace(bank,changes))
+        mesh = 'dll/rmc/looks/axel/weapons/chakram/obj/W_EX010.mdlx'
+        (obj/'MP_AXEL_DISC.mdlx').write_bytes(z.read(mesh))
+        (obj/'MP_AXEL_DISC.a.us').write_bytes(z.read('obj/N_PO010_SIT_RTN.a.us'))
+        for name in z.namelist():
+            if name.startswith('remastered/'+mesh+'/'):
+                path = name.replace(mesh,'obj/MP_AXEL_DISC.mdlx',1)
+            elif name.startswith('remastered/obj/N_PO010_SIT_RTN.a.us/'):
+                path = name.replace('N_PO010_SIT_RTN','MP_AXEL_DISC',1)
+            else:
+                continue
+            dest = output/path
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(z.read(name))
+
+
+if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive',type=Path)
+    parser.add_argument('output',type=Path)
+    args = parser.parse_args()
+    stage(args.archive,args.output)

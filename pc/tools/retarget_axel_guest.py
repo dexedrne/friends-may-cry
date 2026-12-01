@@ -14,7 +14,7 @@ LEFT_ARM = (75, 78, 79, 79, 84, 85, 88, 89, 92, 94, 95, 96,
             98, 99, 100, 102, 103, 104, 106, 107, 108, 86, 78)
 CAMPAIGN_JOINT = (None, 0, 65, 66, 67, *LEFT_ARM, 137, 140,
                   *(i + 92 for i in LEFT_ARM), 2, 11, 12, 15, 17, 40, 41, 44, 46)
-COMBO_SLOTS = ((604, 201), (608, 202), (616, 203), (724, 204), (732, 206))
+COMBO_SLOTS = ((604, 201), (608, 202), (616, 203), (724, 204), (728, 205), (732, 206))
 
 
 def rest_pose(body, expected):
@@ -80,7 +80,7 @@ def bake(archive, output):
         parents, guest = rest_pose(pack.read('obj/MP_AXEL_RTN.mdlx'),len(CAMPAIGN_JOINT))
         data = pack.read('dll/rmc/looks/axel/friends.bin')
     offsets = struct.unpack_from('<5I',data,32)
-    # The guest's right weapon socket is 51, corresponding to campaign joint 178.
+    # Socket 51 follows campaign joint 178. The companion script attaches at wrist 35.
     basis = np.eye(4)
     basis[:3,:3] = np.linalg.solve(guest[51,:3,:3],source[178,:3,:3])
     output.mkdir(parents=True,exist_ok=True)
@@ -94,12 +94,14 @@ def bake(archive, output):
             raw = next(item for kind,item in entries(bank[pos:pos+size]) if kind==9)
             if lane==0:
                 track = body_track(read_track(raw,len(source)),source,parents,guest)
+                socket_from_wrist = np.linalg.solve(track[:,35],track[:,51])
                 body_frames = len(track)
                 path = output/f'{dst}.motion'
             else:
-                track = basis @ read_track(raw,12)
-                if len(track) != body_frames:
+                weapon = read_track(raw,12)
+                if len(weapon) != body_frames:
                     raise ValueError(f'Body and weapon frame counts differ at slot {src}')
+                track = socket_from_wrist[:,None] @ basis @ weapon
                 path = output/f'{dst}-chakram.motion'
             path.write_bytes(encode_track(raw,track))
 

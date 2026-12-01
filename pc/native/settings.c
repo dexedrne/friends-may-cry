@@ -46,7 +46,21 @@ static char practice_names[64];
 FILE *open_packed(const char *);
 #include "practice_roster.inc"
 #endif
-static unsigned char mp_old_row[96];
+static unsigned char mp_old_row[96],mp_old_blade_names[64];
+static uintptr_t mp_blade_row;
+
+static void mp_axel_guest_banks(uintptr_t actor_row,uintptr_t blade_row){
+    memcpy(mp_old_blade_names,(void *)(blade_row+8),sizeof mp_old_blade_names);
+    mp_blade_row=blade_row;
+    snprintf((char *)(actor_row+40),32,"MP_AXEL_RTN.mset");
+    snprintf((char *)(blade_row+8),32,"MP_AXEL_DISC");
+    snprintf((char *)(blade_row+40),32,"MP_AXEL_DISC.mset");
+}
+static void mp_restore_blade_names(void){
+    if(mp_blade_row && mp_blade_row==call4(0x3e0f10,0x872,0,0,0))
+        memcpy((void *)(mp_blade_row+8),mp_old_blade_names,sizeof mp_old_blade_names);
+    mp_blade_row=0;
+}
 static void mp_cleanup(void);
 int mp_pc_arena(void){return pc_arena;}
 int mp_pc_pick(void){return mp_local;}
@@ -138,6 +152,49 @@ void mp_round_clock(unsigned long long now,int ready){
     }
     mp_pc_round(now);
 }
+static uintptr_t guest_blade,blade_owner;
+static u32 blade_old_team;
+
+static int blade_memory(uintptr_t p,size_t size,int writable){
+    if(!p || p>UINTPTR_MAX-size) return 0;
+#ifdef _WIN32
+    MEMORY_BASIC_INFORMATION m;
+    if(!VirtualQuery((void *)p,&m,sizeof m) || m.State!=MEM_COMMIT ||
+       (m.Protect&(PAGE_GUARD|PAGE_NOACCESS)) || p+size>(uintptr_t)m.BaseAddress+m.RegionSize) return 0;
+    if(m.Protect!=PAGE_READWRITE && m.Protect!=PAGE_WRITECOPY &&
+       (writable || m.Protect!=PAGE_READONLY)) return 0;
+#else
+    (void)writable;
+#endif
+    return 1;
+}
+static int guest_blade_owned(uintptr_t blade,uintptr_t owner){
+    if(!owner || !blade_memory(blade,0x920,1)) return 0;
+    uintptr_t row=rd64(blade+0x918);
+    return blade_memory(row,4,0) && rd32(row)==0x872 &&
+           call4(0x4ad270,rd32(blade+0x6a0),0,0,0)==owner;
+}
+void mp_release_guest_blade(void){
+    if(guest_blade_owned(guest_blade,blade_owner) && rd32(guest_blade+0x4dc)==2)
+        wr32(guest_blade+0x4dc,blade_old_team);
+    guest_blade=blade_owner=0;
+}
+void mp_update_guest_blade(uintptr_t owner){
+    if(!guest_blade || blade_owner!=owner || !guest_blade_owned(guest_blade,owner)){
+        mp_release_guest_blade();
+        uintptr_t node=rd64(owner+0x8b8);
+        for(int i=0;i<16 && node>=0x7b0 && blade_memory(node,0x108,0);i++){
+            uintptr_t child=node-0x7b0;
+            if(guest_blade_owned(child,owner)){
+                guest_blade=child; blade_owner=owner;
+                blade_old_team=rd32(child+0x4dc);
+                break;
+            }
+            node=call4(0x4ad270,rd32(node+0x104),0,0,0);
+        }
+    }
+    if(guest_blade) wr32(guest_blade+0x4dc,2);
+}
 int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,int lane){
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
@@ -154,6 +211,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         return damage;
     }
     if(practice) actors[1]=practice_cpu;
+    else if(attacker && attacker==guest_blade && guest_blade_owned(attacker,actors[1]))
+        attacker=actors[1];
     /* CalcDamage reports Cure as a positive amount before KH2 applies it. */
     if(attack && rd8(attack+5)==1 && rd8(attack+4)==6){
         for(int side=0;side<2;side++){
@@ -851,7 +910,9 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             int partner=mp.coop?1:mp_joined?mp_local:mp_partner;
             uintptr_t row=call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0);
             uintptr_t ally=call4(0x3e0f10,0x63,0,0,0),model=call4(0x3e0f10,partner==0?0xa41:0x428,0,0,0);
-            if(!row || !ally || !model){mp_cleanup();return 0;}
+            int axel_guest=!mp.coop && !practice && partner==2;
+            uintptr_t blade_row=axel_guest?call4(0x3e0f10,0x872,0,0,0):0;
+            if(!row || !ally || !model || (axel_guest && !blade_row)){mp_cleanup();return 0;}
             mp_slot=row;memcpy(mp_old_row,(void *)row,96);
             memcpy((void *)(row+4),(void *)(ally+4),92);
             memcpy((void *)(row+8),(void *)(model+8),64);
@@ -874,6 +935,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                 snprintf((char *)(practice_player+40),32,"AR_%s.mset",mp_objects[mp.fighter]);
             }
             if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
+            if(axel_guest) mp_axel_guest_banks(row,blade_row);
 
             if(mp.coop && !mp_joined){
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);
@@ -912,6 +974,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
     return result;
 }
 static void mp_cleanup(void){
+    mp_restore_blade_names();
     if(mp_slot && mp_slot==call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0))
         memcpy((void *)mp_slot,mp_old_row,96);
     if(practice_player){memcpy((void *)(practice_player+8),practice_names,64);practice_player=0;}
