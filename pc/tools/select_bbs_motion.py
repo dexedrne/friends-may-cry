@@ -63,14 +63,21 @@ def joint_names(model, animated_bones):
         raise ValueError("model has no skeleton")
     if offset < 16 or offset + 16 > len(model):
         raise ValueError("skeleton header outside model")
+    if model[offset:offset + 4] != b"BON\0":
+        raise ValueError("invalid PMO skeleton signature")
     count, = struct.unpack_from("<H", model, offset + 8)
     start = offset + 16
     if start + count * 160 > len(model):
         raise ValueError("truncated skeleton joint table")
-    if count < animated_bones:
-        raise ValueError(f"clip needs {animated_bones} joints but model has {count}")
-    return [model[pos + 16:pos + 32].partition(b"\0")[0].decode("ascii", "backslashreplace")
-            for pos in range(start, start + animated_bones * 160, 160)]
+    if count != animated_bones:
+        raise ValueError(f"bone count mismatch (clip {animated_bones}, model {count})")
+    names = [None] * count
+    for pos in range(start, start + count * 160, 160):
+        index, = struct.unpack_from("<H", model, pos)
+        if index >= count or names[index] is not None:
+            raise ValueError(f"invalid or repeated PMO bone index {index}")
+        names[index] = model[pos + 16:pos + 32].partition(b"\0")[0].decode("ascii", "backslashreplace")
+    return names
 
 
 def main():
