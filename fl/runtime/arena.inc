@@ -194,7 +194,7 @@ static u64 arena_round_now(void){
 }
 enum { ARENA_REVERSAL_FRAMES=12, ARENA_EVADE_REARM=24, ARENA_EVADE_SPEED=9 };
 enum { ARENA_HOODED_LINK_STAGGER=24 };
-enum { KAIRI_GUARD_MOTION=692, KAIRI_EVADE_MOTION=814, KH2_RIKU_BACKSTEP_MOTION=46, ARENA_HOST_AUTOGUARD_MOTION=42 };
+enum { ARENA_PLAYER_GUARD_MOTION=692, KAIRI_EVADE_MOTION=814, KH2_RIKU_BACKSTEP_MOTION=46, ARENA_HOST_AUTOGUARD_MOTION=42 };
 static _Atomic int arena_reversal_pressed;
 static u64 arena_reversal_at[2];
 static u64 arena_counted_reversal[2];
@@ -2069,7 +2069,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_guard[side].ready=frame+ARENA_GUARD_REARM;
                 arena_guard[side].blocked_until=0;
                 roster_face(g,actor,opponent);
-                if(!side && mp.fighter==MP_KAIRI) arena_play_motion(g,actor,KAIRI_GUARD_MOTION);
+                if(!side && arena_uses_guard_motion()) arena_play_motion(g,actor,ARENA_PLAYER_GUARD_MOTION);
                 if(test_log) fprintf(stderr,"arena guard side=%d frame=%llu\n",side,(unsigned long long)frame);
             }
             arena_guard[side].held=guard;
@@ -2105,8 +2105,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         }
         if(opponent && (!side || peer)) arena_dash[side].held=dash;
         if(roster_dash && !roster_tech) continue;
-        if(!side && mp.fighter==MP_KAIRI && frame==arena_guard[0].until &&
-           rd32(g,actor+0x184)==KAIRI_GUARD_MOTION) arena_reset_fighter(g,actor);
+        if(!side && arena_uses_guard_motion() && frame==arena_guard[0].until &&
+           rd32(g,actor+0x184)==ARENA_PLAYER_GUARD_MOTION) arena_reset_fighter(g,actor);
         /* The directly played roll has no native action to return Kairi to locomotion. */
         if(!side && mp.fighter==MP_KAIRI && arena_evade_end[0] &&
            frame+ARENA_REVERSAL_FRAMES>=arena_evade_end[0] && rd32(g,actor+0x184)==KAIRI_EVADE_MOTION)
@@ -2833,16 +2833,19 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     arena_touch_controls_frame(g);
     if(practice_reset!=PRACTICE_SWAP) kh_fatal(g,"touch dummy position swap fixture");
     practice_reset=0;
-    mp.fighter=MP_KAIRI;
-    for(int level=1;level<=3;level++){
-        mp.level=level;
-        arena_touch_controls_frame(g);
-        u8 lt=0;
-        if(touch_settings.pvp_shortcuts!=KH_TOUCH_REVERSAL ||
-           kh_arena_native_pad(g,0x4000,&lt,0) || !atomic_load(&arena_guard_pressed) ||
-           kh_arena_native_pad(g,0x4000,&lt,255) || !atomic_load(&arena_reversal_pressed))
-            kh_fatal(g,"Kairi lost defensive controls on Practice difficulty %d",level);
-        kh_arena_native_pad(g,0,&lt,0);
+    const int guard_fighters[]={1,2,MP_KAIRI};
+    for(unsigned pick=0;pick<sizeof guard_fighters/sizeof *guard_fighters;pick++){
+        mp.fighter=guard_fighters[pick];
+        for(int level=1;level<=3;level++){
+            mp.level=level;
+            arena_touch_controls_frame(g);
+            u8 lt=0;
+            if(touch_settings.pvp_shortcuts!=KH_TOUCH_REVERSAL ||
+               kh_arena_native_pad(g,0x4000,&lt,0) || !atomic_load(&arena_guard_pressed) ||
+               kh_arena_native_pad(g,0x4000,&lt,255) || !atomic_load(&arena_reversal_pressed))
+                kh_fatal(g,"%s lost defensive controls on Practice difficulty %d",mp_fighters[mp.fighter],level);
+            kh_arena_native_pad(g,0,&lt,0);
+        }
     }
     mp.fighter=0;
     mp.level=MP_PVP_SPAR;
