@@ -29,16 +29,30 @@ def motion_tracks(clip):
         for bit, axis in enumerate(axes):
             if not flags & (1 << bit):
                 continue
-            cursor += 8  # Two floating-point channel bounds precede the key count.
-            if cursor + width > len(clip):
+            if cursor + 8 + width > len(clip):
                 raise ValueError(f"truncated channel header at bone {bone} {axis}")
+            maximum, minimum = struct.unpack_from("<ff", clip, cursor)
+            cursor += 8
             keys = int.from_bytes(clip[cursor:cursor + width], "little")
             cursor += width
+            start = cursor
             if keys != 1:
                 cursor += keys * (2 if keys == frames else 2 + width)
             if cursor > len(clip):
                 raise ValueError(f"truncated keyframes at bone {bone} {axis}")
-            yield bone, axis, keys
+            yield bone, axis, keys, maximum, minimum, clip[start:cursor]
+
+
+def key_values(keys, frames, maximum, minimum, payload):
+    if keys == 1:
+        yield 0, maximum
+        return
+    if keys == frames:
+        entries = ((frame, value) for frame, (value,) in enumerate(struct.iter_unpack("<H", payload)))
+    else:
+        entries = struct.iter_unpack("<HH" if frames > 255 else "<BH", payload)
+    for frame, value in entries:
+        yield frame, minimum + (maximum - minimum) * value / 65535
 
 
 def joint_names(model, animated_bones):
@@ -63,14 +77,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pam", type=Path)
     parser.add_argument("--clip", type=int, help="zero-based clip number")
-    parser.add_argument("--out", type=Path, help="new PAM file for the selected clip")
-    parser.add_argument("--tracks", action="store_true", help="list the selected clip's bone channels and key counts")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--out", type=Path, help="new PAM file for the selected clip")
+    action.add_argument("--tracks", action="store_true", help="list the selected clip's bone channels and key counts")
+    action.add_argument("--keys", action="store_true", help="export the selected clip's decoded keyframes as TSV")
     parser.add_argument("--model", type=Path, help="show PMO joint names alongside the selected clip's tracks")
     args = parser.parse_args()
-    if args.model and not args.tracks:
-        parser.error("--model requires --tracks")
-    if (args.clip is not None) != bool(args.out or args.tracks) or (args.out and args.tracks):
-        parser.error("use --clip with either --out or --tracks")
+    if args.model and not (args.tracks or args.keys):
+        parser.error("--model requires --tracks or --keys")
+    if (args.clip is not None) != bool(args.out or args.tracks or args.keys):
+        parser.error("use --clip with one of --out, --tracks or --keys")
     try:
         data = args.pam.read_bytes()
         entries = read_entries(data)
@@ -85,12 +101,19 @@ def main():
                 raise ValueError("clip index outside animation directory")
             start, name = entries[args.clip]
             end = min((offset for offset, _ in entries if offset > start), default=len(data))
-            if args.tracks:
+            if args.tracks or args.keys:
                 tracks = list(motion_tracks(memoryview(data)[start:end]))
                 names = joint_names(args.model.read_bytes(), data[start + 6]) if args.model else None
-                print("bone\tchannel\tkeys" + ("\tjoint" if names is not None else ""))
-                for bone, axis, keys in tracks:
-                    print(f"{bone}\t{axis}\t{keys}" + (f"\t{names[bone]}" if names is not None else ""))
+                frames, = struct.unpack_from("<H", data, start + 8)
+                header = "bone\tchannel\tframe\tvalue" if args.keys else "bone\tchannel\tkeys"
+                print(header + ("\tjoint" if names is not None else ""))
+                for bone, axis, keys, maximum, minimum, payload in tracks:
+                    label = f"\t{names[bone]}" if names is not None else ""
+                    if args.keys:
+                        for frame, value in key_values(keys, frames, maximum, minimum, payload):
+                            print(f"{bone}\t{axis}\t{frame}\t{value:.9g}{label}")
+                    else:
+                        print(f"{bone}\t{axis}\t{keys}{label}")
                 return
             header = data[:4] + struct.pack("<I", 1) + data[8:16]
             result = header + struct.pack("<I12s", 32, name) + data[start:end]

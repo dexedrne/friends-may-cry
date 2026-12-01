@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from select_bbs_motion import joint_names
+from select_bbs_motion import joint_names, key_values
 
 
 class SkeletonTests(unittest.TestCase):
@@ -18,3 +18,13 @@ class SkeletonTests(unittest.TestCase):
             joint_names(model, 3)
         with self.assertRaisesRegex(ValueError, "truncated"):
             joint_names(model[:-1], 1)
+
+
+class MotionCurveTests(unittest.TestCase):
+    def test_dequantizes_dense_sparse_and_constant_keys(self):
+        self.assertEqual(list(key_values(1, 4, -2, -2, b"")), [(0, -2)])
+        dense = struct.pack("<3H", 0, 21845, 65535)
+        self.assertEqual(list(key_values(3, 3, 2, -1, dense)), [(0, -1), (1, 0), (2, 2)])
+        for frames, fmt, last in [(10, "<BHBH", 9), (300, "<4H", 299)]:
+            sparse = struct.pack(fmt, 2, 65535, last, 0)
+            self.assertEqual(list(key_values(2, frames, 2, -1, sparse)), [(2, 2), (last, -1)])
