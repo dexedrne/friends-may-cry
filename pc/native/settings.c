@@ -877,7 +877,9 @@ static u64 input(u64 list, u64 b, u64 c, u64 d) {
         int cursor=(int)call4(0x2f7fb0,active_list,0,0,0);
         mp_kairi_ready=look_available(5);
         if(mp_browse_fighter(cursor,forward?1:-1)){
+            feedback=NULL;
             enter(MULTIPLAYER,cursor);
+            show_help();
             call4(0x2eb740,1,1,0,0);
             return (u32)-1;
         }
