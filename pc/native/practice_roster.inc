@@ -44,6 +44,24 @@ static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
     ((void (*)(u64,float))rmc_site(0x3b6560))(a,yaw);
 }
+static void reset_combo_dummy(u64 player,u64 dummy){
+    u32 player_id=call4(0x4ad240,player,0,0,0);
+    u32 dummy_id=call4(0x4ad240,dummy,0,0,0);
+    for(u64 hit=call4(0x3cfe90,0,0,0,0);hit;hit=call4(0x3cfe90,hit,0,0,0)){
+        u32 owner=rd32(hit+0xc);
+        if(owner && (owner==player_id || owner==dummy_id))
+            wr32(hit+8,rd32(hit+8)|0x800);
+    }
+    u64 actors[]={player,dummy};
+    for(int i=0;i<2;i++){
+        u64 actor=actors[i];
+        call4(0x3ca440,actor+0x390,0,0,0);
+        call4(0x3b4da0,actor,0,0,0);
+        ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,0,0.f,0.f);
+        call4(0x3b64d0,actor,actor+0x670,0,0);
+        roster_face(actor,actors[1-i]);
+    }
+}
 static void roster_motion(RFighter *f,int bank,u64 frame){
     ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(f->actor+0x158,1024+bank,0,0);
     f->bank=bank; f->start=frame;f->hit=0;

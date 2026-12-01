@@ -8,10 +8,48 @@ FILE *open_packed(const char *name);
 #include "practice_roster.inc"
 
 static void face(u64 actor,float yaw){assert(actor && isfinite(yaw));}
+static u64 reset_actors[2];
+static unsigned char attacks[3][16];
+static unsigned reset_steps[2];
+static int actor_index(u64 actor){
+    assert(actor==reset_actors[0] || actor==reset_actors[1]);
+    return actor==reset_actors[1];
+}
+static u64 actor_id(u64 actor,u64 b,u64 c,u64 d){
+    (void)b;(void)c;(void)d;
+    return 1+actor_index(actor);
+}
+static u64 next_attack(u64 hit,u64 b,u64 c,u64 d){
+    (void)b;(void)c;(void)d;
+    if(!hit)return (uintptr_t)attacks;
+    return hit==(uintptr_t)attacks[2]?0:hit+sizeof attacks[0];
+}
+static u64 clear_script(u64 script,u64 b,u64 c,u64 d){
+    assert(!b && !c && !d);
+    assert(reset_steps[actor_index(script-0x390)]++==0);
+    return 0;
+}
+static u64 clear_action(u64 actor,u64 b,u64 c,u64 d){
+    assert(!b && !c && !d);
+    assert(reset_steps[actor_index(actor)]++==1);
+    return 0;
+}
+static u64 sync_position(u64 actor,u64 pos,u64 c,u64 d){
+    assert(pos==actor+0x670 && !c && !d);
+    assert(reset_steps[actor_index(actor)]++==3);
+    return 0;
+}
 static void play(u64 motion,int bank,float start,float blend){
-    assert(motion && bank>=1024 && !start && !blend);
+    assert(motion && !start && !blend);
+    if(!bank){assert(reset_steps[actor_index(motion-0x158)]++==2);}
+    else assert(bank>=1024);
 }
 unsigned char *rmc_site(unsigned id){
+    if(id==0x4ad240)return (void *)actor_id;
+    if(id==0x3cfe90)return (void *)next_attack;
+    if(id==0x3ca440)return (void *)clear_script;
+    if(id==0x3b4da0)return (void *)clear_action;
+    if(id==0x3b64d0)return (void *)sync_position;
     if(id==0x3b6560)return (void *)face;
     assert(id==0x3c8cd0);
     return (void *)play;
@@ -61,6 +99,15 @@ int main(void){
     roster_step(0,a,b,'E',115);
     assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==-8 && delta[2]==0);
     assert(!practice_horizontal(b,(uintptr_t)delta));
+    reset_actors[0]=a;reset_actors[1]=b;
+    for(unsigned i=0;i<3;i++){
+        wr32((uintptr_t)attacks[i]+0xc,i+1);
+        wr32((uintptr_t)attacks[i]+8,0x40);
+    }
+    reset_combo_dummy(a,b);
+    assert(reset_steps[0]==4 && reset_steps[1]==4);
+    assert(rd32((uintptr_t)attacks[0]+8)==0x840 && rd32((uintptr_t)attacks[1]+8)==0x840);
+    assert(rd32((uintptr_t)attacks[2]+8)==0x40);
     mp_outcome=2;
     assert(!practice_horizontal(a,(uintptr_t)delta));
     puts("Practice roster crossed Station Plaza, stopped and evaded using KH2 movement deltas.");

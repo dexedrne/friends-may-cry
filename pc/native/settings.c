@@ -1183,6 +1183,7 @@ int practice_frame(void){
     if(!mp_until || reset_now){
         for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
     }
+    if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
     previous=reset;
     mp_round_clock(now,1);
     if(mp_outcome)return 1;

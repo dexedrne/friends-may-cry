@@ -44,3 +44,5 @@ b0d54d # Theater unlock flag
 3a05f0
 2e5000
 2ecc00
+3cfe90 # iterate active temporary attacks on Combo Dummy reset
+3ca440 # clear fighter action script on Combo Dummy reset
