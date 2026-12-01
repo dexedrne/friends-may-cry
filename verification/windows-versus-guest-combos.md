@@ -49,3 +49,17 @@ The glove surface moves differently on the two rigs because the same glove verte
 [Compare campaign and guest Guard at frames 0, 3, 5 and 7](axel-guest-guard.png).
 
 ![Axel’s campaign and Versus grip in all six attacks, rendered from Preview 19](axel-grip-combos.png)
+
+## Companion attack timing
+
+In the Windows Preview 24 OpenKH package, Roxas and Xion use these Keyblade contact windows. Axel uses the corresponding body or chakram contact. Frames are local to each motion, and both ends are inclusive.
+
+| Attack | Companion slot | Roxas and Xion | Axel |
+| --- | ---: | --- | --- |
+| Air opener | 204 | 10–18, Keyblade | 0–36, body |
+| Air follow-up | 205 | 12–22, Keyblade | 3–41, chakram |
+| Air finisher | 206 | 12–34, Keyblade | 43–63, chakram |
+
+The native Arena uses the same Roxas and Xion companion motion and Keyblade files. A CPU facing either fighter can anticipate a swing in the five frames before its contact window opens. Its opportunity to punish recovery begins after the last active frame. For the aerial finisher that means startup at frames 7–11 and recovery beginning at frame 35. Opponent position, guard, and invulnerability still determine whether a contact deals damage.
+
+In the [native Master replay with Axel facing Roxas](master-cpu-swapped.route), Roxas landed all three aerial motions in sequence. Axel’s HP fell from 282 to 276, 271 and 259. Axel later won with 45 HP after 6,856 combat frames. This replay exercised the native build. Windows verification covered the shipped motion files and collision groups.

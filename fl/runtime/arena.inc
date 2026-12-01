@@ -417,6 +417,13 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         }
     }
     if(side && (motion==724 || motion==728)) reaction=motion==724?12:8;
+    int companion=arena_fighter(1);
+    if(!side && (companion==0 || companion==1) && motion>=201 && motion<=206){
+        /* The Roxas and Xion companion's attack windows are in the Keyblade bank. */
+        static const struct { int first,last; } contact[]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
+        int first=contact[motion-201].first,last=contact[motion-201].last;
+        return recovery ? phase>last && phase<=last+12 : phase>=first-5 && phase<first;
+    }
     if(!side && motion>=201 && motion<=206) reaction=motion==201?11:motion==202?8:10;
     if(!reaction) return 0;
     return recovery ? phase>=reaction+10 && phase<reaction+22 : phase>=reaction && phase<reaction+6;
@@ -3648,6 +3655,25 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     practice=arena_watch=1;
     mp.watch_difficulty=2;
     {
+        int saved_peer=mp_peer,saved_guest=mp_guest;
+        unsigned saved_motion=rd32(g,member+0x184);
+        int prior_pick=roster_picks[1];
+        mp_guest=0;
+        for(int pick=0;pick<2;pick++){
+            mp_peer=roster_picks[1]=pick;
+            wr32(g,member+0x184,206);
+            roster_set(g,member+0x19c,7);
+            if(!arena_attack_phase(g,member,0,0)) kh_fatal(g,"CPU missed aerial finisher startup");
+            for(int phase=12;phase<=34;phase++){
+                roster_set(g,member+0x19c,phase);
+                if(arena_attack_phase(g,member,0,0) || arena_attack_phase(g,member,0,1))
+                    kh_fatal(g,"CPU misread active aerial finisher at frame %d",phase);
+            }
+            roster_set(g,member+0x19c,35);
+            if(!arena_attack_phase(g,member,0,1)) kh_fatal(g,"CPU missed aerial finisher recovery");
+        }
+        mp_peer=saved_peer; mp_guest=saved_guest; roster_picks[1]=prior_pick;
+        wr32(g,member+0x184,saved_motion);
         RFighter saved_roster=roster[1];
         int saved_pick=roster_picks[1];
         roster_picks[1]=MP_HOODED_RIKU;
