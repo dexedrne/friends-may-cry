@@ -264,6 +264,17 @@ static void test_four_rows(void) {
         assert(guest_command(&tap,0,'.')=='F');
         assert(guest_command(&tap,0,'.')=='.');
     }
+    for(const char *defense="GV"; *defense; defense++){
+        struct guest_pad tap={0};
+        guest_sample_buttons(&tap,1,0);
+        guest_sample_defense(&tap,*defense);
+        assert(guest_command(&tap,0,'.')==*defense);
+        assert(guest_command(&tap,0,'.')=='.');
+        guest_sample_buttons(&tap,0,0);
+        guest_sample_defense(&tap,0);
+        guest_sample_buttons(&tap,1,0);
+        assert(guest_command(&tap,0,'.')=='J');
+    }
     struct guest_pad guest_pad={0};
     guest_sample_buttons(&guest_pad,0,'H');
     guest_sample_buttons(&guest_pad,0,'F');
