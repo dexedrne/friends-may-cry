@@ -621,7 +621,19 @@ static void test_four_rows(void) {
     kairi_installed=1; mp.fighter=2;
     select_row(0); assert(mp.fighter==MP_KAIRI && mp.cpu==0);
     select_row(0); assert(mp.fighter==mp_next(2));
-    mp.fighter=0; kairi_installed=0;
+    mp.fighter=MP_RIKU; mp.cpu=0;
+    select_row(3);assert(mp.screen==MP_APPEARANCE && mp_count()==2);
+    for(int i=0;i<4;i++){select_row(0);assert(mp.riku_look[0]==(i+1)%4);}
+    select_row(1);assert(mp.screen==MP_OPTIONS && mp_back() && mp.screen==MP_APPEARANCE && mp_back());
+    mp.cpu=MP_RIKU;mp.fighter=0;
+    select_row(3);select_row(0);mp_label(0,arena_name,sizeof arena_name);
+    assert(!strcmp(arena_name,"CPU  KH3") && mp.riku_look[0]==0 && mp_back());
+    mp.fighter=MP_RIKU;
+    select_row(3);assert(mp_count()==3);
+    select_row(0);select_row(1);mp_label(1,arena_name,sizeof arena_name);
+    assert(!strcmp(arena_name,"CPU  KH2") && mp.riku_look[0]==1 && mp.riku_look[1]==2);
+    select_row(2);assert(mp.screen==MP_OPTIONS && mp_back() && mp_back());
+    mp.fighter=mp.cpu=0; kairi_installed=0;
     for(int i=0;i<MP_FIGHTERS;i++){
         assert(mp.fighter==mp_order[i] && mp.cpu==mp_order[i]);
         select_row(0);select_row(1);

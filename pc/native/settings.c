@@ -1051,7 +1051,8 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                     if(!boss){mp_cleanup();return 0;}
                     memcpy((void *)(row+4),(void *)(boss+4),92);
                 }else{
-                    snprintf((char *)(row+8),32,"AG_%s",mp_objects[partner]);
+                    if(shared) snprintf((char *)(row+8),32,"%s",riku_looks[mp.riku_look[1]].body[1]);
+                    else snprintf((char *)(row+8),32,"AG_%s",mp_objects[partner]);
                     snprintf((char *)(row+40),32,"AR_%s.mset",shared?"RIKU_KIT":mp_objects[partner]);
                 }
             }
@@ -1062,7 +1063,10 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                 snprintf((char *)(practice_player+8),32,"AR_%s",mp_objects[mp.fighter]);
                 const char *motion=mp_objects[mp.fighter];
 #ifdef _WIN32
-                if(roster[0].shared_riku) motion="RIKU_KIT";
+                if(roster[0].shared_riku){
+                    snprintf((char *)(practice_player+8),32,"%s",riku_looks[mp.riku_look[0]].body[0]);
+                    motion="RIKU_KIT";
+                }
 #endif
                 snprintf((char *)(practice_player+40),32,"AR_%s.mset",motion);
             }
