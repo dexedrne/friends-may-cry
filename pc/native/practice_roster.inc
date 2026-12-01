@@ -8,7 +8,7 @@ typedef struct {
     u64 actor,start,until,next_limit,next_reversal,dash_until,next_dash;
     unsigned combo;
     int bank,hit,reversing,queued_attack,shared_riku;
-    u64 jump_end,step_frame,hit_frame;
+    u64 jump_end,step_frame,hit_frame,hurt_until;
     int dagger_followup;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
@@ -112,10 +112,18 @@ static void roster_motion(RFighter *f,int bank,u64 frame){
     f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
                     (bank==R_IDLE || bank==R_RUN)?0:f->duration[bank]);
 }
+static void roster_hurt(RFighter *f){
+    if(!f->actor)return;
+    disable_practice_contacts(f->actor,0);
+    f->bank=-1;
+    f->combo=f->queued_attack=f->dagger_followup=0;
+    f->jump_end=f->dash_until=f->until=0;
+    f->hurt_until=f->step_frame+16;
+}
 static Fn4 original_motion;
 static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
     if(practice && !gauntlet_stage) for(int i=0;i<2;i++)
-        if(roster[i].actor && motion==roster[i].actor+0x158)return 1;
+        if(roster[i].actor && !roster[i].hurt_until && motion==roster[i].actor+0x158)return 1;
     return original_motion(motion,b,c,d);
 }
 void practice_plan(void){
@@ -139,9 +147,15 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     f->move_x=f->move_z=0;
     f->step_frame=frame;
+    if(f->hurt_until){
+        unsigned motion=rd32(actor+0x184);
+        if(frame<f->hurt_until || (motion>=10 && motion<=19) ||
+           (rd32(actor+0x18c)&0x40) || (u8)call4(0x3ba9a0,actor,0,0,0)) return;
+        f->hurt_until=0;
+    }
     int linked=0;
     if(side==0 && f->bank>=0 && f->bank<3){
         if(key=='F' && frame<f->until) f->queued_attack=1;

@@ -325,10 +325,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         if(i && mp.fighter>=3)damage=roster_damage(0,attack);
         if(!i && mp.fighter>=3 && (roster[0].bank==R_GUARD || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
-        if(!i && mp.fighter>=3){
-            roster[0].dash_until=0;
-            roster[0].queued_attack=0;
-        }
+        if(!i && mp.fighter>=3) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
     }

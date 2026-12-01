@@ -11,6 +11,8 @@ FILE *open_packed(const char *name){
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 #include "practice_roster.inc"
 
+static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
+static u64 airborne(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 0;}
 static void face(u64 actor,float yaw){assert(actor && isfinite(yaw));}
 static u64 reset_actors[2];
 static unsigned char attacks[5][16];
@@ -80,6 +82,7 @@ static void play(u64 motion,int bank,float start,float blend){
     else assert(bank>=1024);
 }
 unsigned char *rmc_site(unsigned id){
+    if(id==0x3ba9a0)return (void *)airborne;
     if(id==0x2a23a70)return (void *)&spell_head;
     if(id==0x3c5030)return (void *)cancel_spell;
     if(id==0x3c20c0)return (void *)refill_mp;
@@ -227,6 +230,28 @@ int main(void){
     roster_step(0,a,b,'.',1660);
     assert(roster[0].bank==1 && !practice_horizontal(a,(uintptr_t)delta));
 
+    roster_step(0,a,b,'F',1661);
+    assert(roster[0].queued_attack);
+    wr32((uintptr_t)attacks[0]+0xc,1);
+    roster_hurt(&roster[0]);
+    assert((rd32((uintptr_t)attacks[0]+8)&0x40) && !roster[0].queued_attack);
+    assert(!practice_horizontal(a,(uintptr_t)delta) && !roster_damage(0,(uintptr_t)attacks[0]));
+    original_motion=native_motion;
+    assert(practice_motion(a+0x158,0,0,0)==77);
+    roster_step(0,a,b,'F',1676);
+    assert(roster[0].bank==-1);
+    wr32(a+0x184,10);
+    roster_step(0,a,b,'F',1677);
+    assert(roster[0].bank==-1);
+    wr32(a+0x184,0);
+    wr32(a+0x18c,0x40);
+    roster_step(0,a,b,'F',1678);
+    assert(roster[0].bank==-1);
+    wr32(a+0x18c,0);
+    roster_step(0,a,b,'.',1679);
+    assert(roster[0].bank==R_IDLE && practice_motion(a+0x158,0,0,0)==1);
+    roster_step(0,a,b,'F',1680);
+    assert(roster[0].bank==0);
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
         wr32((uintptr_t)attacks[i]+8,0x100);
