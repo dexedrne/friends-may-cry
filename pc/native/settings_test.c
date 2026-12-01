@@ -231,12 +231,19 @@ static void test_four_rows(void) {
     uintptr_t fighter=(uintptr_t)replica;
     mirrored_swings=turns=0;
     wr32(fighter+8,17); wr64(fighter+0x158,1); wr64(fighter+0x160,2);
-    snapshot_apply_pose(fighter,18,600,1.f);
+    /* mock_decode returns actor as the Objentry for object 17. */
+    memcpy(actor+8,"HM_ROX_RTN",11);
+    memcpy(actor+40,"HM_ROX_RTN.mset",16);
+    unsigned model=snapshot_model(fighter);
+    actor[40]='X';
+    snapshot_apply_pose(fighter,model,600,1.f);
+    actor[40]='H';
     assert(!turns && !mirrored_swings);
-    snapshot_apply_pose(fighter,17,600,1.f);
-    snapshot_apply_pose(fighter,17,600,1.f);
-    snapshot_apply_pose(fighter,17,601,1.f);
+    snapshot_apply_pose(fighter,model,600,1.f);
+    snapshot_apply_pose(fighter,model,600,1.f);
+    snapshot_apply_pose(fighter,model,601,1.f);
     assert(turns==3 && mirrored_swings==1);
+    memset(actor+8,0,64);
     struct guest_pad guest_pad={0};
     guest_sample_buttons(&guest_pad,1,0);
     guest_sample_buttons(&guest_pad,0,0);

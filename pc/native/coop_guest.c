@@ -241,7 +241,7 @@ static void host_frame(SOCKET link,const char *header){
             wr32(base+69,htonl(rd32(guest+0x68c)));
             uintptr_t actors[]={host,guest};
             for(int i=0;i<2;i++){
-                wr32(base+73+8*i,htonl(rd32(actors[i]+8)));
+                wr32(base+73+8*i,htonl(snapshot_model(actors[i])));
                 wr32(base+77+8*i,htonl(rd32(actors[i]+0x184)));
             }
             send(link,(char *)p,sizeof p,0);

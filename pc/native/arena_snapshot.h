@@ -17,8 +17,23 @@ static inline int snapshot_headings(uint32_t first,uint32_t second,float yaw[2])
     return isfinite(yaw[0]) && isfinite(yaw[1]) && fabsf(yaw[0])<=6.283186f && fabsf(yaw[1])<=6.283186f;
 }
 
+static inline uint32_t snapshot_model(uintptr_t actor){
+    uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
+    if(!row || !rd8(row+8)) return 0;
+    /* Campaign swaps different models and motion sets into the same object ID. */
+    uint32_t hash=2166136261u;
+    for(int field=8;field<=40;field+=32){
+        for(int i=0;i<32;i++){
+            uint8_t ch=rd8(row+field+i);
+            hash=(hash^ch)*16777619u;
+            if(!ch) break;
+        }
+    }
+    return hash;
+}
+
 static inline void snapshot_apply_pose(uintptr_t actor,unsigned model,unsigned motion,float yaw){
-    if(rd32(actor+8)!=model) return;
+    if(!model || snapshot_model(actor)!=model) return;
     ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,yaw);
     if(motion>=2048 || motion==rd32(actor+0x184)) return;
     uintptr_t overlay=rd64(actor+0x160),base=rd64(actor+0x158);
