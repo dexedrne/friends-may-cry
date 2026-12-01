@@ -9,6 +9,7 @@
 #include "tweaks_game.h"
 #include "controller.h"
 #include "guest_pad.h"
+#include "guest_dash.h"
 #include "arena_defense.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
@@ -47,6 +48,16 @@ static int in_friends_field(uint16_t room){
            !rd64(data_at(0x2ae9fa8)) && !rd32(data_at(0x2a10504));
 }
 
+static unsigned dash_frames,dash_recovery;
+static int guest_dash_motion(uintptr_t actor,uintptr_t target,int starting,float *x,float *z){
+    unsigned motion=rd32(actor+0x184);
+    if((motion>=10 && motion<=19) || (motion>=201 && motion<=206)) return 0;
+    float from[3],to[3];
+    memcpy(from,(void *)(actor+0x670),sizeof from);
+    memcpy(to,(void *)(target+0x670),sizeof to);
+    return guest_dash_step(from,to,starting,x,z);
+}
+
 static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
     u64 result=motion_original(actor,out,c,d);
     if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
@@ -54,6 +65,11 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
        live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){
         float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
         int left=mp_pc_arena()?mp_guest_reversal(0):0;
+        if(dash_frames){
+            uintptr_t target=rd64(data_at(0x2a11100));
+            if(held=='?' || mp_pc_result() || !live_replica(target) ||
+               !guest_dash_motion(actor,target,0,&x,&z)) dash_frames=0;
+        }
         if(left){
             float at[3];memcpy(at,(void *)(actor+0x670),sizeof at);
             float progress=(at[0]-reversal_start_x)*reversal_x+(at[2]-reversal_start_z)*reversal_z;
@@ -74,6 +90,7 @@ static void release_duel(void){
     if(duel_actor && rd64(data_at(0x2a239b0))==duel_actor && live_replica(duel_actor) &&
        rd64(duel_actor+0x5c0)==duel_sheet && rd32(duel_actor+0x4dc)==2)
         wr32(duel_actor+0x4dc,original_team);
+    dash_frames=dash_recovery=0;
     duel_actor=0;
 }
 
@@ -81,7 +98,7 @@ static int duel_airborne(uintptr_t actor){
     return (u8)call4(0x3ba9a0,actor,0,0,0) || (rd32(actor+0x18c)&0x40);
 }
 
-static void duel_input(uintptr_t host,uintptr_t actor,char key){
+static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest){
     uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
     if(!row) return;
     const char *name=(const char *)(row+8);
@@ -92,6 +109,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key){
     }
     wr32(actor+0x4dc,2);
     int arena=mp_pc_arena();
+    if(key=='V' || key=='G' || key=='J') dash_frames=0;
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
         unsigned motion=rd32(actor+0x184);
@@ -127,6 +145,17 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key){
         return;
     }
     if(key!='F' || host_tick-last_attack<45 || !rd64(actor+0x4a0)) return;
+    if(network_guest && arena){
+        float dx,dz;
+        if(dash_frames) return;
+        if(!dash_recovery && guest_dash_motion(actor,host,1,&dx,&dz)){
+            dash_frames=GUEST_DASH_FRAMES;
+            dash_recovery=GUEST_DASH_RECOVERY;
+            ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
+            ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,2,0.f,0.f);
+            return;
+        }
+    }
     static _Alignas(16) unsigned char target[32];
     call4(0x3bda50,target,0,0,0);
     call4(0x3bee60,target,host,0,0);
@@ -150,6 +179,8 @@ static void host_frame(SOCKET link,const char *header){
     static uintptr_t main_actor;
     host_tick++;
     mp_guest_guard_tick();
+    if(dash_frames) --dash_frames;
+    if(dash_recovery) --dash_recovery;
     uint16_t room=rd16(data_at(0x717008));
     uintptr_t host=0,guest=0;
     if(friends_network_mode && in_friends_field(room)){
@@ -175,7 +206,8 @@ static void host_frame(SOCKET link,const char *header){
            !p[30] || !strchr(mp_pc_arena()?"WASD.FJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             mp_round_clock(now,p[30]!='?');
-            if(p[30]!='?' && !mp_pc_result()) duel_input(host,guest,p[30]);
+            if(p[30]!='?' && !mp_pc_result()) duel_input(host,guest,p[30],1);
+            else dash_frames=0;
         }
         held=p[30]; held_tick=host_tick; ack=seq;
     }
@@ -224,6 +256,7 @@ static int initialized;
 static SOCKET link=INVALID_SOCKET;
 void coop_menu_close(void){
     if(link!=INVALID_SOCKET){closesocket(link);link=INVALID_SOCKET;WSACleanup();}
+    release_duel();
     driven_actor=0; held=0;host_role=0;
 }
 int coop_menu_start(const char *invite,int guest,int coop){
@@ -240,7 +273,7 @@ int coop_menu_start(const char *invite,int guest,int coop){
 int practice_live(uintptr_t actor){return live_replica(actor);}
 void practice_companion(uintptr_t host,uintptr_t guest,char key){
     driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;
-    duel_input(host,guest,key);
+    duel_input(host,guest,key,0);
 }
 void coop_guest_frame(void) {
     extern int practice_frame(void);
