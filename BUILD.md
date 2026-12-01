@@ -63,6 +63,10 @@ Run `python verification/check_riku_hp.py REPLAY_LOG FRAME_DIRECTORY` with full 
 
 Run `python verification/check_gauntlet_hp.py REPLAY_LOG FRAME_DIRECTORY` on the native opening Gauntlet fight with six 4-damage hits and back-buffer dumps every two presents. The top foe gauge used one 150-pixel track. It switched to full orange at 16/24 HP and full red at 8/24 HP. Each tier showed 75 pixels at its midpoint. At zero HP the live fill disappeared and the game recorded the win. [Slowed Gauntlet capture](verification/gauntlet-hp-tiers.webp)
 
+## Axel’s Guard against Hard Roxas
+
+The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360 HP and waits for two Roxas attack windups. For the control run, replace both `+1 +3 X` lines with `+1 +3 -` to keep the timing and send neutral input. Both native runs saw the windups on frames 827 and 872. With neutral input, Axel took two 10-damage hits and ended at 340 HP. With Square, Guard started on frames 828 and 873 and Axel kept all 360 HP. The guarded run produced no damage callbacks, so the replay establishes the health outcome without identifying where the engine rejected contact.
+
 ## Master CPU matchup replay
 
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
