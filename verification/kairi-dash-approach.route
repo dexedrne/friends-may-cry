@@ -55,5 +55,6 @@
 @wait frames 65
 +1 +8 LT+B
 @wait frames 32
-@press B until hits 1 every 14 hold 3 timeout 150
++1 +3 B
+@wait hits 1 timeout 110
 @expect not arena-result

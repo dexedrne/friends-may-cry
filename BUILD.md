@@ -57,7 +57,7 @@ In native Combo Dummy, Square guards and R2 + Square reverses. Kairi uses her bo
 
 Kairi also has Guard and Reversal in ordinary Easy, Normal and Hard Practice. Against Hard Roxas, the controller replay starts each defense during a separate attack windup. Check the game log for `arena guard blocked side=0` and `arena reversal avoided hit side=0`. In the verified fight those contacts occurred on frames 832 and 875, with Kairi taking zero damage. [Hard Practice replay inputs](verification/kairi-spar-defense.route)
 
-The [Kairi Light Dash replay](verification/kairi-dash-approach.route) starts 520 units from the stationary Roxas dummy. The opening B press misses. With lock-on active, LT + B starts Light Dash on frame 781. Repeated B presses after the dash land a 4-damage hit on frame 870, leaving Roxas at 356/360 HP. For the control, replace `+1 +8 LT+B` with `+1 +8 -`. The same repeated attacks then record zero hits through the 150-frame timeout. This checks approach range. A separate run with a single follow-up tap 25 frames after dash activation missed.
+The [Kairi Light Dash replay](verification/kairi-dash-approach.route) starts 520 units from the stationary Roxas dummy. Kairi locks on, swings once out of range, then uses LT + B to approach. A single B tap after the dash lands her opening slash (motion 604) for 6 damage, leaving Roxas at 354/360 HP. The native replay landed the same hit with post-input waits of 7, 16, 32 and 60 frames. For the out-of-range control, replace `+1 +8 LT+B` with `+1 +8 -` and the hit assertion with `@wait frames 110`. Both swings miss and Roxas keeps all 360 HP.
 
 ## Riku’s ground combo
 

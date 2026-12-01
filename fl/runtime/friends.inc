@@ -41,6 +41,16 @@ static int friends_load(KCtx *g, int track){
         if(base) ga_free(base);
         return 0;
     }
+    if(kairi){
+        /* The packed opener activates after the blade has crossed the target. Retime its first weapon trigger before BAR relocation. */
+        u64 weapon=base+rd32(g,base+8);
+        u64 opener=weapon+rd32(g,weapon+16+604*16+8);
+        u64 trigger=opener+rd32(g,opener+16+16+8);
+        if(rd16(g,trigger+4)==18 && rd16(g,trigger+6)==27 && rd8(g,trigger+8)==10 && rd16(g,trigger+10)==126){
+            wr16(g,trigger+4,7);
+            wr16(g,trigger+6,16);
+        }
+    }
     for(int i=0;i<(axel?5:2);i++){
         u64 bar=base+(kairi?rd32(g,base+4+4*i):axel?rd32(g,base+32+4*i):(i?FRIEND_WEAPON:FRIEND_BODY));
         kh_call(g,GS_BASE+0x3a64f0,bar,0,0,0);
