@@ -75,6 +75,10 @@ The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360
 
 For native Network Versus, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` after a single 360-HP, 120-second round without healing. It checks both seats’ winner, score and final HP against the host’s damage records and flags a timeout before 7,200 frames. The separate socket fixture in `verification/run_arena_combat.py` exercises 256 and 255 HP on each side, an incomplete result reporting a knockout, and the subsequent valid result.
 
+To replay the two-way exchange, use Station Plaza with Xion hosting, Axel joining and one 120-second round at 360 HP. Append the [host field inputs](verification/xion-axel-versus-host.route) and [guest field inputs](verification/xion-axel-versus-guest.route) to the respective title and invite-entry routes. Pass `--require-exchange` to the Versus checker to require positive damage on both sides. In a local UDP replay Xion landed five hits and Axel landed eight. Both finished at 327 HP and both clients reported a draw after 7,200 frames.
+
+In a separate rendered exchange, Xion had 336 HP and Axel had 330. Each green tier spans 120 HP across 150 pixels. On Xion’s screen the lower player bar measured 120 pixels and the upper opponent bar measured 112. Axel’s screen showed those widths in reverse. [Xion’s HUD](verification/xion-versus-axel-host.webp) · [Axel’s HUD](verification/xion-versus-axel-guest.webp)
+
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
 
 | First slot | Second slot | Final HP, first / second | Finish | Counter openings with damage / attempted, first | Counter openings with damage / attempted, second |

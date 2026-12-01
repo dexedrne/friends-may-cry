@@ -1,0 +1,12 @@
+@wait field timeout 5500
+@expect world 2
+@expect area 8
+@wait frames 100
+@goto object MP_AXEL_RTN radius 88 stall 300 timeout 800
++1 +3 RB
+@wait lock-on timeout 120
++1 +3 LT+B
+@wait frames 18
+@press B until frames 90 every 14 hold 4 timeout 220
+@wait arena-result timeout 16000
+@wait frames 12
