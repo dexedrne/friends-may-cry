@@ -10,7 +10,7 @@ typedef struct {
     unsigned combo;
     int bank,hit,reversing,queued_attack,shared_riku;
     u64 jump_end,step_frame,hit_frame,hurt_until;
-    int dagger_followup;
+    int dagger_followup,blocked;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
     unsigned reversal_elapsed;
@@ -158,13 +158,14 @@ static void reset_combo_dummy(u64 player,u64 dummy){
 }
 static void roster_motion(RFighter *f,int bank,u64 frame){
     ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(f->actor+0x158,1024+bank,0,0);
-    f->bank=bank; f->start=frame;f->hit=0;f->dagger_followup=0;
+    f->bank=bank; f->start=frame;f->hit=0;f->blocked=0;f->dagger_followup=0;
     f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
                     (bank==R_IDLE || bank==R_RUN)?0:f->duration[bank]);
 }
 static int roster_blocks(RFighter *f){
     if(f->bank!=R_GUARD || f->step_frame>=f->guard_until) return 0;
     /* Contacts from the same swing can arrive more than once this frame. */
+    f->blocked=1;
     f->guard_until=f->step_frame+1;
     f->until=f->guard_until;
     return 1;
@@ -262,7 +263,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
             if(bank==R_GUARD){
-                f->guard_until=frame+ARENA_GUARD_FRAMES;
+                f->guard_until=frame+(f->shared_riku?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
                 f->next_guard=frame+ARENA_GUARD_REARM;
             }
             if(bank==5)f->next_limit=frame+480;
@@ -319,6 +320,8 @@ static int riku_spar_input(int level,u64 cpu,u64 host,u64 frame){
     float x=roster_float(host+0x670)-roster_float(cpu+0x670);
     float y=roster_float(host+0x674)-roster_float(cpu+0x674);
     float z=roster_float(host+0x678)-roster_float(cpu+0x678);
+    if(level==3 && f->bank==R_GUARD && f->blocked && frame==f->until &&
+       hypotf(x,z)<=165 && fabsf(y)<=110) return 'F';
     if(f->bank==R_JUMP && frame<f->jump_end) return 'F';
     if(level>1 && f->bank>=0 && f->bank<2 && f->hit && frame-f->hit_frame<=18) return 'F';
     if(level==3 && frame>=f->until && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host)){

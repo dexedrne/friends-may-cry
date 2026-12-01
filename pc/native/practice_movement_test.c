@@ -294,6 +294,30 @@ int main(void){
     assert(riku_spar_input(3,b,a,1516)=='V');
     roster_set(b+0x670,roster_float(a+0x670)+500);
     assert(riku_spar_input(3,b,a,1516)=='H');
+    roster_set(b+0x670,roster_float(a+0x670)+100);
+    for(int side=0;side<2;side++){
+        u64 actor=side?b:a, target=side?a:b;
+        assert(roster_load(side,15));
+        roster_step(side,actor,target,'G',1520);
+        roster_step(side,actor,target,'.',1532);
+        assert(!roster_blocks(&roster[side]));
+        roster_step(side,actor,target,'G',1544);
+        roster_step(side,actor,target,'.',1555);
+        assert(roster_blocks(&roster[side]) && roster_blocks(&roster[side]));
+        if(side){
+            roster_set(b+0x670,roster_float(a+0x670)+500);
+            assert(riku_spar_input(3,b,a,1556)!='F');
+            roster_set(b+0x670,roster_float(a+0x670)+100);
+        }
+        if(side){
+            assert(roster_load(0,0));
+            wr32(a+0x184,604);roster_set(a+0x19c,13);
+            assert(practice_player_windup(a));
+        }
+        int key=side?riku_spar_input(3,b,a,1556):'F';
+        roster_step(side,actor,target,key,1556);
+        assert(roster[side].bank==0 && !roster_blocks(&roster[side]));
+    }
     assert(roster_load(1,0));
     for(int side=0;side<2;side++){
         u64 actor=side?b:a, target=side?a:b;

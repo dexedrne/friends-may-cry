@@ -1,6 +1,6 @@
 #pragma once
 #include <math.h>
-enum { ARENA_GUARD_FRAMES=8, ARENA_GUARD_REARM=24 };
+enum { ARENA_GUARD_FRAMES=8, ARENA_RIKU_GUARD_FRAMES=12, ARENA_GUARD_REARM=24 };
 
 /* XInput X is the left face button (Square on PlayStation). */
 static inline char arena_defense(unsigned buttons,unsigned right_trigger){
