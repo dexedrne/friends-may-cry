@@ -258,6 +258,14 @@ static int arena_host_hit_recovery(KCtx *g,u64 actor,unsigned motion){
 unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
     if(!kh_mp_arena_active() || roster_local || mp_departure) return buttons;
     if(mp_guest) return buttons&~0x7000;
+    if(buttons&0x100){
+        atomic_store(&arena_guard_pressed,0);
+        atomic_store(&arena_reversal_pressed,0);
+        atomic_store(&arena_dash_pressed,0);
+        atomic_store(&arena_evade_pressed,0);
+        arena_clear_local_attack();
+        return (buttons&~0x3000u) | ((buttons&0x2000)>>1) | ((buttons&0x1000)<<1);
+    }
     int tech=arena_player_tech();
     int native_guard=!tech && !challenge_stage && mp.fighter==0;
     int reversal=tech && (buttons&0x4000) && rt>=128;
@@ -3079,7 +3087,8 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     fprintf(stderr,"Arena input fixture verified Attack buffering for all four native aerial strikes\n");
     atomic_store(&guest_controls,1);
     if(kh_coop_guest_pad(g,0x4000,&lt,0,0,0)!=0x7000 || atomic_exchange(&guest_action_pending,0)!='G' ||
-       kh_coop_guest_pad(g,0x100,&lt,0,0,0)!=0x7000)
+       kh_coop_guest_pad(g,0x4100,&lt,255,0,0)!=0x7000 || atomic_load(&guest_action_pending) ||
+       kh_arena_native_pad(g,0x4100,&lt,255)!=0x4100 || atomic_load(&arena_reversal_pressed))
         kh_fatal(g,"arena guard guest chord fixture");
     lt=255;
     if(kh_coop_guest_pad(g,0x2000,&lt,0,0,0)!=0x7000 || lt || atomic_exchange(&guest_action_pending,0)!='H' ||

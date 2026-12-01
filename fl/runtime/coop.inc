@@ -268,6 +268,7 @@ unsigned kh_coop_guest_pad(KCtx *g,int buttons,u8 *lt,int rt,int x,int y){
     if(roster_local || !atomic_load(&guest_controls)) return 0;
     int arena=kh_mp_arena_active();
     int direction='.';
+    if(arena && (buttons&0x100)) buttons&=~0xf000;
     if(arena && (buttons&0x4000)) direction=rt>=128?'V':'G';
     else if(buttons&(arena?0x2000:0x1000)){
         direction=arena && *lt>=128?'H':'F';
