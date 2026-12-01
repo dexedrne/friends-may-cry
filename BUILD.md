@@ -55,6 +55,8 @@ For the Windows OpenKH build, include both models from `pc/riku-practice/obj`, t
 
 Run `python verification/check_riku_hp.py REPLAY_LOG FRAME_DIRECTORY` with full back-buffer PPM dumps from the native ground-combo replay, sampled every two or three presents. It checks the rendered player and foe bars against all three damage events and the dummy refill. At 1920×1080 the 366-pixel foe bar measured 353, 338 and 317 pixels for 356, 351 and 344 HP. It returned to 366 pixels at 360 HP while the player bar stayed full. The 960×640 capture also passed. [Native capture at one-third speed](verification/riku-foe-hp.webp)
 
+Run `python verification/check_gauntlet_hp.py REPLAY_LOG FRAME_DIRECTORY` on the native opening Gauntlet fight with six 4-damage hits and back-buffer dumps every two presents. The top foe gauge used one 150-pixel track. It switched to full orange at 16/24 HP and full red at 8/24 HP. Each tier showed 75 pixels at its midpoint. At zero HP the live fill disappeared and the game recorded the win. [Slowed Gauntlet capture](verification/gauntlet-hp-tiers.webp)
+
 ## Master CPU matchup replay
 
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
