@@ -53,9 +53,11 @@ Run `python verification/check_riku_grip.py` to check the blade’s attachment p
 
 Run `verification/master-cpu-match.route` and `verification/master-cpu-swapped.route` with a fresh test save for each. Both use the Arena menu, 360 HP per fighter and a 120-second clock. Validate the native logs with `python verification/check_master_match.py FIRST.log` and `python verification/check_master_match.py --swapped SECOND.log`.
 
-| First slot | Second slot | Final HP, first / second | Finish | Counters landed / attempted, first | Counters landed / attempted, second |
+| First slot | Second slot | Final HP, first / second | Finish | Counter openings with damage / attempted, first | Counter openings with damage / attempted, second |
 | --- | --- | --- | --- | --- | --- |
-| Roxas | Axel | 259 / 7 | Time, 7200 frames | 10 / 60 | 2 / 55 |
-| Axel | Roxas | 0 / 107 | KO, 5605 frames | 1 / 10 | 4 / 8 |
+| Roxas | Axel | 259 / 7 | Time, 7200 frames | 10 / 60 | 1 / 55 |
+| Axel | Roxas | 0 / 107 | KO, 5605 frames | 1 / 10 | 1 / 8 |
 
 These two native replays used the same game build. Every damage entry reconciled with the running HP totals. The fighters use different actor implementations in the two slots, so this pair measures the matchup in each configuration.
+
+The counter columns pair each CPU attempt with damage credited to the same Guard or Reversal opening. An attack already in flight can deal damage during a later opening. In a replay experiment, keeping the second fighter committed to its counter swing took Axel from 1 damaging opening in 55 attempts to 0 in 29, and he was knocked out after 5298 frames. The reversed matchup produced the same result as before. The published AI retains its defensive cancels.

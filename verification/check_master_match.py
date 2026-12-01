@@ -40,7 +40,16 @@ def check(log, swapped=False):
     steps = 31 if swapped else 19
     if f"route report: {steps} of {steps} steps done" not in combat[finish.end():]:
         raise ValueError("incomplete match replay")
-    return f"{fighters[0]} {left} HP, {fighters[1]} {right} HP, {elapsed} frames, landed hits {hits[0]} and {hits[1]}"
+    counter_summary = []
+    for side, fighter in enumerate(fighters):
+        attempts = {int(opened): int(frame) for opened, frame in re.findall(
+            rf"arena CPU counter try side={side} opened=(\d+) frame=(\d+)", round_log)}
+        credited = re.findall(rf"arena CPU counter landed side={side} kind=\d+ damage=\d+ frame=(\d+) delay=(\d+)", round_log)
+        # An attack already in flight can score during a new defensive opening.
+        matched = sum(int(frame) - int(delay) in attempts and attempts[int(frame) - int(delay)] <= int(frame)
+                      for frame, delay in credited)
+        counter_summary.append(f"{fighter} {matched}/{len(attempts)} openings with a counter attempt and damage")
+    return ", ".join(counter_summary) + "\n" + f"{fighters[0]} {left} HP, {fighters[1]} {right} HP, {elapsed} frames, landed hits {hits[0]} and {hits[1]}"
 
 
 if __name__ == "__main__":
