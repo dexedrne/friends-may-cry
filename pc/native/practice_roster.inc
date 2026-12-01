@@ -168,6 +168,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    if(roster_picks[side]==MP_LARXENE && (f->bank<0 || f->bank>=3)) f->combo=0;
     f->move_x=f->move_z=0;
     f->step_frame=frame;
     if(f->hurt_until){

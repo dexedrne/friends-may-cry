@@ -166,7 +166,8 @@ static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->floor=roster_float(g,actor+0x674);f->bank=-1;f->until=0;f->recovering=0;}
-    if((f->shared_riku || roster_picks[side]==MP_HOODED_RIKU) && (f->bank<0 || f->bank>=3)) f->combo=0;
+    if((f->bank<0 || f->bank>=3) &&
+       (f->shared_riku || roster_picks[side]==MP_HOODED_RIKU || roster_picks[side]==MP_LARXENE)) f->combo=0;
     f->move_x=f->move_z=0;
     if(side && arena_combo_dummy() && f->bank==R_JUMP){
         /* Air Reset uses native physics so hits can extend the dummy's flight. */

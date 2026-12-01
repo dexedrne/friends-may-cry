@@ -259,6 +259,14 @@ int main(void){
     assert(roster[0].bank==R_IDLE && practice_motion(a+0x158,0,0,0)==1);
     roster_step(0,a,b,'F',1680);
     assert(roster[0].bank==0);
+    roster_step(0,a,b,'.',1740);
+    assert(roster[0].bank==R_IDLE);
+    roster_step(0,a,b,'F',1741);
+    assert(roster[0].bank==0);
+    roster_step(0,a,b,'G',1801);
+    assert(roster[0].bank==R_GUARD);
+    roster_step(0,a,b,'F',1816);
+    assert(roster[0].bank==0);
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
         wr32((uintptr_t)attacks[i]+8,0x100);

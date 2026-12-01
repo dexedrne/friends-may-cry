@@ -26,6 +26,8 @@ The native replay recorded KH2 attack IDs 1847, 1848 and 1920 on frames 666, 704
 
 Square on the third frame of the ten-frame finisher leaves the attack intact. Pressing Square again on the first recovery frame starts Guard and its animation immediately. To check this timing and the three-hit HP sequence, run `python verification/check_larxene_replay.py REPLAY_LOG` on the native replay log.
 
+Once Larxene returns to idle or enters Guard, the next Attack starts with the opening dagger slash. The restart replay taps Attack once, lets it recover, attacks again, guards, then attacks a third time. Each isolated slash uses slot 1024. [Combo restart replay](../../verification/larxene-combo-restart.route).
+
 ## Next playtest
 
 On the phone, check whether each dagger visually meets the target when its hit window opens and whether Guard feels responsive after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.
