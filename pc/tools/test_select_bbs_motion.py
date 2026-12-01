@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from select_bbs_motion import joint_names, key_values
+from select_bbs_motion import joint_names, key_values, sample_frames
 
 
 class SkeletonTests(unittest.TestCase):
@@ -38,3 +38,11 @@ class MotionCurveTests(unittest.TestCase):
         for frames, fmt, last in [(10, "<BHBH", 9), (300, "<4H", 299)]:
             sparse = struct.pack(fmt, 2, 65535, last, 0)
             self.assertEqual(list(key_values(2, frames, 2, -1, sparse)), [(2, 2), (last, -1)])
+
+    def test_samples_sparse_keys_and_holds_channel_endpoints(self):
+        result = list(sample_frames([(1, 2), (3, -2)], 5))
+        self.assertEqual(result, list(enumerate([2, 2, 0, -2, -2])))
+        self.assertEqual(list(sample_frames([(0, 4)], 3)), list(enumerate([4, 4, 4])))
+        for points in ([], [(3, 1)], [(0, 1), (0, 2)], [(1, 1), (3, 1)]):
+            with self.assertRaises(ValueError):
+                list(sample_frames(points, 3))

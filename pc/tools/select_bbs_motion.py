@@ -55,6 +55,27 @@ def key_values(keys, frames, maximum, minimum, payload):
         yield frame, minimum + (maximum - minimum) * value / 65535
 
 
+def sample_frames(points, frames):
+    points = iter(points)
+    first = next(points, None)
+    if first is None:
+        raise ValueError("animated channel has no keys")
+    last_frame, last_value = first
+    if not 0 <= last_frame < frames:
+        raise ValueError("first key outside clip")
+    for frame in range(last_frame):
+        yield frame, last_value
+    for end, value in points:
+        if not last_frame < end < frames:
+            raise ValueError("keyframes must increase within the clip")
+        for frame in range(last_frame, end):
+            weight = (frame - last_frame) / (end - last_frame)
+            yield frame, last_value + weight * (value - last_value)
+        last_frame, last_value = end, value
+    for frame in range(last_frame, frames):
+        yield frame, last_value
+
+
 def joint_names(model, animated_bones):
     if len(model) < 16 or model[:4] != b"PMO\0":
         raise ValueError("expected a Birth by Sleep PMO model")
@@ -88,12 +109,14 @@ def main():
     action.add_argument("--out", type=Path, help="new PAM file for the selected clip")
     action.add_argument("--tracks", action="store_true", help="list the selected clip's bone channels and key counts")
     action.add_argument("--keys", action="store_true", help="export the selected clip's decoded keyframes as TSV")
+    action.add_argument("--samples", action="store_true", help="sample animated channels on every source frame as TSV")
     parser.add_argument("--model", type=Path, help="show PMO joint names alongside the selected clip's tracks")
     args = parser.parse_args()
-    if args.model and not (args.tracks or args.keys):
-        parser.error("--model requires --tracks or --keys")
-    if (args.clip is not None) != bool(args.out or args.tracks or args.keys):
-        parser.error("use --clip with one of --out, --tracks or --keys")
+    values_requested = args.keys or args.samples
+    if args.model and not (args.tracks or values_requested):
+        parser.error("--model requires --tracks, --keys or --samples")
+    if (args.clip is not None) != bool(args.out or args.tracks or values_requested):
+        parser.error("use --clip with one of --out, --tracks, --keys or --samples")
     try:
         data = args.pam.read_bytes()
         entries = read_entries(data)
@@ -108,16 +131,19 @@ def main():
                 raise ValueError("clip index outside animation directory")
             start, name = entries[args.clip]
             end = min((offset for offset, _ in entries if offset > start), default=len(data))
-            if args.tracks or args.keys:
+            if args.tracks or values_requested:
                 tracks = list(motion_tracks(memoryview(data)[start:end]))
                 names = joint_names(args.model.read_bytes(), data[start + 6]) if args.model else None
                 frames, = struct.unpack_from("<H", data, start + 8)
-                header = "bone\tchannel\tframe\tvalue" if args.keys else "bone\tchannel\tkeys"
+                header = "bone\tchannel\tframe\tvalue" if values_requested else "bone\tchannel\tkeys"
                 print(header + ("\tjoint" if names is not None else ""))
                 for bone, axis, keys, maximum, minimum, payload in tracks:
                     label = f"\t{names[bone]}" if names is not None else ""
-                    if args.keys:
-                        for frame, value in key_values(keys, frames, maximum, minimum, payload):
+                    if values_requested:
+                        values = key_values(keys, frames, maximum, minimum, payload)
+                        if args.samples:
+                            values = sample_frames(values, frames)
+                        for frame, value in values:
                             print(f"{bone}\t{axis}\t{frame}\t{value:.9g}{label}")
                     else:
                         print(f"{bone}\t{axis}\t{keys}{label}")
