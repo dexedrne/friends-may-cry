@@ -45,6 +45,8 @@ python3 fl/tools/build_kairi_voice.py /path/to/kh2-loose /path/to/kairi-wavs /pa
 
 Keep the output paths when copying into `Documents/looks/kairi` on iPhone. Names such as `tt0_sora.win32.scd` are the keys KH2 requests. The replacement files contain Kairi’s recordings.
 
+A native Practice replay with Kairi landed ground and aerial hits against the passive Lexaeus dummy. The game resolved the Twilight Town bank from Kairi’s look folder. In the recorded game mix, KH3 Battle_Kairi clips 44, 45 and 37 matched at 13.65, 14.10 and 15.02 seconds (normalized waveform correlations 0.89, 0.94 and 0.86). The strongest match to any recording in the stock Twilight Town Sora bank was 0.36. A separate stock control capture matched Sora at 0.96. [Hear the 2.6-second combat excerpt](verification/kairi-practice-audio.mp3) · [Replay inputs](verification/kairi-battle-voice.route)
+
 ## Riku’s ground combo
 
 Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
