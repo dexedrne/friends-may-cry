@@ -77,7 +77,12 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
         if(dash_frames){
             uintptr_t target=rd64(data_at(0x2a11100));
             if(held=='?' || mp_pc_result() || !live_replica(target) ||
-               !guest_dash_motion(actor,target,0,&x,&z)) dash_frames=0;
+               !guest_dash_motion(actor,target,0,&x,&z)){
+                dash_frames=0;
+                x=z=0.f;
+            }else{
+                ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(x,z));
+            }
         }
         if(left){
             float at[3];memcpy(at,(void *)(actor+0x670),sizeof at);
