@@ -3,7 +3,7 @@
 #include "multiplayer.h"
 
 typedef struct { int wButtons,sThumbLX,sThumbLY,bRightTrigger; } XINPUT_GAMEPAD;
-static int practice=1,mp_outcome,mp_departure;
+static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
 FILE *open_packed(const char *name);
 #include "practice_roster.inc"
 

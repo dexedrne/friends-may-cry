@@ -11,7 +11,7 @@ static u64 active, ref, layout = 42;
 static u64 arena_host, arena_partner;
 static u8 keys, running;
 static u32 system_id = 3, title_mode, title_cursor, title_count;
-static u8 mapped, theater, ready;
+static u8 mapped, theater, ready, soft_reset;
 static int new_layout;
 int title_has_extras(void){return new_layout;}
 int title_prepared_rows(void){return ready;}
@@ -138,6 +138,7 @@ unsigned char *rmc_site(unsigned id) {
         return (unsigned char *)&title_count;
     case 0x2eb740: return (void *)sound;
     case 0xbf31a8: return &mapped;
+    case 0xabac5a: return &soft_reset;
     case 0x2a11100: return (void *)&arena_host;
     case 0x2a239b0: return (void *)&arena_partner;
     case 0xb0d54d: return &theater;
@@ -527,7 +528,7 @@ static void test_four_rows(void) {
     assert(!strcmp((char *)rows[0]+2,(char *)result_text));
     mp_joined=mp_outcome=0;
     draw_page();
-    assert(cursor_group(0,0,0,0)==0 && mp_count()==3);
+    assert(cursor_group(0,0,0,0)==0 && mp_count()==4);
     assert(select_row(-2)==-2);
     assert(select_row(0)==-1 && mp.screen==MP_PRACTICE);
     assert(mp.level==2);
@@ -945,6 +946,63 @@ static void test_hud_order(void) {
     assert(nseen==4 && seen[0]==(u64)head && seen[1]==(u64)g && seen[2]==(u64)circle && seen[3]==(u64)party);
     appearance=0;
 }
+static void test_gauntlet(void){
+    struct mp_settings saved=mp;
+    unsigned char fighters[3][0x920]={0},seed[0x10fc0]={0};
+    unsigned status[3][2]={{20,20},{24,24},{28,28}};
+    for(int i=0;i<3;i++) wr64((uintptr_t)fighters[i]+0x5c0,(uintptr_t)status[i]);
+    arena_host=(uintptr_t)fighters[0]; page=MULTIPLAYER;
+    mp.screen=MP_VERSUS;mp.fighter=0;
+    assert(mp_select(3)==MP_STAY && mp.screen==MP_GAUNTLET);
+    assert(mp_select(0)==MP_STAY && mp.fighter==1);
+    assert(mp_select(1)==MP_CONNECT);
+    pre_gauntlet=mp;gauntlet_start(1,20);
+    for(int stage=1;stage<=3;stage++){
+        assert(gauntlet_stage==stage && mp_departure && mp.arena==(stage==2?3:0));
+        wr16((uintptr_t)seed+0x32a,2);
+        gauntlet_seed((uintptr_t)seed);
+        assert(seed[0x24ff]==1 && rd32((uintptr_t)seed+0x36e0)==0);
+        assert(rd16((uintptr_t)seed+0x32a)==(stage==3?126:2));
+        mp_departure=0;practice_cpu=(uintptr_t)fighters[1];
+        mp_pc_round(100);
+        assert(mp_life[0]==(stage==1?20:stage==2?13:18));
+        assert(mp_life[1]==(stage==1?24:36));
+        if(stage==1) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,12,0)==12);
+        if(stage==3){
+            gauntlet_partner=(uintptr_t)fighters[2];
+            assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,50,0)==5);
+        }
+        assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,40,0)==(int)status[1][0]);
+        mp_pc_round(101);
+        if(stage==3){
+            assert(!mp_outcome && !mp_life[1] && gauntlet_partner_hp==28);
+            assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,4,0)==0);
+            assert(mp_pc_hit(arena_host,(uintptr_t)status[2],0,28,0)==28);
+            mp_pc_round(102);
+        }
+        assert(mp_outcome==2 && select_row(1)==-2 && soft_reset);
+        soft_reset=0;
+        mp_return_to_title();
+    }
+    assert(!gauntlet_stage && !pc_session && mp.fighter==1);
+    pre_gauntlet=mp;gauntlet_start(2,8);mp_departure=0;mp_pc_round(100);
+    mp_life[0]=0;mp_pc_round(101);
+    assert(mp_outcome==3 && select_row(1)==-2);
+    mp_return_to_title();
+    assert(gauntlet_stage==1 && gauntlet_carry==20);
+    mp_cleanup();
+    pre_gauntlet=mp;gauntlet_start(3,20);
+    mp_departure=0; practice_cpu=(uintptr_t)fighters[1];gauntlet_partner=(uintptr_t)fighters[2];
+    assert(!mp_pc_hit(arena_host,(uintptr_t)status[2],0,28,0));
+    mp_pc_round(100);
+    assert(mp_pc_hit(arena_host,(uintptr_t)status[2],0,28,0)==28);
+    mp_pc_round(101);
+    assert(!mp_outcome && mp_life[1]==36);
+    assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,5,0)==0);
+    assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,36,0)==(int)status[1][0]);
+    mp_pc_round(102);assert(mp_outcome==2);
+    mp_cleanup();arena_host=0;soft_reset=0;mp=saved;
+}
 int main(void) {
     char err[128];
     assert(rmc_config_load(NULL, err, sizeof err));
@@ -976,6 +1034,7 @@ int main(void) {
         puts("Settings edition routes passed");
         return 0;
     }
+    test_gauntlet();
     menu_path();
     test_names();
     test_tutorial();

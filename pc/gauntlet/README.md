@@ -2,7 +2,7 @@
 
 The staged Windows room adds battle program `0x7e` to `ard/us/tt04.ard`. It spawns Larxene as the second boss. The Arena runtime supplies Marluxia through the usual opponent slot. All Preview 12 battle programs keep their original instructions, including the empty program 2. The other campaign room members match Preview 12 byte for byte.
 
-On entry to the final encounter, the runtime must select battle program `0x7e` in the disposable Arena save. Sandlot is world 2, room 4. Its battle program is the little-endian 16-bit field at save offset `0x32a`. The Windows menu and encounter controller still need to select this program and track both opponents.
+On entry to the final encounter, the Windows runtime selects battle program `0x7e` in the disposable Arena save. Sandlot is world 2, room 4. Its battle program is the little-endian 16-bit field at save offset `0x32a`. Choose Arena → Level 1 Gauntlet and select Start gauntlet. The Windows encounter controller tracks both bosses separately.
 
 To reproduce the staged room, run the following from the repository root with the full Windows Preview 12 ZIP and the native Arena Pack's room.
 

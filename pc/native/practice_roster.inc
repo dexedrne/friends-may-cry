@@ -45,7 +45,7 @@ static void roster_motion(RFighter *f,int bank,u64 frame){
 }
 static Fn4 original_motion;
 static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
-    if(practice) for(int i=0;i<2;i++)
+    if(practice && !gauntlet_stage) for(int i=0;i<2;i++)
         if(roster[i].actor && motion==roster[i].actor+0x158)return 1;
     return original_motion(motion,b,c,d);
 }
@@ -53,7 +53,7 @@ void practice_plan(void){
     rmc_hook(0x3c88c0,practice_motion,(void **)&original_motion);
 }
 int practice_horizontal(u64 actor,u64 delta){
-    if(!practice || mp_outcome || mp_departure || !actor || !delta)return 0;
+    if(!practice || gauntlet_stage || mp_outcome || mp_departure || !actor || !delta)return 0;
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
         if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE))continue;

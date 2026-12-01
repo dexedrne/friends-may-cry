@@ -39,6 +39,26 @@ static unsigned long long round_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
+enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
+static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
+static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
+static uintptr_t gauntlet_partner_slot,gauntlet_partner;
+static struct mp_settings pre_gauntlet;
+static void gauntlet_start(int stage,int hp){
+    mp_until=round_paused_at=0;
+    mp_seen_field=mp_outcome=mp_notice=mp_round=0;
+    gauntlet_stage=stage; gauntlet_carry=hp;
+    gauntlet_partner_hp=stage==GAUNTLET_STAGES?GAUNTLET_PARTNER_HP:0;
+    practice=pc_session=pc_arena=mp_departure=1;
+    mp.coop=mp_joined=mp.unlimited=mp.practice_time=0;
+    mp.level=2; mp.arena=gauntlet_fights[stage-1].arena;
+    mp_partner=mp.cpu=gauntlet_fights[stage-1].cpu;
+}
+static void gauntlet_seed(uintptr_t save){
+    wr8(save+0x24ff,1);
+    wr32(save+0x36e0,0);
+    if(gauntlet_stage==GAUNTLET_STAGES) wr16(save+0x32a,0x7e);
+}
 static char practice_names[64];
 #ifdef _WIN32
 #include <math.h>
@@ -88,7 +108,11 @@ void mp_pc_round(unsigned long long now){
     if(!mp_until){
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
         ++mp_round;
-        if(practice){
+        if(gauntlet_stage){
+            mp_until=~0ULL;
+            mp_life[0]=gauntlet_carry;
+            mp_life[1]=gauntlet_fights[gauntlet_stage-1].hp;
+        }else if(practice){
             mp_until=mp.level && mp.practice_time ? now+1000ULL*mp_seconds[mp.practice_time-1] : ~0ULL;
             mp_life[0]=mp_life[1]=PRACTICE_HP;
             practice_dummy_pinned=!mp.level;
@@ -96,6 +120,11 @@ void mp_pc_round(unsigned long long now){
             mp_until=now+1000ULL*mp_seconds[mp.time];
             mp_life[0]=mp_life[1]=mp_hp[mp.hp];
         }
+    }
+    if(gauntlet_stage){
+        if(mp_life[0]<=0) mp_outcome=3;
+        else if(!mp_life[1] && !gauntlet_partner_hp) mp_outcome=2;
+        return;
     }
     if(practice && !mp.level){
         if(mp_life[1]<=0) mp_life[1]=PRACTICE_HP;
@@ -195,11 +224,44 @@ void mp_update_guest_blade(uintptr_t owner){
     }
     if(guest_blade) wr32(guest_blade+0x4dc,2);
 }
+static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,uintptr_t host){
+    if(!host || !victim || damage<=0) return damage;
+    uintptr_t hero=rd64(host+0x5c0);
+    int cure=attack && rd8(attack+5)==1 && rd8(attack+4)==6;
+    if(mp_outcome) return 0;
+    if(cure && attacker==host && victim==hero){
+        int heal=GAUNTLET_MAX_HP-mp_life[0];
+        if(damage<heal) heal=damage;
+        if(mp_life[0]<=0) return 0;
+        mp_life[0]+=heal;
+        return heal;
+    }
+    if(cure) return 0;
+    int *life=NULL;
+    if(attacker==host){
+        if(practice_cpu && victim==rd64(practice_cpu+0x5c0)) life=&mp_life[1];
+        if(gauntlet_partner && victim==rd64(gauntlet_partner+0x5c0)) life=&gauntlet_partner_hp;
+    }else if(victim==hero && arena_memory(attacker,0x920,0)){
+        uintptr_t entry=rd64(attacker+0x918);
+        if((mp_life[1] && (attacker==practice_cpu || (entry && entry==mp_slot))) ||
+           (gauntlet_partner_hp && (attacker==gauntlet_partner || (entry && entry==gauntlet_partner_slot)))){
+            life=&mp_life[0];
+            if(gauntlet_stage==GAUNTLET_STAGES && damage>5) damage=5;
+        }
+    }
+    if(!life || !*life) return 0;
+    *life=damage>=*life?0:*life-damage;
+    int sheet_hp=(int)rd32(victim);
+    if(!*life && victim!=hero) return sheet_hp;
+    return damage<sheet_hp?damage:sheet_hp>1?sheet_hp-1:0;
+}
 int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,int lane){
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
+    if(gauntlet_stage && !mp_departure && !mp_until && damage>0) return 0;
     if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && damage<=0)) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
+    if(gauntlet_stage) return gauntlet_hit(attacker,victim,attack,damage,actors[0]);
     if(mp_joined){
         for(int side=0;side<2;side++){
             if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
@@ -391,7 +453,11 @@ static void draw_page(void) {
     for (int i = 0; i < 4; i++) {
         const char *s = "";
         if(page==MULTIPLAYER){
-            if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
+            if(mp_outcome && gauntlet_stage){
+                if(!i) snprintf(text,sizeof text,"%s",mp_outcome==3?"Defeated":gauntlet_stage==GAUNTLET_STAGES?"Gauntlet clear":"Fight won");
+                else if(i==1) snprintf(text,sizeof text,"%s",mp_outcome==3?"Retry gauntlet":gauntlet_stage==GAUNTLET_STAGES?"Return to title":"Next fight");
+                else text[0]=0;
+            }else if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
             else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
             if(mp_outcome && !i && !practice && (!mp_joined || guest_round_hp)){
                 size_t used=strlen(text);
@@ -621,6 +687,12 @@ static int select_row(int row) {
     }else if(page==MULTIPLAYER){
         if(mp_outcome){
             if(row<0){wr8(data_at(0xabac5a),1);return -2;}
+            if(gauntlet_stage && row==1){
+                gauntlet_next=mp_outcome==3?1:gauntlet_stage<GAUNTLET_STAGES?gauntlet_stage+1:0;
+                gauntlet_carry=gauntlet_next==1?GAUNTLET_MAX_HP:mp_life[0]+GAUNTLET_HEAL;
+                if(gauntlet_carry>GAUNTLET_MAX_HP) gauntlet_carry=GAUNTLET_MAX_HP;
+                wr8(data_at(0xabac5a),1);return -2;
+            }
             if(!mp_joined && row==1){mp_next_round();return -2;}
             return -1;
         }
@@ -652,9 +724,13 @@ static int select_row(int row) {
                         }
                         if(!ok || memcmp(arena_start,"KH2J\x3a\0\0\0",8)) feedback="Invalid arena data";
                     }
-                    if(!feedback && mp.screen!=MP_OPTIONS && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
+                    int offline=mp.screen==MP_OPTIONS || mp.screen==MP_GAUNTLET;
+                    if(!feedback && !offline && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
                     if(!feedback && mp.screen==MP_OPTIONS &&
                        (!roster_load(0,mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
+                    if(!feedback && mp.screen==MP_GAUNTLET){
+                        pre_gauntlet=mp; gauntlet_start(1,GAUNTLET_MAX_HP);return -2;
+                    }
                     if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
                 }
             }
@@ -874,6 +950,11 @@ static u64 open_menu(u64 id, u64 mode, u64 c, u64 d) {
     page = STOCK;
     return orig_open(id, mode, c, d);
 }
+static void mp_return_to_title(void){
+    int next=gauntlet_next,hp=gauntlet_carry;
+    mp_cleanup();
+    if(next) gauntlet_start(next,hp);
+}
 static Fn4 orig_theater_refresh;
 static u64 title_rows(u64 a,u64 b,u64 c,u64 d){
     (void)a; (void)b; (void)c; (void)d;
@@ -900,7 +981,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
     held = key;
     int menu_up = !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) && rd64(data_at(0xb1d5d8));
     int prepared=title_prepared_rows();
-    if(menu_up && mp_seen_field) mp_cleanup();
+    if(menu_up && mp_seen_field) mp_return_to_title();
     if(menu_up && (prepared==5 || title_has_extras())){
         wr32(data_at(0xb1d5f0),prepared);
         if(mp_departure){
@@ -918,6 +999,10 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             int axel_guest=!mp.coop && !practice && partner==2;
             uintptr_t blade_row=axel_guest?call4(0x3e0f10,0x872,0,0,0):0;
             if(!row || !ally || !model || (axel_guest && !blade_row)){mp_cleanup();return 0;}
+            if(gauntlet_stage==GAUNTLET_STAGES){
+                gauntlet_partner_slot=call4(0x3e0f10,practice_boss[12],0,0,0);
+                if(!gauntlet_partner_slot){mp_cleanup();return 0;}
+            }
             mp_slot=row;memcpy(mp_old_row,(void *)row,96);
             memcpy((void *)(row+4),(void *)(ally+4),92);
             memcpy((void *)(row+8),(void *)(model+8),64);
@@ -946,6 +1031,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);
             }
             memcpy((void *)save,arena_start,sizeof arena_start);
+            if(gauntlet_stage) gauntlet_seed(save);
             wr16(save+12,mp.coop?mp_room:mp_places[mp.arena]);
             look_reset();
             wr32(save+0x419c,0x46410000u|((mp.fighter==2?3:mp.fighter>=3?0:mp.fighter)<<9));
@@ -983,6 +1069,11 @@ static void mp_cleanup(void){
     if(mp_slot && mp_slot==call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0))
         memcpy((void *)mp_slot,mp_old_row,96);
     if(practice_player){memcpy((void *)(practice_player+8),practice_names,64);practice_player=0;}
+    if(gauntlet_stage) mp=pre_gauntlet;
+    gauntlet_stage=gauntlet_next=gauntlet_partner_hp=0;
+    gauntlet_partner=gauntlet_partner_slot=0;
+    mp_round=0;
+    mp_until=0;
     practice=practice_reset=0;practice_cpu=0;mp_slot=0;
     round_paused_at=0;
     pc_session=mp_seen_field=pc_arena=mp_outcome=mp_notice=mp_departure=0;
@@ -995,6 +1086,38 @@ static void mp_cleanup(void){
 int practice_live(uintptr_t);
 void practice_companion(uintptr_t,uintptr_t,char);
 int practice_mp(void){return practice && (mp.unlimited&2);}
+static uintptr_t practice_boss_actor(uintptr_t slot){
+    uintptr_t actor=rd64(data_at(0x2a171c8));
+    for(int k=0;actor && k<512;k++){
+        if(practice_live(actor) && call4(0x4ad270,rd32(actor+8),0,0,0)==slot) return actor;
+        u32 next=rd32(actor+0xa90);
+        actor=next?call4(0x4ad270,next,0,0,0):0;
+    }
+    return 0;
+}
+static void gauntlet_frame(uintptr_t host,unsigned long long now){
+    if(!practice_live(host)) return;
+    int first=!mp_until;
+    practice_cpu=(first || mp_life[1])?practice_boss_actor(mp_slot):0;
+    gauntlet_partner=gauntlet_partner_hp?practice_boss_actor(gauntlet_partner_slot):0;
+    if(first && (!practice_cpu || (gauntlet_partner_hp && !gauntlet_partner))) return;
+    if(first){
+        static const float starts[3][3][3]={
+            {{-1475,-12,-1050},{-500,-7,-1050}},
+            {{-1500,-12,100},{-300,-12,100}},
+            {{-1460,-12,-820},{-1000,-12,-1050},{-1350,-12,-600}}
+        };
+        const float (*at)[3]=starts[gauntlet_stage-1];
+        memcpy((void *)(host+0x670),at[0],12);
+        memcpy((void *)(practice_cpu+0x670),at[1],12);
+        roster_face(host,practice_cpu);roster_face(practice_cpu,host);
+        if(gauntlet_partner){memcpy((void *)(gauntlet_partner+0x670),at[2],12);roster_face(gauntlet_partner,host);}
+    }
+    mp_pc_round(now);
+    arena_gauge(rd64(host+0x5c0),mp_life[0],GAUNTLET_MAX_HP);
+    if(practice_cpu) arena_gauge(rd64(practice_cpu+0x5c0),mp_life[1],gauntlet_fights[gauntlet_stage-1].hp);
+    if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
+}
 int practice_frame(void){
     static unsigned frame,previous,blocked_buttons;
     if(!practice)return 0;
@@ -1005,14 +1128,8 @@ int practice_frame(void){
         return 1;
     }
     uintptr_t host=rd64(data_at(0x2a11100)),cpu=rd64(data_at(0x2a239b0));
-    if(mp.level && mp.cpu>=3){
-        cpu=rd64(data_at(0x2a171c8));
-        for(int k=0;cpu && k<512;k++){
-            if(call4(0x4ad270,rd32(cpu+8),0,0,0)==mp_slot)break;
-            u32 next=rd32(cpu+0xa90);
-            cpu=next && k<511?call4(0x4ad270,next,0,0,0):0;
-        }
-    }
+    if(gauntlet_stage){mp_seen_field=1;gauntlet_frame(host,now);return 1;}
+    if(mp.level && mp.cpu>=3) cpu=practice_boss_actor(mp_slot);
     if(!practice_live(host) || cpu==host || !practice_live(cpu)){
         mp_round_clock(now,0);
         return 1;
