@@ -153,7 +153,8 @@ int practice_horizontal(u64 actor,u64 delta){
     if(!practice || gauntlet_stage || mp_outcome || mp_departure || !actor || !delta)return 0;
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
-        if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE && f->bank!=R_GUARD && !f->dagger_followup))continue;
+        if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE && f->bank!=R_GUARD &&
+           !(f->shared_riku && ((f->bank>=0 && f->bank<R_GUARD) || f->bank==R_AIR)) && !f->dagger_followup))continue;
         float x=f->move_x,z=f->move_z;
         if(f->reversing && f->bank==R_DODGE)
             arena_reversal_delta(f->reversal_path,roster_float(actor+0x670),roster_float(actor+0x678),
@@ -168,7 +169,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
-    if(roster_picks[side]==MP_LARXENE && (f->bank<0 || f->bank>=3)) f->combo=0;
+    if((f->shared_riku || roster_picks[side]==MP_LARXENE) && (f->bank<0 || f->bank>=3)) f->combo=0;
     f->move_x=f->move_z=0;
     f->step_frame=frame;
     if(f->hurt_until){
@@ -181,7 +182,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(side==0 && f->bank>=0 && f->bank<3){
         if(key=='F' && frame<f->until) f->queued_attack=1;
         else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
-        linked=roster_picks[side]==MP_LARXENE && f->bank<2 && f->queued_attack && f->hit &&
+        linked=(f->shared_riku || roster_picks[side]==MP_LARXENE) && f->bank<2 && f->queued_attack && f->hit &&
                frame<f->until && frame>f->hit_frame && frame-f->hit_frame<=18;
         if(linked){
             disable_practice_contacts(actor,0);
@@ -217,6 +218,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     int air_attack=f->shared_riku && f->bank==R_JUMP && frame<f->jump_end && key=='F';
     if(air_attack || frame>=f->until){
         if(key=='V' && frame<f->next_reversal)key='.';
+        if(f->shared_riku && !linked && !f->hit) f->combo=0;
         int walking=key && strchr("WASD",key);
         int bank=air_attack?R_AIR:key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
@@ -235,7 +237,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
                 f->next_reversal=frame+24;
             }
             roster_face(actor,other);roster_motion(f,bank,frame);
-            f->dagger_followup=linked;
+            f->dagger_followup=linked && roster_picks[side]==MP_LARXENE;
             if(f->reversing) f->until=frame+12;
         }
         if(walking){
@@ -245,12 +247,13 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         }
     }
     int age=frame-f->start;
-    if(f->dagger_followup && !f->hit && age<(f->bank==1?44:10)){
+    int daggers=f->dagger_followup && !f->hit && age<(f->bank==1?44:10);
+    if(daggers || (f->shared_riku && f->bank>=0 && f->bank<2 && age<8)){
         float dx=roster_float(other+0x670)-roster_float(actor+0x670);
         float dz=roster_float(other+0x678)-roster_float(actor+0x678);
         float distance=hypotf(dx,dz);
-        if(distance>1 && distance<=240 && fabsf(roster_float(other+0x674)-roster_float(actor+0x674))<=85){
-            float scale=fminf(fmaxf(0,distance-55),16)/distance;
+        if(distance>(daggers?1:85) && distance<=(daggers?240:180) && fabsf(roster_float(other+0x674)-roster_float(actor+0x674))<=85){
+            float scale=fminf(fmaxf(0,distance-(daggers?55:85)),daggers?16:9)/distance;
             f->move_x=dx*scale; f->move_z=dz*scale;
             roster_face(actor,other);
         }

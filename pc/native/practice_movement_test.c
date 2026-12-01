@@ -184,12 +184,31 @@ int main(void){
     roster_step(0,a,b,'G',1015);
     roster_step(0,a,b,'.',1125);
     assert(roster[0].bank==R_IDLE);
+    reset_actors[0]=a;reset_actors[1]=b;
     assert(roster_load(0,15) && roster[0].shared_riku);
-    for(unsigned frame=1200;frame<=1308;frame++){
-        int key=(frame==1200 || frame==1209 || frame==1240)?'F':'.';
+    roster_set(b+0x670,roster_float(a+0x670)+150);
+    for(unsigned frame=1200;frame<=1270;frame++){
+        int key=(frame==1200 || frame==1209 || frame==1222)?'F':'.';
         roster_step(0,a,b,key,frame);
-        assert(roster[0].bank==(frame<1230?0:frame<1264?1:frame<1308?2:R_IDLE));
+        assert(roster[0].bank==(frame<1211?0:frame<1226?1:frame<1270?2:R_IDLE));
+        if(frame==1200){
+            assert(practice_horizontal(a,(uintptr_t)delta));
+            assert(delta[0]==9 && delta[2]==0);
+        }
+        if(frame==1208){
+            assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==0 && delta[2]==0);
+        }
+        if(frame==1210 || frame==1225){
+            wr16((uintptr_t)attacks[0]+2,128);
+            assert(roster_damage(0,(uintptr_t)attacks[0])==(frame==1210?4:5));
+        }
     }
+    roster_set(b+0x670,roster_float(a+0x670)+520);
+    roster_step(0,a,b,'F',1280);
+    assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==0 && delta[2]==0);
+    roster_step(0,a,b,'F',1288);
+    roster_step(0,a,b,'.',1310);
+    assert(roster[0].bank==0 && roster[0].start==1310);
     float floor=roster_float(a+0x674);
     roster_step(0,a,b,'J',1400);
     roster_step(0,a,b,'F',1408);
@@ -199,7 +218,8 @@ int main(void){
     assert(roster_damage(0,(uintptr_t)attacks[0])==0);
     for(unsigned frame=1409;frame<=1440;frame++) roster_step(0,a,b,'.',frame);
     assert(roster[0].bank==R_IDLE && roster_float(a+0x674)==floor);
-    reset_actors[0]=a;reset_actors[1]=b;
+    roster_step(0,a,b,'F',1441);
+    assert(roster[0].bank==0);
     assert(roster_load(0,MP_LARXENE));
     roster_set(b+0x670,roster_float(a+0x670)+150);
     roster_step(0,a,b,'F',1500);
