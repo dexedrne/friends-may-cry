@@ -305,6 +305,14 @@ static void test_four_rows(void) {
     assert(guest_command(&guest_pad,0,'.')=='V');
     guest_sample_defense(&guest_pad,arena_defense(0x4000,0));
     assert(guest_command(&guest_pad,0,'.')=='.');
+    guest_sample_shortcut(&guest_pad,1,1,'G');
+    guest_sample_buttons(&guest_pad,1,1);
+    guest_sample_defense(&guest_pad,'V');
+    assert(guest_command(&guest_pad,0,'D')=='D');
+    guest_sample_buttons(&guest_pad,0,0);
+    guest_sample_defense(&guest_pad,0);
+    guest_sample_defense(&guest_pad,'V');
+    assert(guest_command(&guest_pad,0,'.')=='V');
     pc_arena=1;
     mp_round_clock(100,0);
     assert(!mp_until && !mp_round);

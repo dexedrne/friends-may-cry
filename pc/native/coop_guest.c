@@ -399,12 +399,16 @@ void coop_guest_frame(void) {
     int room=mp_pc_room();
     int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
     int shortcut=arena && ((pad.wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER) || GetAsyncKeyState(VK_LSHIFT)<0);
-    int attack=focused && !shortcut && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState(arena?VK_RETURN:'F')<0);
+    int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState(arena?VK_RETURN:'F')<0);
     if(focused && field_ready && !mp_pc_result()){
-        guest_sample_buttons(&pad_state,!shortcut && ((pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0),attack);
+        int jump=(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0;
         char defense=arena_defense(pad.wButtons,pad.bRightTrigger);
         if(!defense && GetAsyncKeyState(VK_RSHIFT)<0) defense='G';
-        guest_sample_defense(&pad_state,shortcut?0:defense);
+        if(shortcut) guest_sample_shortcut(&pad_state,jump,attack,defense);
+        else {
+            guest_sample_buttons(&pad_state,jump,attack);
+            guest_sample_defense(&pad_state,defense);
+        }
     }else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
     sent=now;
