@@ -4161,13 +4161,22 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     }
     arena_result_peer_end=0;
     int result_fighter=mp.fighter,result_cpu=mp.cpu;
-    arena_watch=1; mp_guest=0; mp.fighter=0; mp.cpu=2; mp.rounds=2;
+    int old_result_hp[2]={arena_hp[0],arena_hp[1]};
+    arena_watch=1; mp_guest=0; mp.fighter=mp.cpu=2; mp.rounds=0;
+    arena_round=1; mp_result=3; arena_score[0]=0; arena_score[1]=1;
+    arena_hp[0]=0; arena_hp[1]=250;
+    encode_system_text(expected,"Fighter 2 wins\nAxel vs Axel\tHard\nKnockout\tHP 0 - 250\n\rB  Rematch\tA  Back to title");
+    if(kh_menu_text(panel,&portrait,&picker)!=2 || strcmp((const char *)panel,(const char *)expected))
+        kh_fatal(g,"spectator mirror must identify the winner and show HP in fighter order");
+    arena_hp[0]=12; arena_hp[1]=24;
+    mp.fighter=0; mp.rounds=2;
     arena_round=2; mp_result=3; arena_score[0]=0; arena_score[1]=2;
-    encode_system_text(expected,"Axel wins\nRound complete  2 / 3\tScore  0 - 2\nRoxas vs Axel\tHard\n\rB  Next round\tA  Back to title");
+    encode_system_text(expected,"Axel wins\nRound complete  2 / 3\tScore  0 - 2\nRoxas vs Axel\tHard\nTime up\tRound HP 12 - 24\n\rB  Next round\tA  Back to title");
     if(kh_menu_text(panel,&portrait,&picker)!=2 || picker || strcmp((const char *)panel,(const char *)expected))
         kh_fatal(g,"spectator next-round result fixture");
+    arena_hp[0]=24; arena_hp[1]=0;
     arena_round=3; mp_result=2; arena_score[0]=1;
-    encode_system_text(expected,"Axel wins\nMatch complete  3 / 3\tScore  1 - 2\nRoxas vs Axel\tHard");
+    encode_system_text(expected,"Axel wins\nMatch complete  3 / 3\tScore  1 - 2\nRoxas vs Axel\tHard\nKnockout\tRound HP 24 - 0");
     if(kh_menu_text(panel,&portrait,&picker)!=2 || picker || memcmp(panel,expected,strlen((const char *)expected)))
         kh_fatal(g,"spectator match winner must use the cumulative score");
     encode_system_text(expected,"\rB  Rematch\tA  Back to title");
@@ -4184,7 +4193,8 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     page=previous_page;
     faces_reversed=previous_swap;
     pad_family=previous_family;
-    fprintf(stderr,"spectator result fixture verified next round, cumulative winner, and rematch\n");
+    arena_hp[0]=old_result_hp[0]; arena_hp[1]=old_result_hp[1];
+    fprintf(stderr,"spectator result fixture verified mirror HP, timeout, cumulative winner, and rematch\n");
     arena_watch=0;
     practice=1; challenge_stage=2; mp_result=0;
     u64 saved_member=net_member;

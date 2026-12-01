@@ -1824,6 +1824,7 @@ int kh_menu_text(uint8_t text[KH_MENU_TEXT_SIZE],int *portrait,uint32_t *roster)
     }
     if(mp_result && mp_session){
         char summary[320];
+        const char *finish=arena_hp[0] && arena_hp[1]?"Time up":"Knockout";
         const char *confirm=face_button_prompt(ARENA_RESULT_ACCEPT),*back=face_button_prompt(ARENA_RESULT_BACK);
         if(mp_result==ARENA_JOIN_TIMEOUT){
             snprintf(summary,sizeof summary,"Join timed out\nCheck the invite code with your host.\n\r%s  Try again    %s  Cancel",
@@ -1865,16 +1866,16 @@ int kh_menu_text(uint8_t text[KH_MENU_TEXT_SIZE],int *portrait,uint32_t *roster)
                           mp_fighters[mp.cpu],mp_watch_difficulties[second].label);
             if(mp.rounds){
                 int automatic=!final && mp.watch_auto;
-                snprintf(summary,sizeof summary,"%s%s\n%s  %d / %d\tScore  %d - %d\n%s\n\r%s%s%s\t%s  Back to title",
+                snprintf(summary,sizeof summary,"%s%s\n%s  %d / %d\tScore  %d - %d\n%s\n%s\tRound HP %d - %d\n\r%s%s%s\t%s  Back to title",
                          name,wins,final?"Match complete":"Round complete",arena_round,mp.rounds+1,
-                         arena_score[0],arena_score[1],matchup,automatic?"":confirm,automatic?"":"  ",
+                         arena_score[0],arena_score[1],matchup,finish,arena_hp[0],arena_hp[1],automatic?"":confirm,automatic?"":"  ",
                          final?"Rematch":automatic?"Next round starts automatically":"Next round",back);
-            }else snprintf(summary,sizeof summary,"%s%s\n%s\n\r%s  Rematch\t%s  Back to title",name,wins,matchup,confirm,back);
+            }else snprintf(summary,sizeof summary,"%s%s\n%s\n%s\tHP %d - %d\n\r%s  Rematch\t%s  Back to title",
+                          name,wins,matchup,finish,arena_hp[0],arena_hp[1],confirm,back);
         }else if(!practice && arena_round){
             int total=mp.rounds+1,final=arena_round>=total;
             int winner=final?(arena_score[0]==arena_score[1]?4:arena_score[0]>arena_score[1]?2:3):mp_result;
             const char *name=winner==4?"Draw":winner==mp_guest+2?"You win":"Foe wins";
-            const char *finish=arena_hp[0] && arena_hp[1]?"Time up":"Knockout";
             const char *wait=arena_result_peer_end==ARENA_PEER_LEFT?"Opponent left":
                 arena_result_peer_end==ARENA_PEER_LOST?"Connection lost":
                 mp_guest?"Waiting for host":NULL;
