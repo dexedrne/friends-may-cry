@@ -44,9 +44,11 @@
 @expect area 4
 @wait frames 15
 +1 +1 B
-@wait frames 25
+@wait frames 12
 +1 +1 B
-@wait frames 105
+@wait frames 28
++1 +1 B
+@wait frames 86
 +1 +2 RT+X
 @wait frames 25
 +1 +2 LT+B

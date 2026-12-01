@@ -117,12 +117,15 @@ static void away_from(KCtx *g,u64 actor,u64 other,float speed,float *x,float *z)
     *x*=speed/length;
     *z*=speed/length;
 }
+static int larxene_followup(int side,const RFighter *f){
+    return !side && practice && roster_picks[side]==MP_LARXENE && f->linked && (f->bank==1 || f->bank==2);
+}
 static int roster_horizontal(u64 actor,u64 delta,KCtx *g){
     if(!kh_mp_arena_active() || mp_guest || mp_result || mp_departure) return 0;
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
         if(f->actor!=actor || f->recovering || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE &&
-           !(f->shared_riku && roster_attack_bank(f->bank)))) continue;
+           !(f->shared_riku && roster_attack_bank(f->bank)) && !larxene_followup(i,f))) continue;
         roster_set(g,delta,f->move_x);
         roster_set(g,delta+8,f->move_z);
         return 1;
@@ -249,12 +252,14 @@ static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
         }
     }
     int age=frame-f->start;
-    if(f->shared_riku && f->bank>=0 && f->bank<2 && age<8 && other){
+    /* Keep a confirmed dagger chain in reach through the authored contact window. */
+    int daggers=larxene_followup(side,f) && !f->hit && age<(f->bank==1?44:10);
+    if(other && (daggers || (f->shared_riku && f->bank>=0 && f->bank<2 && age<8))){
         float dx=roster_float(g,other+0x670)-roster_float(g,actor+0x670);
         float dz=roster_float(g,other+0x678)-roster_float(g,actor+0x678);
         float distance=hypotf(dx,dz);
-        if(distance>85 && distance<=180 && fabsf(roster_float(g,other+0x674)-roster_float(g,actor+0x674))<=85){
-            float scale=fminf(distance-85,9)/distance;
+        if(distance>(daggers?1:85) && distance<=(daggers?240:180) && fabsf(roster_float(g,other+0x674)-roster_float(g,actor+0x674))<=85){
+            float scale=fminf(fmaxf(0,distance-(daggers?55:85)),daggers?16:9)/distance;
             f->move_x=dx*scale;
             f->move_z=dz*scale;
             roster_face(g,actor,other);

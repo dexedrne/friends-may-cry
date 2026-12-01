@@ -2413,9 +2413,11 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     }
     if(damage>0 && before>0){
         RFighter *source=&roster[1-target];
-        if((source->shared_riku || roster_picks[1-target]==MP_HOODED_RIKU) && source->bank>=0 && source->bank<2){
+        int riku_link=source->shared_riku || roster_picks[1-target]==MP_HOODED_RIKU;
+        int larxene_link=target==1 && practice && roster_picks[0]==MP_LARXENE;
+        if((riku_link || larxene_link) && source->bank>=0 && source->bank<2){
             source->light_hit_at=frame;
-            if(source->bank==1 && source->linked && arena_hp[target]>0 && !duel_airborne(g,defender)){
+            if(riku_link && source->bank==1 && source->linked && arena_hp[target]>0 && !duel_airborne(g,defender)){
                 arena_guard[target].until=0;
                 arena_stagger_until[target]=frame+ARENA_HOODED_LINK_STAGGER;
             }

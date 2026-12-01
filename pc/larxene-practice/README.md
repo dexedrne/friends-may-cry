@@ -20,11 +20,13 @@ The diagram uses the raw animation poses in clip coordinates, including their tr
 
 ## Playable Practice replay
 
-On iPhone, open Arena → Practice, select the player row and choose Larxene. In the native headless replay, a single Attack started her opener at frame 647. KH2 reported attack ID 1847 and the dummy fell from 360 to 356 HP. A second tap during the opener started the next swing at frame 707. That swing missed in this run. The dummy recorded one hit and recovered to 360. R2 + Square then started Reversal at frame 781, and L2 + Circle started Light Dash at frame 809. [Replay inputs](../../verification/larxene-combo-dummy.route).
+On iPhone, open Arena → Practice, select the player row and choose Larxene. From Close spacing, tap Attack three times to queue both follow-ups. When a hit connects, the next queued swing turns and steps toward an opponent sliding out of reach. A missed opener gets ordinary recovery.
+
+The native replay recorded KH2 attack IDs 1847, 1848 and 1920 on frames 666, 704 and 705. The dummy’s HP fell from 360 to 356, 352 and 348 before recovery. Repeating the attack inputs from Dash Range (520 units) produced no damage. [Close-spacing replay inputs](../../verification/larxene-combo-dummy.route).
 
 ## Next playtest
 
-Play Larxene against the Combo Dummy at both starting distances. Check whether each dagger reaches the target when its hit window opens, whether a follow-up can be queued, and when Guard becomes available after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.
+On the phone, check whether each dagger visually meets the target when its hit window opens and when Guard becomes available after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.
 
 ## Birth by Sleep prototype idea
 
