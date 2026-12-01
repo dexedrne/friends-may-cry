@@ -77,16 +77,19 @@ int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
         unsigned speed=fminf(3,(magnitude-8000)/6200);
         dir=0x80 | (speed<<4) | heading;
     }
-    int key=buttons&0x200?'L':buttons&0x4000?(buttons&0x100?'U':'E'):
-            buttons&0x100?(dir=='.'?'G':'E'):buttons&0x8000?'T':
-            buttons&0x2000?'F':buttons&0x1000?'J':dir;
+    int key=dir;
     int uses_tech=arena_roster_tech(mp_guest?mp_pick:mp.fighter,mp_guest!=0);
-    if(uses_tech){
+    if(!(buttons&0x100)){
+        if(buttons&0x4000) key=dir=='.'?'G':'E';
+        else if(buttons&0x8000) key=*rt>=128?'L':'T';
+        else if(buttons&0x2000) key='F';
+        else if(buttons&0x1000) key='J';
+    }
+    if(uses_tech && !(buttons&0x100)){
         if((buttons&0x4000) && *rt>=128){ key='V'; *rt=0; }
-        else if(buttons&(0x4000|0x100)) key='G';
-        else if((buttons&0x2000) && *lt>=128){ key='H'; *lt=0; }
-        else if((buttons&0x2000) && *rt>=128){ key='U'; *rt=0; }
-        else if((buttons&0x8000) && *rt>=128){ key='L'; *rt=0; }
+        else if(key=='F' && *lt>=128){ key='H'; *lt=0; }
+        else if(key=='F' && *rt>=128){ key='U'; *rt=0; }
+        else if(key=='L') *rt=0;
         if(mp_guest && atomic_load(&guest_controls)) guest_queue_press(atomic_load(&guest_pad),key,1);
     }else if(key=='F' && roster_local_attack_buffer(mp.fighter)){
         if(*lt>=128){ key='H'; *lt=0; }

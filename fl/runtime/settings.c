@@ -2450,7 +2450,7 @@ void kh_touch_pvp_pad(KCtx *g,u64 frame,u16 *buttons,u8 *lt,u8 *rt){
     *buttons&=~0x6100u;
     *lt=action==KH_TOUCH_DASH?255:0;
     *rt=action==KH_TOUCH_REVERSAL?255:0;
-    *buttons|=action==KH_TOUCH_DASH?0x2000:action==KH_TOUCH_GUARD?0x4100:0x4000;
+    *buttons|=action==KH_TOUCH_DASH?0x2000:0x4000;
 }
 static void arena_touch_controls_frame(KCtx *g){
     int controls=0;

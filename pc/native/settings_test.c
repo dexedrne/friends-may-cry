@@ -335,6 +335,10 @@ static void test_four_rows(void) {
     mp_until=0;
     mp_pc_round(1000);
     assert(!practice_dummy_released());
+    assert(practice_action(0x0200,'.',0)=='.' && practice_action(0x2200,'.',0)=='F');
+    assert(practice_action(0x4100,'W',255)=='W' && practice_action(0x2100,'.',0)=='.');
+    assert(practice_action(0x4000,'W',0)=='E' && practice_action(0x4000,'W',255)=='V');
+    assert(practice_action(0x8000,'.',255)=='L');
     assert(practice_action(0x2000,'.',0)=='F' && practice_action(0x1000,'.',0)=='J');
     unsigned blocked=0;
     assert(practice_reset_buttons(0x2180,1,&blocked)==0x80);

@@ -27,10 +27,10 @@ static inline void practice_set_gap(float positions[2][3], int dash_range){
     dummy[2]=player[2]+dz*scale;
 }
 static inline int practice_action(unsigned buttons,int direction,unsigned rt){
+    if(buttons&0x100) return direction; /* L1 opens campaign shortcuts. */
     char defense=arena_defense(buttons,rt);
-    if(defense) return defense;
-    return buttons&0x200?'L':buttons&0x100?(direction=='.'?'G':'E'):
-           buttons&0x8000?'T':buttons&0x2000?(rt>=128?'U':'F'):buttons&0x1000?'J':direction;
+    if(defense) return defense=='G' && direction!='.'?'E':defense;
+    return buttons&0x8000?(rt>=128?'L':'T'):buttons&0x2000?(rt>=128?'U':'F'):buttons&0x1000?'J':direction;
 }
 static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigned *blocked){
     /* Face buttons and bumpers must be released before starting a new attempt. */

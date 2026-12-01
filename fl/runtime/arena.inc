@@ -3038,8 +3038,8 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             if(atomic_load(&roster_pad)!='.') kh_fatal(g,"Releasing L1 fired Riku's held Triangle");
             kh_input_host_pad_set(0x8100,0,0,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
-            if(atomic_load(&roster_pad)!='G' || (guest && atomic_exchange(&guest_action_pending,0)!='G'))
-                kh_fatal(g,"Riku appearance %d lost fresh L1 Guard, phase %d seat %d",mp.fighter,phase,guest);
+            if(atomic_load(&roster_pad)!='.' || atomic_exchange(&guest_action_pending,0))
+                kh_fatal(g,"Riku appearance %d treated L1 as a combat action, phase %d seat %d",mp.fighter,phase,guest);
             kh_input_host_pad_set(0,0,0,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
             kh_input_host_pad_set(0x8000,0,0,0,0,0,0);
