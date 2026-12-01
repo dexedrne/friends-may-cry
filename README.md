@@ -12,7 +12,7 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 The Windows ZIP includes the Versus guest shortcut fix. Releasing L1 with a shortcut held requires a fresh press for attack, jump, Guard or Reversal.
 
-In Preview 18, pressing **Square / X** makes the Versus guest face the opponent and hold position through Guard. Axel raises his chakram using the campaign Guard animation. [Compare Axel’s Guard poses](verification/axel-guest-guard.png). Hold **R2 / RT** first, then press **Square / X** for Reversal. In custom roster Practice, Reversal steps sideways and you can attack after 12 frames. Moving dodge steps away. Windows Arena credits weapon hits from either hand while the weapon belongs to the fighter.
+In Windows Versus, pressing **Square / X** makes the Versus guest face the opponent and hold position through Guard. Preview 19 aligns Axel’s chakram with his posed glove during Guard and all six campaign combo attacks. [Compare Axel’s Guard poses](verification/axel-guest-guard.png). Hold **R2 / RT** first, then press **Square / X** for Reversal. In custom roster Practice, Reversal steps sideways and you can attack after 12 frames. Moving dodge steps away. Windows Arena credits weapon hits from either hand while the weapon belongs to the fighter.
 
 Windows menu and combat tests cover HP carryover, retry, incoming damage, and defeating the final bosses in either order. A native gameplay replay cleared the exact Sandlot encounter and returned to the title screen with 4 HP. A hands-on Windows run is still pending.
 
@@ -25,7 +25,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** to play as Roxas, Xion, or Axel. Open **Arena** on the title screen for Level 1 Gauntlet, Practice, Combo Dummy, or Network Versus setup. Offline practice has 20 fighter selections.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `99c200737701fd396335c69e048f0d550a987c6abba7c11ec8940d2a94e989f7`.
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The OpenKH ZIP SHA-256 is `78140da6aa7b05687f2fcc297450543c89bb6783d24b6a74d171ee273ebc7675`.
 
 ### Try Network Versus on a LAN
 
