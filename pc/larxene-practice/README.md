@@ -12,6 +12,12 @@ Larxene is the next fighter to develop after the core six. Her playable Windows 
 
 For Windows Preview 21, replace `roster/B_EX400.bin` in the installed mod with the file in this directory, then rebuild in OpenKH.
 
+## Dagger contacts
+
+All 14 contact records match the attack IDs, hit windows, bones and shapes in the released Windows motion bank and model. The opener activates two spheres on bone 171 from frames 20–42. The second swing starts on bone 96 at frames 8–28, then enables bones 96, 110 and 171 at frames 34–44. The launcher uses bone 171 first and bone 110 second. One swing awards damage once even when several spheres touch the target.
+
+The diagram uses the raw animation poses in clip coordinates, including their travel. Actual reach also depends on KH2's actor movement and the opponent's hurtboxes. [View the three ground attacks](../../verification/larxene-ground-contacts.png).
+
 ## Next playtest
 
 Play Larxene against the Combo Dummy at both starting distances. Check whether each dagger reaches the target when its hit window opens, whether a follow-up can be queued, and when Guard becomes available after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.
