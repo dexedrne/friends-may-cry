@@ -4,7 +4,7 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-[Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). Preview 8 synchronizes both Versus health bars at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
+[Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). Preview 9 lets the guest see both fighters turn and play their current combat animations. Use the updated relay on the host. Both Versus health bars synchronize at 40, 80, 120, and 360 HP. Results show final HP in host–guest order. Pressing Attack at range starts Light Dash for a Windows Versus guest. Press Attack again at close range for the ground or aerial combo. B attacks, A jumps, Square guards and R2 + Square triggers Reversal. In custom Practice, moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps and Right Shift guards. Install the same playtest ZIP on both PCs for Network Versus.
 
 ## Install with OpenKH
 
@@ -17,7 +17,7 @@ This is a Steam PC preview. Windows gameplay and live multiplayer still need a h
 
 ### Try Network Versus on a LAN
 
-1. On one PC with Python 3, download [relay.py](https://raw.githubusercontent.com/dexedrne/friends-may-cry/main/pc/net/relay.py). Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
+1. On one PC with Python 3, copy `relay.py` from the playtest ZIP or download [relay.py](https://raw.githubusercontent.com/dexedrne/friends-may-cry/main/pc/net/relay.py). Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
 2. On **each** PC, close the game and Mods Manager. In PowerShell, set `$env:KHNMC_COOP_RELAY = "192.168.1.40"` using the same address. Launch Mods Manager from that PowerShell window so the game inherits the setting. Build and run the mod.
 3. On the host, open **Arena → Network Versus**, choose a fighter and rules, then **Host / Join → Host arena**. Share the 16-digit invite. The second player chooses a fighter, opens **Join by code**, and enters the invite. Choose **Enter arena** on both PCs.
 
