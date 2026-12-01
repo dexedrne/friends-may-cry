@@ -2,7 +2,12 @@
 #include "tweaks_game.h"
 #include "multiplayer.h"
 
-typedef struct { int wButtons,sThumbLX,sThumbLY,bRightTrigger,bLeftTrigger; } XINPUT_GAMEPAD;
+#include <windows.h>
+#include <xinput.h>
+static short keys[256];
+#define GetAsyncKeyState(key) keys[(unsigned)(key)]
+#include "controller.h"
+#undef GetAsyncKeyState
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
 FILE *open_packed(const char *name){
     if(!strcmp(name,"roster/B_EX400.bin")) return fopen("../larxene-practice/roster/B_EX400.bin","rb");
@@ -116,6 +121,34 @@ int main(void){
     uintptr_t a=(uintptr_t)player,b=(uintptr_t)opponent;
     float delta[3]={0,7,0};
     int square=0,attack_press=0;
+    XINPUT_GAMEPAD keyboard={.sThumbLX=16000};
+    practice_keyboard(&keyboard);
+    assert(practice_key(keyboard,&square,&attack_press)=='D');
+    keys['W']=-1;
+    practice_keyboard(&keyboard);
+    assert(practice_key(keyboard,&square,&attack_press)=='W');
+    keys[VK_RETURN]=keys[VK_LCONTROL]=-1;
+    practice_keyboard(&keyboard);
+    assert(practice_key(keyboard,&square,&attack_press)=='H');
+    assert(practice_key(keyboard,&square,&attack_press)=='W');
+    memset(keys,0,sizeof keys);
+    keyboard=(XINPUT_GAMEPAD){0};
+    keys[VK_RSHIFT]=keys[VK_RCONTROL]=-1;
+    practice_keyboard(&keyboard);
+    assert(practice_key(keyboard,&square,&attack_press)=='V');
+    const int basic_keys[]={VK_RETURN,VK_SPACE,VK_RSHIFT,'Q'};
+    for(unsigned i=0;i<sizeof basic_keys/sizeof *basic_keys;i++){
+        memset(keys,0,sizeof keys);
+        keys[basic_keys[i]]=-1;
+        keyboard=(XINPUT_GAMEPAD){0};
+        square=attack_press=0;
+        practice_keyboard(&keyboard);
+        assert(practice_key(keyboard,&square,&attack_press)=="FJGT"[i]);
+    }
+    keys['R']=keys[VK_RCONTROL]=-1;
+    practice_keyboard(&keyboard);
+    assert((keyboard.wButtons&0x80) && practice_key(keyboard,&square,&attack_press)=='L');
+    square=0;
     XINPUT_GAMEPAD pad={.wButtons=0x4000};
     assert(practice_key(pad,&square,&attack_press)=='G');
     pad.bRightTrigger=255;

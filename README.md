@@ -8,6 +8,8 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 On a fighter row, use LB and RB or F1 and F2 to browse in either direction. Returning from Network Versus restores your Practice fighter and arena. If joining fails, you can retry with your selected guest fighter.
 
+**Windows source builds after Preview 30** support keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
+
 Axel opens his ground combo with a close strike and throws the chakram on the next attack. An extended chain returns to the close strike. In the first Level 1 Gauntlet fight, enemy Axel can deal up to 5 damage per hit against your 20 HP.
 
 In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. After a successful block, press Attack on the next frame to counter.

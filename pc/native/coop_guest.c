@@ -447,9 +447,7 @@ void coop_guest_frame(void) {
             reported=now;
         }
     }
-    DWORD foreground=0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
-    int focused=foreground==GetCurrentProcessId();
+    int focused=game_window_focused();
     XINPUT_GAMEPAD pad=focused?read_pad():(XINPUT_GAMEPAD){0};
     int arena=mp_pc_arena();
     int room=mp_pc_room();
@@ -473,8 +471,7 @@ void coop_guest_frame(void) {
     memcpy(command+22,&wire,4);
     char direction='.';
     if(focused){
-        for(const char *key="WASD";*key;key++)
-            if(GetAsyncKeyState(*key)<0){direction=*key;break;}
+        direction=keyboard_direction();
         if(direction=='.'){
             if(abs(pad.sThumbLX)>8000 && abs(pad.sThumbLX)>=abs(pad.sThumbLY)) direction=pad.sThumbLX>0?'D':'A';
             else if(abs(pad.sThumbLY)>8000) direction=pad.sThumbLY>0?'W':'S';

@@ -1204,6 +1204,7 @@ int practice_frame(void){
     practice_cpu=cpu;
     ++frame;
     XINPUT_GAMEPAD pad=read_pad();
+    if(mp_is_boss(mp.fighter) && game_window_focused()) practice_keyboard(&pad);
     unsigned reset=pad.wButtons&0x80;
     int reset_now=practice_reset || (reset && !previous);
     if(!mp_until){
