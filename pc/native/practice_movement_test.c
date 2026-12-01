@@ -20,8 +20,23 @@ static u64 refill_mp(u64 sheet,u64 b,u64 c,u64 d){
     return 0;
 }
 static uintptr_t weapon_objects[3];
+static u32 spells[3][4]={{8,1,0,6},{9,5,0,7},{10,0,0,0}};
+static unsigned char spell_vms[3][0x68];
+static uintptr_t spell_head=(uintptr_t)&spells[0];
+static unsigned spells_cancelled;
+static u64 cancel_spell(u64 task,u64 release,u64 c,u64 d){
+    assert(release==1 && !c && !d);
+    if(task==(uintptr_t)&spells[0]) spells_cancelled|=1;
+    else {assert(task==(uintptr_t)&spells[2]); spells_cancelled|=2;}
+    memset((void *)task,0,sizeof spells[0]);
+    return 0;
+}
 static u64 decode_owner(u64 id,u64 b,u64 c,u64 d){
-    assert(id>=3 && id<=5 && !b && !c && !d);
+    assert(!b && !c && !d);
+    if(!id)return 0;
+    if(id>=8 && id<=10)return (uintptr_t)spell_vms[id-8];
+    if(id==6 || id==7)return (uintptr_t)&spells[id-5];
+    assert(id>=3 && id<=5);
     return (uintptr_t)&weapon_objects[id-3];
 }
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
@@ -62,6 +77,8 @@ static void play(u64 motion,int bank,float start,float blend){
     else assert(bank>=1024);
 }
 unsigned char *rmc_site(unsigned id){
+    if(id==0x2a23a70)return (void *)&spell_head;
+    if(id==0x3c5030)return (void *)cancel_spell;
     if(id==0x3c20c0)return (void *)refill_mp;
     if(id==0x4ad270)return (void *)decode_owner;
     if(id==0x4ad240)return (void *)actor_id;
@@ -130,6 +147,9 @@ int main(void){
         wr32(sheet+0x184,80+20*i);
         wr64(sheet+0x1bc,0x123456789abcdefULL);
     }
+    wr64((uintptr_t)spell_vms[0]+0x60,a);
+    wr64((uintptr_t)spell_vms[1]+0x60,(uintptr_t)&weapon_objects[2]);
+    wr64((uintptr_t)spell_vms[2]+0x60,b);
     reset_combo_dummy(a,b);
     assert(mp_refills==2);
     for(int i=0;i<2;i++){
@@ -141,6 +161,7 @@ int main(void){
     wr32((uintptr_t)sheets[0]+0x1c0,1);
     practice_refill_mp((uintptr_t)sheets[0]);
     assert(mp_refills==3 && !rd64((uintptr_t)sheets[0]+0x1bc));
+    assert(spells_cancelled==3 && spells[1][1]==5);
     assert(reset_steps[0]==4 && reset_steps[1]==4);
     assert(rd32((uintptr_t)attacks[0]+8)==0x140 && rd32((uintptr_t)attacks[1]+8)==0x140);
     assert(rd32((uintptr_t)attacks[2]+8)==0x140 && rd32((uintptr_t)attacks[3]+8)==0x140);

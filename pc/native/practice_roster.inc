@@ -61,6 +61,14 @@ static void reset_combo_dummy(u64 player,u64 dummy){
             /* Disable fighter contact while the spell finishes using its attack object. */
             wr32(hit+8,flags|0x40);
     }
+    /* Stop the caster's pending spell scripts before they can create fresh contacts. */
+    for(u64 task=rd64(data_at(0x2a23a70));task;){
+        u64 next=call4(0x4ad270,rd32(task+0xc),0,0,0);
+        u64 vm=call4(0x4ad270,rd32(task),0,0,0);
+        u64 caster=vm?rd64(vm+0x60):0;
+        if(caster==player || caster==dummy) call4(0x3c5030,task,1,0,0);
+        task=next;
+    }
     u64 actors[]={player,dummy};
     for(int i=0;i<2;i++){
         u64 actor=actors[i];

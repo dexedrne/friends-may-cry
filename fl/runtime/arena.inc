@@ -859,6 +859,19 @@ static void arena_cancel_fight_actions(KCtx *g,u64 host,u64 member){
     }
 }
 
+static void arena_cancel_spells(KCtx *g,u64 player,u64 opponent){
+    KCtx call=*g;
+    for(u64 task=rd64(g,GS_BASE+0x2a23a70);task;){
+        u64 next=kh_call(&call,GS_BASE+0x4ad270,rd32(g,task+0xc),0,0,0);
+        /* Child spells inherit the caster in the script VM. Their task owner can be empty. */
+        u64 vm=kh_call(&call,GS_BASE+0x4ad270,rd32(g,task),0,0,0);
+        u64 caster=vm?rd64(g,vm+0x60):0;
+        if(caster && (caster==player || caster==opponent))
+            kh_call(&call,GS_BASE+0x3c5030,task,1,0,0);
+        task=next;
+    }
+}
+
 static void arena_cancel_items(KCtx *g,u64 player,u64 opponent){
     const u64 head=GS_BASE+0x2ae75b0,tail=GS_BASE+0x2ae75b8;
     KCtx lookup=*g;
@@ -1811,6 +1824,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
             arena_cancel_items(g,host,member);
         }
         if(practice_reset){
+            if(arena_combo_dummy()) arena_cancel_spells(g,host,member);
             arena_require_fresh_input(ARENA_COMBAT_BUTTONS|0x8100u);
             atomic_store(&arena_evade_pressed,0);
             atomic_store(&arena_reversal_pressed,0);
