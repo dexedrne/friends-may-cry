@@ -172,13 +172,15 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
-    if((key!='F' && !(network_guest && arena && queued_attack)) ||
-       host_tick-last_attack<45 || !rd64(actor+0x4a0)) return;
+    int manual_dash=network_guest && arena && key=='H';
+    if(manual_dash) queued_attack=0;
+    if((!manual_dash && key!='F' && !(network_guest && arena && queued_attack)) ||
+       (!manual_dash && host_tick-last_attack<45) || !rd64(actor+0x4a0)) return;
     if(network_guest && arena){
         float dx,dz;
         if(dash_frames || guest_action_locked(actor)) return;
         queued_attack=0;
-        if(!dash_recovery && guest_dash_motion(actor,host,1,&dx,&dz)){
+        if(!dash_recovery && guest_dash_motion(actor,host,!manual_dash,&dx,&dz)){
             dash_frames=GUEST_DASH_FRAMES;
             dash_recovery=GUEST_DASH_RECOVERY;
             ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
@@ -186,6 +188,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
             return;
         }
     }
+    if(manual_dash) return;
     static _Alignas(16) unsigned char target[32];
     call4(0x3bda50,target,0,0,0);
     call4(0x3bee60,target,host,0,0);
@@ -233,7 +236,7 @@ static void host_frame(SOCKET link,const char *header){
         if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
-           !p[30] || !strchr(mp_pc_arena()?"WASD.FJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
+           !p[30] || !strchr(mp_pc_arena()?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             mp_round_clock(now,p[30]!='?');
             if(p[30]!='?' && !mp_pc_result()){
@@ -425,7 +428,8 @@ void coop_guest_frame(void) {
         if(!defense && GetAsyncKeyState(VK_RSHIFT)<0) defense='G';
         if(shortcut) guest_sample_shortcut(&pad_state,jump,attack,defense);
         else {
-            guest_sample_buttons(&pad_state,jump,attack);
+            char action=attack?(pad.bLeftTrigger>=128 && !defense?'H':'F'):0;
+            guest_sample_buttons(&pad_state,jump,action);
             guest_sample_defense(&pad_state,defense);
         }
     }else pad_state=(struct guest_pad){0};

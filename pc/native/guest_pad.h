@@ -12,7 +12,7 @@ static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attac
         pad->jump_pending=1;
     }
     pad->jump_down=jump;
-    if(attack && !pad->attack_down) pad->attack_pending=1;
+    if(attack && !pad->attack_down) pad->attack_pending=attack;
     pad->attack_down=attack;
 }
 
@@ -41,9 +41,10 @@ static inline char guest_command(struct guest_pad *pad,int attack,char direction
         pad->jump_pending=0;
         return 'J';
     }
-    if(pad->attack_pending || attack){
+    if(pad->attack_pending){
+        char action=pad->attack_pending;
         pad->attack_pending=0;
-        return 'F';
+        return action;
     }
-    return direction;
+    return attack?'F':direction;
 }
