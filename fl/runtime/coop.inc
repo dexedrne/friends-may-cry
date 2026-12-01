@@ -1362,7 +1362,14 @@ void f_3b7ca0(KCtx *g){
             return;
         }
     }
-    if(arena_combo_dummy() && actor==net_member && practice_combo_active) return;
+    if(arena_combo_dummy() && actor==net_member && practice_combo_active){
+        /* Passive Roxas uses his roll as a hit reaction. Keep the impact knockback but discard the roll's travel. */
+        if(mp.level==MP_COMBO_DUMMY && mp_peer==0 && rd32(g,actor+0x184)==ARENA_GUEST_ROLL_MOTION){
+            wr32(g,KH_RAX(g),0);
+            wr32(g,KH_RAX(g)+8,0);
+        }
+        return;
+    }
     if(roster_horizontal(actor,KH_RAX(g),g)) return;
     if(!coop_actor || actor!=coop_actor || actor!=rd64(g,GS_BASE+0x2a239b0) ||
        actor==rd64(g,GS_BASE+0x2a11100) || coop_place!=rd16(g,GS_BASE+0x717008) ||
