@@ -49,8 +49,11 @@ static void reset_combo_dummy(u64 player,u64 dummy){
     u32 dummy_id=call4(0x4ad240,dummy,0,0,0);
     for(u64 hit=call4(0x3cfe90,0,0,0,0);hit;hit=call4(0x3cfe90,hit,0,0,0)){
         u32 owner=rd32(hit+0xc);
-        if(owner && (owner==player_id || owner==dummy_id))
-            wr32(hit+8,rd32(hit+8)|0x800);
+        u32 flags=rd32(hit+8);
+        if(!owner || (flags&0x800)) continue;
+        if(owner==player_id || owner==dummy_id ||
+           player_weapon_hit(player,call4(0x4ad270,owner,0,0,0)))
+            wr32(hit+8,flags|0x800);
     }
     u64 actors[]={player,dummy};
     for(int i=0;i<2;i++){

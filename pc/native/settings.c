@@ -65,6 +65,7 @@ static char practice_names[64];
 #include <math.h>
 #include "controller.h"
 FILE *open_packed(const char *);
+static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 #include "practice_roster.inc"
 #endif
 static unsigned char mp_old_row[96],mp_old_blade_names[64];
