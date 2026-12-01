@@ -30,6 +30,8 @@ Once Larxene returns to idle or enters Guard, the next Attack starts with the op
 
 In Hard Practice against Roxas, press Square as he starts a swing to block it. Use R2 + Square on his next windup to reverse. In the native controller replay, Guard blocked on frame 832 and Reversal avoided contact on frame 874. Larxene kept all 360 HP. [Replay the two defenses](../../verification/larxene-spar-defense.route).
 
+A successful Guard also leaves Larxene free to attack on the next frame in Windows Practice. Press B to start the opener and tap B twice more to queue her dagger follow-ups. In the native Hard Roxas replay, all three attacks landed after a block. Larxene finished at 360 HP and Roxas at 348 HP. [Guard into dagger combo replay](../../verification/larxene-guard-counter.route)
+
 ## Next playtest
 
 On the phone, check whether each dagger visually meets the target when its hit window opens and whether Guard feels responsive after the finisher. Verify idle stance, hand alignment and lightning recovery on hardware before promoting her into the campaign roster.

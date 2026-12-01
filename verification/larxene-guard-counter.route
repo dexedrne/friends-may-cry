@@ -1,0 +1,56 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 4500
+@wait arena-opponent-windup timeout 2400
++1 +3 X
+@wait frames 4
++1 +1 B
+@wait frames 12
++1 +1 B
+@wait frames 28
++1 +1 B
+@wait frames 35
+@expect not arena-result

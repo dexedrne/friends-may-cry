@@ -6,7 +6,7 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download Windows Arena Preview 24 for OpenKH](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
 
-In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. In Level 1 Gauntlet, each hit from the opening Axel boss deals at most 12 of your starting 20 HP.
+In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. After a successful block, press Attack on the next frame to counter. In Level 1 Gauntlet, each hit from the opening Axel boss deals at most 12 of your starting 20 HP.
 
 B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still for an eight-frame Guard. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
 

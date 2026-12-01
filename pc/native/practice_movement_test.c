@@ -355,7 +355,11 @@ int main(void){
     assert(roster_damage(0,(uintptr_t)attacks[0])==4 && !roster_damage(0,(uintptr_t)attacks[0]));
     roster_step(0,a,b,'G',1559);
     assert(roster[0].bank==R_GUARD && !roster[0].dagger_followup);
+    roster_step(0,a,b,'G',1594);
+    roster_step(0,a,b,'.',1599);
+    assert(roster_blocks(&roster[0]) && roster_blocks(&roster[0]));
     roster_step(0,a,b,'F',1600);
+    assert(roster[0].bank==0 && !roster_blocks(&roster[0]));
     roster_step(0,a,b,'F',1608);
     roster_step(0,a,b,'.',1659);
     assert(roster[0].bank==0);

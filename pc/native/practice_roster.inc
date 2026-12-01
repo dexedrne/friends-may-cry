@@ -157,6 +157,7 @@ static int roster_blocks(RFighter *f){
     if(f->bank!=R_GUARD || f->step_frame>=f->guard_until) return 0;
     /* Contacts from the same swing can arrive more than once this frame. */
     f->guard_until=f->step_frame+1;
+    f->until=f->guard_until;
     return 1;
 }
 static void roster_hurt(RFighter *f){
