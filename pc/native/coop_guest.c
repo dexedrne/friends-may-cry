@@ -8,6 +8,7 @@
 #include <math.h>
 #include "tweaks_game.h"
 #include "controller.h"
+#include "guest_pad.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
 static int live_replica(uintptr_t actor) {
@@ -65,6 +66,10 @@ static void release_duel(void){
     duel_actor=0;
 }
 
+static int duel_airborne(uintptr_t actor){
+    return (u8)call4(0x3ba9a0,actor,0,0,0) || (rd32(actor+0x18c)&0x40);
+}
+
 static void duel_input(uintptr_t host,uintptr_t actor,char key){
     uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
     if(!row) return;
@@ -75,12 +80,24 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key){
         last_attack=host_tick-45;
     }
     wr32(actor+0x4dc,2);
+    int arena=mp_pc_arena();
+    if(key=='J' && arena){
+        unsigned motion=rd32(actor+0x184);
+        if((motion>=10 && motion<=19) || (motion>=201 && motion<=206) ||
+           duel_airborne(actor)) return;
+        ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,140.f);
+        call4(0x3b4da0,actor,0x14,0,0);
+        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
+        return;
+    }
     if(key!='F' || host_tick-last_attack<45 || !rd64(actor+0x4a0)) return;
     static _Alignas(16) unsigned char target[32];
     call4(0x3bda50,target,0,0,0);
     call4(0x3bee60,target,host,0,0);
     call4(0x1b8070,actor,1,target,0);
-    call4(0x3cae60,actor+0x390,mp_pc_arena()?"atk_combo_g":"atk_fire",0,0);
+    const char *action="atk_fire";
+    if(arena) action=duel_airborne(actor)?"atk_combo_a":"atk_combo_g";
+    call4(0x3cae60,actor+0x390,action,0,0);
     last_attack=host_tick;
 }
 void coop_network_plan(void){
@@ -117,7 +134,7 @@ static void host_frame(SOCKET link,const char *header){
         if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
-           !p[30] || !strchr(duel?"WASD.F":"WASD.",p[30])) continue;
+           !p[30] || !strchr(mp_pc_arena()?"WASD.FJ":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel) mp_pc_round(GetTickCount64());
         if(duel && !mp_pc_result()) duel_input(host,guest,p[30]);
         held=p[30]; held_tick=host_tick; ack=seq;
@@ -189,10 +206,12 @@ void coop_guest_frame(void) {
 
 
     static char command[31] = {'G','1'};
+    static struct guest_pad pad_state;
     static uint32_t sequence, tick;
     static ULONGLONG sent, reported;
     if (!initialized) {
         char ip[16], invite[17];
+        pad_state=(struct guest_pad){0};
         sequence=tick=0;sent=reported=0;initialized = 1;
         if (GetEnvironmentVariableA("KHNMC_COOP_INVITE", invite, sizeof invite) != 16 ||
             strspn(invite, "0123456789abcdef") != 16) return;
@@ -241,22 +260,29 @@ void coop_guest_frame(void) {
             reported=now;
         }
     }
+    DWORD foreground=0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+    int focused=foreground==GetCurrentProcessId();
+    XINPUT_GAMEPAD pad=focused?read_pad():(XINPUT_GAMEPAD){0};
+    int arena=mp_pc_arena();
+    if(focused && arena && mp_pc_room() && !mp_pc_result())
+        guest_sample_jump(&pad_state,(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0);
+    else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
     sent=now;
     uint32_t wire = htonl(++sequence);
     memcpy(command+22,&wire,4);
-    command[30]='.';
-    DWORD foreground=0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
-    if (foreground == GetCurrentProcessId())
-        for (const char *key="FWASD"; *key; key++)
-            if (GetAsyncKeyState(*key)<0) { command[30]=*key; break; }
-    if(foreground==GetCurrentProcessId() && command[30]=='.'){
-        XINPUT_GAMEPAD pad=read_pad();
-        if(pad.wButtons&XINPUT_GAMEPAD_A) command[30]='F';
-        else if(abs(pad.sThumbLX)>8000 && abs(pad.sThumbLX)>=abs(pad.sThumbLY)) command[30]=pad.sThumbLX>0?'D':'A';
-        else if(abs(pad.sThumbLY)>8000) command[30]=pad.sThumbLY>0?'W':'S';
+    char direction='.';
+    if(focused){
+        for(const char *key="WASD";*key;key++)
+            if(GetAsyncKeyState(*key)<0){direction=*key;break;}
+        if(direction=='.'){
+            if(abs(pad.sThumbLX)>8000 && abs(pad.sThumbLX)>=abs(pad.sThumbLY)) direction=pad.sThumbLX>0?'D':'A';
+            else if(abs(pad.sThumbLY)>8000) direction=pad.sThumbLY>0?'W':'S';
+        }
     }
+    int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState('F')<0);
+    command[30]=guest_command(&pad_state,attack,direction);
     if(mp_pc_arena() && mp_pc_room() && !live_replica(rd64(data_at(0x2a239b0)))) command[30]='?';
     if(mp_pc_arena() && !mp_pc_room()) command[30]='0'+mp_pc_pick();
     send(link,command,sizeof command,0);

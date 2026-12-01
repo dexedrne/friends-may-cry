@@ -202,7 +202,17 @@ int settings_store(const char *s, const char *k, int v) {
     rmc_config_publish(s, k, v);
     return 1;
 }
+#include "guest_pad.h"
 static void test_four_rows(void) {
+    struct guest_pad guest_pad={0};
+    guest_sample_jump(&guest_pad,1);
+    guest_sample_jump(&guest_pad,0);
+    assert(guest_command(&guest_pad,0,'D')=='J');
+    assert(guest_command(&guest_pad,0,'D')=='D');
+    guest_sample_jump(&guest_pad,1);
+    assert(guest_command(&guest_pad,1,'.')=='J');
+    guest_sample_jump(&guest_pad,1);
+    assert(guest_command(&guest_pad,1,'.')=='F');
     pc_arena=1;
     mp_pc_round(1000);
     assert(mp_life[0]==360 && mp_life[1]==360 && mp_until==121000);
