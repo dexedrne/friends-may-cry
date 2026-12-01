@@ -966,13 +966,18 @@ static void test_gauntlet(void){
     unsigned status[3][2]={{20,20},{24,24},{28,28}};
     for(int i=0;i<3;i++) wr64((uintptr_t)fighters[i]+0x5c0,(uintptr_t)status[i]);
     arena_host=(uintptr_t)fighters[0]; page=MULTIPLAYER;
-    mp.screen=MP_VERSUS;mp.fighter=0;
+    mp.screen=MP_VERSUS;mp.fighter=15;mp.cpu=12;mp.level=3;mp.arena=3;
+    mp.practice_time=2;mp.unlimited=4;
+    assert(mp_select(3)==MP_STAY && mp_select(0)==MP_STAY && mp_back());
+    assert(mp.fighter==15 && mp.screen==MP_VERSUS);
     assert(mp_select(3)==MP_STAY && mp.screen==MP_GAUNTLET);
-    assert(mp_select(0)==MP_STAY && mp.fighter==1);
+    assert(mp_select(0)==MP_STAY);
+    char fighter_label[64];mp_label(0,fighter_label,sizeof fighter_label);
+    assert(!strcmp(fighter_label,"Player  Xion"));
     assert(mp_select(1)==MP_CONNECT);
     pre_gauntlet=mp;gauntlet_start(1,20);
     for(int stage=1;stage<=3;stage++){
-        assert(gauntlet_stage==stage && mp_departure && mp.arena==(stage==2?3:0));
+        assert(mp.fighter==1 && gauntlet_stage==stage && mp_departure && mp.arena==(stage==2?3:0));
         wr16((uintptr_t)seed+0x32a,2);
         gauntlet_seed((uintptr_t)seed);
         assert(seed[0x24ff]==1 && rd32((uintptr_t)seed+0x36e0)==0);
@@ -1010,7 +1015,8 @@ static void test_gauntlet(void){
         soft_reset=0;
         mp_return_to_title();
     }
-    assert(!gauntlet_stage && !pc_session && mp.fighter==1);
+    assert(!gauntlet_stage && !pc_session && mp.fighter==15 && mp.cpu==12);
+    assert(mp.level==3 && mp.arena==3 && mp.practice_time==2 && mp.unlimited==4);
     pre_gauntlet=mp;gauntlet_start(2,8);mp_departure=0;mp_pc_round(100);
     mp_life[0]=0;mp_pc_round(101);
     assert(mp_outcome==3 && select_row(1)==-2);

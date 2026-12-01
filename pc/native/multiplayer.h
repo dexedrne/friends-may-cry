@@ -17,6 +17,7 @@ static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
     int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap;
+    int gauntlet_fighter;
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
 static inline void practice_set_gap(float positions[2][3], int dash_range){
@@ -77,7 +78,7 @@ static void mp_label(int row,char *s,size_t n){
     switch(mp.screen){
     case MP_VERSUS: snprintf(s,n,"%s",((const char *[]){"Practice","Combo Dummy","Network Versus","Level 1 Gauntlet"})[row]); break;
     case MP_GAUNTLET:
-        if(!row) snprintf(s,n,"Player  %s",mp_fighters[mp.fighter]);
+        if(!row) snprintf(s,n,"Player  %s",mp_fighters[mp.gauntlet_fighter]);
         else snprintf(s,n,"Start gauntlet");
         break;
     case MP_PRACTICE:
@@ -119,7 +120,7 @@ static enum mp_action mp_select(int row){
     switch(mp.screen){
     case MP_VERSUS:
         if(row==3){
-            if(mp.fighter>=3) mp.fighter=0;
+            mp.gauntlet_fighter=mp.fighter<3?mp.fighter:0;
             mp.screen=MP_GAUNTLET;
         }else if(row==2){
             if(mp.fighter>=3) mp.fighter=0;
@@ -133,7 +134,7 @@ static enum mp_action mp_select(int row){
         break;
     case MP_GAUNTLET:
         if(row==1) return MP_CONNECT;
-        mp.fighter=(mp.fighter+1)%3;
+        mp.gauntlet_fighter=(mp.gauntlet_fighter+1)%3;
         break;
     case MP_PRACTICE:
         if(row==0) mp.fighter=mp_next(mp.fighter);

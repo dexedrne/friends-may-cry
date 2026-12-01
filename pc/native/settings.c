@@ -48,6 +48,7 @@ static void gauntlet_start(int stage,int hp){
     mp_until=round_paused_at=0;
     mp_seen_field=mp_outcome=mp_notice=mp_round=0;
     gauntlet_stage=stage; gauntlet_carry=hp;
+    mp.fighter=mp.gauntlet_fighter;
     gauntlet_partner_hp=stage==GAUNTLET_STAGES?GAUNTLET_PARTNER_HP:0;
     practice=pc_session=pc_arena=mp_departure=1;
     mp.coop=mp_joined=mp.unlimited=mp.practice_time=0;
