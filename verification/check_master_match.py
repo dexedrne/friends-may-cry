@@ -4,8 +4,10 @@ from pathlib import Path
 import re
 
 
-def check(log, swapped=False):
+def check(log, swapped=False, axel_mirror=False):
     fighters = ("Axel", "Roxas") if swapped else ("Roxas", "Axel")
+    if axel_mirror:
+        fighters = ("Axel", "Axel")
     match = re.search(rf"^Master CPU match {fighters[0]} vs {fighters[1]} hp=(\d+),(\d+)$", log, re.M)
     if not match or match.groups() != ("360", "360"):
         raise ValueError(f"expected the 360 HP {fighters[0]} vs {fighters[1]} Master match")
@@ -19,8 +21,11 @@ def check(log, swapped=False):
     if not finish:
         raise ValueError("missing round result")
     round_log = combat[:finish.start()]
+    actions = ("light dash", "guard blocked", "reversal avoided hit")
+    if axel_mirror:
+        actions = ("light dash", "guard", "reversal")
     for side in (0, 1):
-        for action in ("light dash", "guard blocked", "reversal avoided hit"):
+        for action in actions:
             if f"arena {action} side={side} " not in round_log:
                 raise ValueError(f"missing {action} for side {side}")
     for target, amount, remaining in re.findall(r"^arena damage target=([01]) amount=(\d+) remaining=(\d+)$", round_log, re.M):
@@ -37,7 +42,7 @@ def check(log, swapped=False):
     elapsed = end - int(start[1])
     if min(hp) and not 7200 <= elapsed <= 7201:
         raise ValueError(f"round ended with both fighters alive after {elapsed} frames")
-    steps = 31 if swapped else 19
+    steps = 29 if axel_mirror else 31 if swapped else 19
     if f"route report: {steps} of {steps} steps done" not in combat[finish.end():]:
         raise ValueError("incomplete match replay")
     counter_summary = []
@@ -55,9 +60,11 @@ def check(log, swapped=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--swapped", action="store_true", help="expect Axel in the first slot and Roxas in the second")
+    matchup = parser.add_mutually_exclusive_group()
+    matchup.add_argument("--axel-mirror", action="store_true", help="expect Axel in both slots")
+    matchup.add_argument("--swapped", action="store_true", help="expect Axel in the first slot and Roxas in the second")
     args = parser.parse_args()
     try:
-        print(check(args.log.read_text(), args.swapped))
+        print(check(args.log.read_text(), args.swapped, args.axel_mirror))
     except ValueError as error:
         parser.exit(1, f"{error}\n")

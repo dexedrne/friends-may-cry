@@ -98,6 +98,8 @@ The counter columns pair each CPU attempt with damage credited to the same Guard
 
 Master Axel now closes to 85 model units for a grounded counter. His ordinary attack range, aerial counter, player controls and weapon collision are unchanged. With the same replays, second-slot Axel landed 29 hits and lost 172–120 on time. First-slot Axel dealt damage in three of nine counter openings and lost by KO with Roxas at 140 HP. Second-slot Axel dealt damage during none of his 35 attempted counter openings, so the closer score came from his overall exchanges.
 
+For the native spectator Axel mirror, run `verification/master-cpu-axel-mirror.route` with a fresh save and pass the log to `python verification/check_master_match.py --axel-mirror LOG`. This checks the HP ledger, score, route completion, hits from both seats, and use of Light Dash, Guard and Reversal. In the December 1 headless replay of the phone runtime, first-slot Axel landed 63 hits and second-slot Axel landed 19. The first slot won with 250 of 360 HP after 6,568 frames. The CPU recovery code logged zero spawn repositions. This measures one Master matchup.
+
 ## Native Arena Axel
 
 Extract the [Axel companion assets](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.24/native-arena-axel-chakram.zip) into the native runtime’s Documents folder alongside the Arena Pack. With the updated runtime, choosing Axel as the opponent or joining fighter loads his campaign-derived ground and aerial combos and his right chakram. Guard uses companion motion 215. The runtime restores the companion weapon entry when leaving Arena. Older asset installations use the shared companion animations until these files are present.
