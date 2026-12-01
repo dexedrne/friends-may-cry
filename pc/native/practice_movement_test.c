@@ -162,6 +162,22 @@ int main(void){
         pad.wButtons=0;
         practice_key(pad,&square,&attack_press);
     }
+    /* First three durations in Riku's shipped N_EX940_BTL profile. */
+    roster[0].duration[0]=112;
+    roster[0].duration[1]=64;
+    roster[0].duration[2]=36;
+    roster[0].combo=0;
+    pad=(XINPUT_GAMEPAD){0};
+    for(unsigned frame=800;frame<=1012;frame++){
+        pad.wButtons=(frame==800 || frame==804 || (frame>=915 && frame<=990))?0x2000:0;
+        roster_step(0,a,b,practice_key(pad,&square,&attack_press),frame);
+        assert(roster[0].bank==(frame<912?0:frame<976?1:frame<1012?2:R_IDLE));
+    }
+    roster_step(0,a,b,'F',1013);
+    roster_step(0,a,b,'F',1014);
+    roster_step(0,a,b,'G',1015);
+    roster_step(0,a,b,'.',1125);
+    assert(roster[0].bank==R_IDLE);
     reset_actors[0]=a;reset_actors[1]=b;
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);

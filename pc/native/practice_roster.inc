@@ -7,7 +7,7 @@ typedef struct {
     RContact rows[512];
     u64 actor,start,until,next_limit,next_reversal,dash_until,next_dash;
     unsigned combo;
-    int bank,hit,reversing;
+    int bank,hit,reversing,queued_attack;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
     unsigned reversal_elapsed;
@@ -39,7 +39,7 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     else if(!*attack_press){
         if(action=='F' && pad.bLeftTrigger>=128) action='H';
         *attack_press=action=='H'?'H':'F';
-    }else if(*attack_press=='H' && (action=='F' || action=='U')) action=dir;
+    }else if(action=='F' || (*attack_press=='H' && action=='U')) action=dir;
     if(!(buttons&0x4000)) *square=0;
     else if(buttons&0x100) *square='.';
     else if(*square) return *square=='V' || *square=='.'?dir:*square;
@@ -119,8 +119,16 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     f->move_x=f->move_z=0;
+    if(side==0 && f->bank>=0 && f->bank<3){
+        if(key=='F' && frame<f->until) f->queued_attack=1;
+        else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
+        if(f->queued_attack && frame>=f->until){
+            key='F';
+            f->queued_attack=0;
+        }
+    }
     int start_dash=key=='H' && frame>=f->until && frame>=f->next_dash;
     if(key=='F' || key=='G' || key=='V' || key=='E' || key=='J') f->dash_until=0;
     if(start_dash || frame<f->dash_until){
