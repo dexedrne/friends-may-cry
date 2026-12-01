@@ -498,9 +498,13 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int scripted=arena_roster_tech(roster_picks[side],side);
     int airborne=duel_airborne(g,actor);
     float height_gap=roster_float(g,opponent+0x674)-roster_float(g,actor+0x674);
-    int in_air_attack_reach=fabsf(height_gap)<=185;
+    enum { AIR_ATTACK_REACH=185 };
+    int in_air_attack_reach=fabsf(height_gap)<=AIR_ATTACK_REACH;
     int above_ground_reach=height_gap< -90;
-    int can_jump=frame>=cpu->next_jump && distance<=(side?130:165);
+    /* A jump rises along negative Y. Avoid taking off away from a lower target
+       or spending the aerial string before a high target comes within reach. */
+    int jump_height_ok=height_gap<=35 && height_gap>=-(ARENA_NATIVE_JUMP_HEIGHT+AIR_ATTACK_REACH);
+    int can_jump=jump_height_ok && frame>=cpu->next_jump && distance<=(side?130:165);
     int jump_counter=expert && !scripted && can_jump && above_ground_reach && height_gap>=-ARENA_NATIVE_JUMP_HEIGHT;
     const ArenaCounter *counter=&arena_counter[side];
     int counter_now=!airborne && (fabsf(height_gap)<=110 || jump_counter) && frame<counter->until &&
@@ -563,7 +567,8 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
             cpu->next_jump=frame+(expert?190:arena_pvp_spar()?330:255);
             /* The companion's native aerial string already includes its takeoff. */
             cpu->next_attack=frame+(side?(expert?80:arena_pvp_spar()?112:96):6);
-            if(!side && test_log) fprintf(stderr,"arena CPU jump side=0 frame=%llu\n",(unsigned long long)frame);
+            if(test_log) fprintf(stderr,"arena CPU jump side=%d frame=%llu target_height=%.1f distance=%.1f\n",
+                                 side,(unsigned long long)frame,-height_gap,distance);
             attack='J';
         }else if(above_ground_reach) return '.';
     }else if(!cpu->jump_at || !in_air_attack_reach) return '.';
@@ -3848,6 +3853,17 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     arena_counter[1]=(ArenaCounter){0};
     for(int side=0;side<2;side++){
         u64 frame=1010,actor=actors[side],opponent=actors[!side];
+        u64 old_start=arena_spar_start;
+        arena_spar_start=frame-400;
+        const float unreachable[]={-326,80};
+        for(unsigned i=0;i<2;i++){
+            roster_set(g,opponent+0x674,roster_float(g,actor+0x674)+unreachable[i]);
+            arena_cpu_ai[side]=(ArenaCpu){0};
+            if(arena_cpu_move(g,side,frame,actor,opponent,100,0,100)=='J' || arena_cpu_ai[side].jump_at)
+                kh_fatal(g,"CPU jumped away from a lower target or beyond aerial reach, side %d",side);
+        }
+        arena_cpu_ai[side]=(ArenaCpu){0};
+        arena_spar_start=old_start;
         roster_set(g,opponent+0x674,-135);
         arena_cpu_ai[side].next_attack=frame+40;
         arena_counter[side]=(ArenaCounter){.opened_at=frame-8,.until=frame+52,.cue={.kind=ARENA_COUNTER_GUARD}};
