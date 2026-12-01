@@ -60,4 +60,8 @@
 @wait frames 10
 +1 +3 B
 @wait hits 1 timeout 90
+@wait frames 10
++1 +3 B
+@wait hits 1 timeout 100
+@wait frames 50
 @expect not arena-result
