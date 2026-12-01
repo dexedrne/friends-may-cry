@@ -59,7 +59,9 @@ Kairi also has Guard and Reversal in ordinary Easy, Normal and Hard Practice. Ag
 
 The [Kairi Light Dash replay](verification/kairi-dash-approach.route) starts 520 units from the stationary Roxas dummy. Kairi locks on, swings once out of range, then uses LT + B to approach. A single B tap after the dash lands her opening slash (motion 604) for 6 damage, leaving Roxas at 354/360 HP. The native replay landed the same hit with post-input waits of 7, 16, 32 and 60 frames. To run the range control, send neutral input in place of LT + B, tap B once at the same time as the opener, then wait 110 frames. Roxas keeps all 360 HP.
 
-The replay waits for the opener to connect before tapping B a second time. In the native test, the passive Roxas dummy took 6 damage from motion 604, recovered, then took 4 damage from motion 612. Both taps landed with follow-up waits of 10, 18, 26 and 34 frames after the opener input. A third tap then lands the finisher (motion 620) for 12 damage. The dummy counts the follow-up and finisher together as two hits for 16 damage, with 344/360 HP before it refills. The replay checks for a fresh hit after each tap.
+After the opener connects, the replay taps B twice more. The opener’s shorter push keeps the dummy in range for motion 612 (4 damage) and finisher 620 (12 damage). Combo Dummy records one three-hit string for 22 damage, leaving Roxas at 338/360 HP before the refill. Check the replay log with `python verification/check_kairi_ground_chain.py /path/to/replay.log`.
+
+The [campaign replay](verification/kairi-campaign-ground.route) selects Cycle from Axel’s SWITCH menu and lands Kairi’s ground opener on a field enemy with the same knockback as Combo Dummy. Add `--campaign /path/to/campaign.log` to check both logs.
 
 ## Riku’s ground combo
 

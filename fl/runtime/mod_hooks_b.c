@@ -322,7 +322,9 @@ void f_3f29e0(KCtx *g){
     int friends=kh_friends_campaign(g) && friends_rows(g);
     if(friends){
         bcall(g,0x3b11d0,self+0x428,0,0,0);
-        for(unsigned id=KH_SWITCH_ROXAS;id<=KH_SWITCH_AXEL;id++){
+        int kairi=kh_look_enabled()==KH_LOOK_AXEL && kh_look_pack_ready(KH_LOOK_KAIRI);
+        for(unsigned pick=KH_SWITCH_ROXAS;pick<=KH_SWITCH_AXEL;pick++){
+            unsigned id=kairi && pick==KH_SWITCH_AXEL?KH_SWITCH_CYCLE:pick;
             u64 row=bcall(g,0x3b0f20,self+0x428,id,0,1);
             wr8(g,row+5,kh_friends_switch(g,id,0)?0:5);
         }

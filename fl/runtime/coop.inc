@@ -370,12 +370,14 @@ int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
     if(kh_mp_arena_active() && attacker==duel_blade && duel_blade_owned(g,attacker,net_member))
         attacker=net_member;
     if(coop_trace && !kh_mp_arena_active() && kh_friends_campaign(g) &&
-       kh_look_enabled()==KH_LOOK_AXEL && damage>0 && GA_OK(attack) && GA_OK(attack+13)){
+       damage>0 && GA_OK(attack) && GA_OK(attack+13)){
+        int look=kh_look_enabled();
         u64 player=rd64(g,GS_BASE+0x2a11100);
-        if(attacker && GA_OK(player+0xd68) && victim!=rd64(g,player+0x5c0) &&
+        if((look==KH_LOOK_AXEL || look==KH_LOOK_KAIRI) && attacker && GA_OK(player+0xd68) && victim!=rd64(g,player+0x5c0) &&
            (attacker==player || attacker==rd64(g,player+0xd60) || attacker==rd64(g,player+0xd68)))
-            fprintf(stderr,"campaign Axel hit motion=%u id=%u push=%d damage=%d target=%llx frame=%llu\n",
-                rd32(g,player+0x184),rd16(g,attack+2),(s16)rd16(g,attack+12),damage,
+            fprintf(stderr,"campaign %s hit motion=%u id=%u push=%d damage=%d target=%llx frame=%llu\n",
+                look==KH_LOOK_AXEL?"Axel":"Kairi",rd32(g,player+0x184),rd16(g,attack+2),
+                (s16)rd16(g,attack+12),damage,
                 (unsigned long long)victim,(unsigned long long)kh_game_frames());
     }
     int applied=arena_damage(g,attacker,victim,attack,damage,kh_game_frames());

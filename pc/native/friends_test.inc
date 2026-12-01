@@ -138,6 +138,8 @@ static void friends_test(const char *root){
         wr8(data_at(0x2a11404),0);
         for(int i=0;i<30;i++) look_frame();
         assert(switch_target(SWITCH_CYCLE)==KAIRI);
+        build_switch_list(self);
+        assert(rd32(party+0x10)==3 && rd16(party+0x16+24)==SWITCH_CYCLE);
         const char *reason=look_request(KAIRI,-1);
         if(reason) fprintf(stderr,"Kairi fixture: %s\n",reason);
         assert(!reason); look_frame();
@@ -149,6 +151,17 @@ static void friends_test(const char *root){
         u64 opener=weapon_bar+rd32(weapon_bar+24+604*16);
         u64 trigger=opener+rd32(opener+40);
         assert(rd16(trigger+4)==7 && rd16(trigger+6)==16);
+        u8 attack_row[48]={0};
+        u64 original=(u64)attack_row;
+        wr16(original+2,126);
+        wr16(original+12,125);
+        wr32(a+0x184,604);
+        u64 tuned=friends_attack(original,a,a);
+        assert(tuned && tuned!=original && rd16(tuned+12)==70 && friends_variant(tuned,1)==tuned);
+        assert(rd16(original+12)==125 && friends_attack(original,(u64)left,a)==original);
+        wr32(a+0x184,612);
+        assert(friends_attack(original,a,a)==original);
+        wr32(a+0x184,0);
         for(int track=0;track<2;track++){
             const char *tags[]={"1301","1302","1303","1304"};
             for(int link=0;link<4;link++)

@@ -4,6 +4,7 @@ enum { FRIEND_BODY=128, FRIEND_WEAPON=2611968, FRIEND_ACTIONS=2882304,
        FRIEND_ATTACKS=2897536, FRIEND_SIZE=3027760 };
 #include "kairi_combo_data.h"
 static u64 friends_pack,kairi_combo;
+static _Atomic u64 kairi_opener_row;
 static int kairi_unavailable;
 static int friends_unavailable, axel_unavailable;
 static u64 axel_pack;
@@ -217,6 +218,20 @@ static u64 friends_attack(u64 row,u64 source,u64 actor){
     if(!source || !(readable(actor,0xd70))) return row;
     u64 right=rd64(actor+0xd60),left=rd64(actor+0xd68);
     if(source!=actor && source!=right && source!=left) return row;
+    /* Keep Kairi's opener in follow-up range without changing the shared attack row. */
+    if(kairi_combo && rd32(actor+0x184)==604 && readable(source,0x168) &&
+       kairi_owned(rd64(source+0x160)) && readable(row,48) &&
+       rd16(row)==0 && rd16(row+2)==126){
+        u64 opener=atomic_load(&kairi_opener_row);
+        if(opener) return opener;
+        u8 *copy=malloc(48);
+        if(!copy) return row;
+        memcpy(copy,(void *)row,48);
+        wr16((u64)copy+12,70);
+        if(atomic_compare_exchange_strong(&kairi_opener_row,&opener,(u64)copy)) return (u64)copy;
+        free(copy);
+        return opener;
+    }
     u64 rows=0;
     if(axel_pack){
         /* Controller + 0x18 is the motion currently playing. A fallback clip
@@ -246,6 +261,7 @@ static u64 friends_attack(u64 row,u64 source,u64 actor){
 /* 3eb230 walks variants up to the end of the global table. Private rows
  * need the same walk with their own upper bound. */
 static u64 friends_variant(u64 row,int hit){
+    if(row && row==atomic_load(&kairi_opener_row)) return row;
     u64 end=0;
     if(friends_pack && row-(friends_pack+FRIEND_ATTACKS)<2713*48) end=friends_pack+FRIEND_SIZE;
     if(axel_pack && row-(axel_pack+AXEL_SIZE-2713*48)<2713*48) end=axel_pack+AXEL_SIZE;
@@ -274,7 +290,7 @@ static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
 }
 static u64 friends_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
     u64 previous=attack_source;
-    attack_source=(friends_pack || axel_pack)?source:0;
+    attack_source=(friends_pack || axel_pack || kairi_combo)?source:0;
     u64 result=friends_ctor_original(attack,source,c,d,e,f);
     attack_source=previous;
     return result;

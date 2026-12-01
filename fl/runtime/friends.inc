@@ -3,7 +3,7 @@
 enum { FRIEND_BODY=128, FRIEND_WEAPON=2611968, FRIEND_ACTIONS=2882304,
        FRIEND_ATTACKS=2897536, FRIEND_SIZE=3027760 };
 #include "kairi_combo_data.h"
-static u64 friends_pack,kairi_combo;
+static u64 friends_pack,kairi_combo,kairi_opener_row;
 static int kairi_unavailable;
 static int friends_unavailable, axel_unavailable;
 static u64 axel_pack;
@@ -227,6 +227,18 @@ static u64 friends_attack(KCtx *g, u64 row,u64 source,u64 actor){
     if(!source || !(GA_OK(actor) && GA_OK(actor+0xd70-1))) return row;
     u64 right=rd64(g,actor+0xd60),left=rd64(g,actor+0xd68);
     if(source!=actor && source!=right && source!=left) return row;
+    /* Keep Kairi's opener in follow-up range without changing the shared attack row. */
+    if(kairi_combo && rd32(g,actor+0x184)==604 && GA_OK(source+0x167) &&
+       kairi_owned(g,rd64(g,source+0x160)) &&
+       GA_OK(row) && GA_OK(row+47) && rd16(g,row)==0 && rd16(g,row+2)==126){
+        if(!kairi_opener_row){
+            kairi_opener_row=ga_alloc(48,16);
+            if(!kairi_opener_row) return row;
+            memcpy(hp(g,kairi_opener_row),hp(g,row),48);
+            wr16(g,kairi_opener_row+12,70);
+        }
+        return kairi_opener_row;
+    }
     u64 rows=0;
     if(axel_pack){
         /* Controller + 0x18 is the motion currently playing. A fallback clip
@@ -256,6 +268,7 @@ static u64 friends_attack(KCtx *g, u64 row,u64 source,u64 actor){
 /* 3eb230 walks variants up to the end of the global table. Private rows
  * need the same walk with their own upper bound. */
 static u64 friends_variant(KCtx *g, u64 row,int hit){
+    if(kairi_opener_row && row==kairi_opener_row) return row;
     u64 end=0;
     if(friends_pack && row-(friends_pack+FRIEND_ATTACKS)<2713*48) end=friends_pack+FRIEND_SIZE;
     if(axel_pack && row-(axel_pack+AXEL_SIZE-2713*48)<2713*48) end=axel_pack+AXEL_SIZE;
@@ -272,7 +285,7 @@ void orig_f_3c7880(KCtx *);
 void f_3c7880(KCtx *g){ friends_release(g,A0(g)); orig_f_3c7880(g); }
 void orig_f_3eafc0(KCtx *);
 void f_3eafc0(KCtx *g){
-    int from_attack=(friends_pack || axel_pack) && rd64(g,KH_RSP(g))==GS_BASE+0x3cf8c6;
+    int from_attack=(friends_pack || axel_pack || kairi_combo) && rd64(g,KH_RSP(g))==GS_BASE+0x3cf8c6;
     u64 source=KH_RSI(g); /* the constructor keeps its owner argument in RSI */
     orig_f_3eafc0(g);
     if(from_attack) KH_RAX(g)=friends_attack(g,KH_RAX(g),source,rd64(g,GS_BASE+0x2a11100));

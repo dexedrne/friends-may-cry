@@ -51,7 +51,9 @@ static int switch_enabled(unsigned id) {
 static void build_switch_list(u64 self) {
     u64 list=self+0x428; /* Party kind 8. Kind 4 is also used for normal healing targets. */
     call4(0x3b11d0,list,0,0,0);
-    for (unsigned id=SWITCH_ROXAS;id<=SWITCH_AXEL;id++) {
+    int kairi=look_current()==3 && switch_target(SWITCH_CYCLE)==5;
+    for (unsigned pick=SWITCH_ROXAS;pick<=SWITCH_AXEL;pick++) {
+        unsigned id=kairi && pick==SWITCH_AXEL?SWITCH_CYCLE:pick;
         u64 row=call4(0x3b0f20,list,id,0,1);
         wr8(row+5,switch_enabled(id)?0:5);
     }
