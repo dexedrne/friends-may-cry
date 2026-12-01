@@ -2,17 +2,30 @@
  * the displaced weapon pointer until the engine releases that weapon. */
 enum { FRIEND_BODY=128, FRIEND_WEAPON=2611968, FRIEND_ACTIONS=2882304,
        FRIEND_ATTACKS=2897536, FRIEND_SIZE=3027760 };
-static u64 friends_pack;
+#include "kairi_combo_data.h"
+static u64 friends_pack,kairi_combo;
+static int kairi_unavailable;
 static int friends_unavailable, axel_unavailable;
 static u64 axel_pack;
 enum { AXEL_SIZE=15885360 };
 
-static int friends_load(int axel){
-    if(axel?axel_pack:friends_pack) return 1;
-    if(axel?axel_unavailable:friends_unavailable) return 0;
-    FILE *file=open_asset(axel?AXEL:1,"friends.bin");
-    size_t size=axel?AXEL_SIZE:FRIEND_SIZE;
+enum { XION_TRACK, AXEL_TRACK, KAIRI_TRACK };
+static int friends_load(int track){
+    int axel=track==AXEL_TRACK, kairi=track==KAIRI_TRACK;
+    u64 *pack=kairi?&kairi_combo:axel?&axel_pack:&friends_pack;
+    if(*pack) return 1;
+    if(kairi?kairi_unavailable:axel?axel_unavailable:friends_unavailable) return 0;
+    FILE *file=open_asset(kairi?KAIRI:axel?AXEL:1,kairi?"combo.bin":"friends.bin");
+    size_t size=kairi?KAIRI_COMBO_SIZE:axel?AXEL_SIZE:FRIEND_SIZE;
     if(!file) return 0;
+    if(kairi){
+        long length=fseek(file,0,SEEK_END)?-1:ftell(file);
+        if((length!=KAIRI_COMBO_SIZE && length!=KAIRI_COMBO_V1_SIZE) || fseek(file,0,SEEK_SET)){
+            fclose(file);
+            return 0;
+        }
+        size=(size_t)length;
+    }
     void *mem=malloc(size+127);
     u64 base=((uintptr_t)mem+127)&~(uintptr_t)127;
     u8 *data=(void *)(base);
@@ -20,18 +33,30 @@ static int friends_load(int axel){
     fclose(file);
     u64 hash=14695981039346656037ull;
     if(ok) for(size_t i=0;i<size;i++) hash=(hash^data[i])*1099511628211ull;
-    int known_pack=axel?(hash==0x242cf003454d08eull || hash==0xe40bc3fdb6404219ull):hash==0x9ea044a5be8ae84eull;
+    int known_pack=kairi?(size==KAIRI_COMBO_V1_SIZE?hash==KAIRI_COMBO_V1_FNV:
+                           hash==KAIRI_COMBO_FNV || hash==KAIRI_COMBO_GRIP_FNV):
+        axel?(hash==0x242cf003454d08eull || hash==0xe40bc3fdb6404219ull):hash==0x9ea044a5be8ae84eull;
     if(!ok || !known_pack || !(call4(0x4ad270,call4(0x4ad240,base,0,0,0),0,0,0)==base &&
        call4(0x4ad270,call4(0x4ad240,base+size-1,0,0,0),0,0,0)==base+size-1)){
         free(mem);
         return 0;
     }
+    if(kairi){
+        /* The packed opener activates after the blade has crossed the target. Retime its first weapon trigger before BAR relocation. */
+        u64 weapon=base+rd32(base+8);
+        u64 opener=weapon+rd32(weapon+16+604*16+8);
+        u64 trigger=opener+rd32(opener+16+16+8);
+        if(rd16(trigger+4)==18 && rd16(trigger+6)==27 && rd8(trigger+8)==10 && rd16(trigger+10)==126){
+            wr16(trigger+4,7);
+            wr16(trigger+6,16);
+        }
+    }
     for(int i=0;i<(axel?5:2);i++){
-        u64 bar=base+(axel?rd32(base+32+4*i):(i?FRIEND_WEAPON:FRIEND_BODY));
+        u64 bar=base+(kairi?rd32(base+4+4*i):axel?rd32(base+32+4*i):(i?FRIEND_WEAPON:FRIEND_BODY));
         call4(0x3a64f0,bar,0,0,0);
         call4(0x3a6840,bar,0,0,0);
     }
-    if(axel) axel_pack=base; else friends_pack=base;
+    *pack=base;
     return 1;
 }
 
@@ -71,7 +96,7 @@ static void axel_frame(u64 actor,int enabled){
         }
     }
     enabled=enabled && owners[1] && (!limit || owners[2]);
-    if(enabled && !friends_load(1)){
+    if(enabled && !friends_load(AXEL_TRACK)){
         if(!axel_unavailable) fprintf(stderr,"Friends: missing or invalid Axel friends.bin\n");
         axel_unavailable=1;
         enabled=0;
@@ -89,7 +114,38 @@ static void axel_frame(u64 actor,int enabled){
     }
 }
 
+static u64 kairi_bar(int i){
+    return kairi_combo+rd32(kairi_combo+4+4*i);
+}
+static int kairi_owned(u64 bar){
+    return kairi_combo && (bar==kairi_bar(0) || bar==kairi_bar(1));
+}
+static void kairi_frame(u64 actor,int enabled){
+    if((!enabled && !kairi_combo) || !(readable(actor,0xd70))) return;
+    u64 w=rd64(actor+0xd60);
+    if(!(readable(w,0xc10)) || rd64(w+0xbf8)!=actor) w=0;
+    u64 body=rd64(actor+0x160),blade=w?rd64(w+0x160):0;
+    enabled=enabled && friends_pack && w && !rd64(actor+0xd68)
+        && rd64(actor+0x158)==friends_pack+FRIEND_BODY && rd64(w+0x158)==friends_pack+FRIEND_WEAPON
+        && (!body || kairi_owned(body)) && (!blade || kairi_owned(blade));
+    if(enabled && !friends_load(KAIRI_TRACK)){
+        kairi_unavailable=1;
+        enabled=0;
+    }
+    if(enabled){
+        if(!body && getenv("KHNMC_TEST_LOOK_DIGEST"))
+            fprintf(stderr,"kh: Kairi KH3 combo body=%llx weapon=%llx\n",
+                    (unsigned long long)kairi_bar(0),(unsigned long long)kairi_bar(1));
+        wr64(actor+0x160,kairi_bar(0));
+        wr64(w+0x160,kairi_bar(1));
+    }else{
+        if(kairi_owned(body)) wr64(actor+0x160,0);
+        if(w && kairi_owned(blade)) wr64(w+0x160,0);
+    }
+}
+
 static void friends_release(u64 controller){
+    if(controller && kairi_owned(rd64(controller+8))) wr64(controller+8,0);
     if(axel_pack && controller && axel_owned(rd64(controller+8))) wr64(controller+8,0);
     if(friends_pack && rd64(friends_pack)==controller){
         if(rd64(controller)==friends_pack+FRIEND_WEAPON)
@@ -116,7 +172,7 @@ static int friends_bind(u64 actor,int retail,int commit){
     if(!retail && current!=friends_pack+FRIEND_BODY) return 1;
     if(current!=native && (!friends_pack || current!=friends_pack+FRIEND_BODY)) return 0;
     if(actions!=set && (!friends_pack || actions!=private_set)) return 0;
-    if(retail && !friends_load(0)){
+    if(retail && !friends_load(XION_TRACK)){
         if(!friends_unavailable) fprintf(stderr,"Friends mode: cannot load verified friends.bin from the Xion pack; check the installation and restart\n");
         friends_unavailable=1;
         return 0;

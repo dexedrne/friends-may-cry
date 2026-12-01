@@ -48,11 +48,11 @@ typedef struct {
 /* Validate before the appearance is bound. A failed model bind then needs no rollback. */
 static int blade_prepare(BladeSwap *swap,const BladeMemory *m,const unsigned char *save,
                          const unsigned char *table,int to,uint16_t fallback) {
-    if ((unsigned)to>=5) return 0;
+    if ((unsigned)to>5) return 0;
     swap->old=blade_word(save+KB_PARTY);
     swap->oldslot=blade_slot(table,swap->old);
     if (swap->oldslot<0 || blade_word(save+0x3fea)) return 0; /* script loan, f_3a1600 */
-    swap->want=m->item[to] ? m->item[to] : fallback;
+    swap->want=to<5 && m->item[to] ? m->item[to] : fallback;
     swap->slot=blade_slot(table,swap->want);
     if (swap->slot<0 && swap->want!=fallback) {
         swap->want=fallback;
@@ -70,7 +70,7 @@ static void blade_commit(BladeMemory *m,unsigned char *save,int from,const Blade
         save[KB_BAG+swap->oldslot]++;
         memcpy(save+KB_PARTY,&swap->want,2);
     }
-    m->item[from]=swap->old;
+    if ((unsigned)from<5) m->item[from]=swap->old;
     m->starting=0;
 }
 

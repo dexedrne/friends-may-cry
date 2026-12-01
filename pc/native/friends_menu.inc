@@ -37,6 +37,7 @@ static u64 lookup_command(u64 id,u64 b,u64 c,u64 d) {
 static int switch_target(unsigned id) {
     int current=look_current();
     int character=current==4?0:current==2?1:current;
+    if (id==SWITCH_CYCLE && character==3 && look_available(5)) return 5;
     if (id==SWITCH_CYCLE)
         id=character==0?SWITCH_XION:character==1?SWITCH_AXEL:SWITCH_ROXAS;
     if (id==SWITCH_ROXAS) return character==0?current:0;

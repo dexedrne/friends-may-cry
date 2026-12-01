@@ -18,10 +18,10 @@
 #endif
 
 #define N(a) (sizeof(a)/sizeof(*(a)))
-static const char *const packs[] = {"roxas","xion","xion-hooded","axel","roxas-hd"};
-enum { LOOKS=5, AXEL=3, ROXAS_HD=4 };
+static const char *const packs[] = {"roxas","xion","xion-hooded","axel","roxas-hd","kairi"};
+enum { LOOKS=6, AXEL=3, ROXAS_HD=4, KAIRI=5 };
 /* 0 Roxas's own battle voice, 1 Xion's (both costumes share it), 2 Axel's. */
-static int voice_set(int look) {return look==AXEL ? 2 : look==1 || look==2;}
+static int voice_set(int look) {return look==KAIRI ? 3 : look==AXEL ? 2 : look==1 || look==2;}
 static const struct { const char *stem; int face; } forms[] = {
     {"P_EX100",36},{"P_EX100_BTLF",47},{"P_EX100_MAGF",38},{"P_EX100_KH1F",47},
     {"P_EX100_TRIF",5},{"P_EX100_ULTF",41},{"P_EX100_HTLF",3},{"P_EX101",36},
@@ -49,7 +49,7 @@ static int save_position_valid;
 static _Atomic int bank_id[4], bank_dirty[4];
 static _Atomic int bank_retired[4];
 struct scd { int size; _Alignas(16) u8 data[]; };
-static _Atomic(struct scd *) bank_cache[3][N(banks)];
+static _Atomic(struct scd *) bank_cache[4][N(banks)];
 static Fn4 face_original,shop_original,enqueue_original, bank_original, resource_original, release_original, end_original[2], preload_original, scene_end_original;
 static u64 (*spawn_original)(u32,u64,float);
 
@@ -135,7 +135,7 @@ static int inspect_pack(int target) {
     char key[128];
     for (size_t i=0;i<THEATER_FIRST;++i) {
         if (!target && i!=HIGH_SORA) continue;
-        if (target==AXEL && i>HIGH_SORA) continue;   /* the Axel pack's story rigs are optional */
+        if ((target==AXEL && i>HIGH_SORA) || (target==KAIRI && i>=HIGH_SORA)) continue;   /* the Axel pack's story rigs are optional */
         snprintf(key,sizeof key,"obj/%s.mdlx",forms[i].stem);
         if (!asset_header(target,key,"BAR\1",4)) return 0;
         if (target && !body_sheets_ok(target,forms[i].stem)) return 0;
@@ -157,6 +157,7 @@ static int inspect_pack(int target) {
     } else if (target!=ROXAS_HD) {
         for (size_t i=0;i<N(banks);++i)
             if (!asset_header(target,banks[i],"SEDBSSCF",8)) return 0;
+        if(target==KAIRI) return asset_header(target,"combo.bin","KCB1",4);
         for (size_t i=0;i<N(shop_faces);++i) {
             snprintf(key,sizeof key,"remastered/%s/-0.dds",shop_faces[i]);
             if (!asset_header(target,shop_faces[i],"BAR\1",4) || !asset_header(target,key,"DDS ",4)) return 0;
@@ -170,7 +171,7 @@ int look_available(int target) {
     extern int mp_pc_active(void);
     multiplayer=mp_pc_active();
 #endif
-    return target==0 || ((multiplayer || !RMC_ROXAS_ONLY || target==ROXAS_HD) &&
+    return target==0 || (((multiplayer && target!=KAIRI) || !RMC_ROXAS_ONLY || target==ROXAS_HD) &&
                          target>0 && target<LOOKS && ready[target]);
 }
 /* The mode default: Xion in the Xion modes, Axel in Axel Won't Cry, each only with its pack. */
@@ -476,6 +477,7 @@ static int swap_wanted(int index,int target) {
         return asset_header(target,member,"BAR\1",4);
     }
     if(index<HIGH_SORA) return index>=0 && target;
+    if(target==KAIRI && index>=HIGH_SORA) return 0;
     if(index==HIGH_SORA) return high_scene && (target==0 || scene_look || campaign_mode() || campaign_axel());
     return target && (scene_look || campaign_mode() || campaign_axel());
 }
@@ -831,7 +833,7 @@ static int bind_actor(u64 actor,int target) {
     u64 r=actor+0x910,body=rd64(r+16),face=rd64(r+24),inst=rd64(actor+0x7b0),old_model=rd64(actor+0xa88);
     int index=form_index(r);
     if (index<0 || index>=HIGH_SORA || !body || !face || !inst || !old_model || rd64(inst+32)!=old_model) return 0;
-    int retail=(target==1 || target==2) && (campaign_friends() || rmc_int("character","friends_mode"));
+    int retail=(target==1 || target==2 || target==KAIRI) && (campaign_friends() || rmc_int("character","friends_mode"));
     if (!friends_bind(actor,retail,0) || !select_resource(r,target,index)) return 0;
     u64 model=call4(0x3e62e0,r,0,0,0),tex=call4(0x3e6310,r,0,0,0);
     if (!model || !tex || rd64(model)!=rd64(old_model)) goto rollback;
@@ -906,7 +908,7 @@ static u64 bank_loaded(u64 data,u64 size,u64 slot,u64 d) {
 static struct scd *voice(int selected,int id) {
     struct scd *copy=atomic_load(&bank_cache[selected][id-1]);
     if (copy || !selected) return copy;
-    FILE *f=open_asset(selected==2?AXEL:ready[1]?1:2,banks[id-1]);
+    FILE *f=open_asset(selected==3?KAIRI:selected==2?AXEL:ready[1]?1:2,banks[id-1]);
     if (!f) return NULL;
     long size=fseek(f,0,SEEK_END)?-1:ftell(f);
     rewind(f);
@@ -1015,7 +1017,7 @@ void look_blades_snapshot(const unsigned char *save,int load) {
 static int prepare_blade(BladeSwap *swap,int to) {
     const u8 *table=(const u8 *)rd64(data_at(0x2a25370));
     static const char *const keys[]={"roxas_keyblade","xion_keyblade","hooded_keyblade","axel_keyblade","roxas_hd_keyblade"};
-    return table && blade_prepare(swap,&blades,(u8 *)data_at(0x9a98b0),table,to,rmc_int("character",keys[to]));
+    return table && blade_prepare(swap,&blades,(u8 *)data_at(0x9a98b0),table,to,to==KAIRI?606:rmc_int("character",keys[to]));
 }
 static void equip_blade(const BladeSwap *swap,int from) {
     u8 *save=(u8 *)data_at(0x9a98b0);
@@ -1074,7 +1076,7 @@ const char *look_reason(int save) {
     if (forms[i].stem[strlen(forms[i].stem)-1]=='F') return "Drive Form active";
     if (battle) {
         u64 overlay=rd64(actor+0x160);
-        int overlay_busy=overlay && !(look_current()==AXEL && readable(overlay,16+609*16) &&
+        int overlay_busy=overlay && !kairi_owned(overlay) && !(look_current()==AXEL && readable(overlay,16+609*16) &&
             rd32(overlay)==0x01524142 && rd32(overlay+4)>608 &&
             rd32(overlay+20+608*16)==0x00423435 && !rd32(overlay+28));
         if (!readable(actor,0xde4) ||
@@ -1110,7 +1112,7 @@ const char *look_request(int target,int save) {
     look_note("committed target=%d",target);
     if (chakrams && (target==AXEL || look_current()==AXEL)) {weapon_dirty=1;weapon_retry=0;}
     if(target!=previous) equip_blade(&swap,previous);
-    if(campaign_friends()) friends_bind(player(),voice_set(target)==1,1);
+    if(campaign_friends()) friends_bind(player(),voice_set(target)==1 || target==KAIRI,1);
     if (save<0) battle_cooldown=30;
     campaign_store_look(target);
     preference=target;
@@ -1129,12 +1131,16 @@ void look_frame(void) {
         }
         last_voice=selected;
     }
-    int friends=!RMC_ROXAS_ONLY && (campaign_friends() || rmc_int("character","friends_mode"));
+    extern int rmc_practice_active(void);
+    int friends=!RMC_ROXAS_ONLY && (campaign_friends() || rmc_int("character","friends_mode")
+        || ((current==KAIRI || current==AXEL) && rmc_practice_active()));
     if((axel_pack || (friends && current==AXEL)) && !field_blocked(0))
         axel_frame(player(),friends && current==AXEL);
-    int retail=selected==1 && friends;
+    int retail=(selected==1 || current==KAIRI) && friends;
     if((retail || friends_pack) && !look_reason(0) && !field_blocked(0))
         friends_bind(player(),retail,1);
+    if((kairi_combo || (friends && current==KAIRI)) && !field_blocked(0))
+        kairi_frame(player(),friends && current==KAIRI);
     int busy=update_banks(selected);
     update_gauge();
     finishing=busy || gauge_pending;

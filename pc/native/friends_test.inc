@@ -3,6 +3,8 @@ static void friends_test(const char *root){
     assert(mbstowcs(folder,root,N(folder))<N(folder));
     rmc_folder=folder;
     setup(); note_off=1; release_probe=1;
+    int test_kairi=inspect_pack(KAIRI);
+    ready[KAIRI]=0;
     u64 a=(u64)actor;
     u8 table[512]={0},weapon[0xd00]={0},baked_weapon[16]={0};
     FILE *f=fopen(getenv("FRIENDS_NMC_BODY"),"rb");
@@ -128,6 +130,33 @@ static void friends_test(const char *root){
     assert(rd64(data_at(0x2ae55e8))==stock+792);
     mode=0;look_party_frame();assert(rd64(data_at(0x2ae55e8))==stock);
     puts("M3 PASS PC battle switch, unsafe-state refusal, cooldown, same HP/MP/Drive and transform/target, three party tables and ordinary restore");
+    if(test_kairi){
+        ready[KAIRI]=1;
+        mode=7;
+        wr8(data_at(0x2a11404),0);
+        for(int i=0;i<30;i++) look_frame();
+        assert(switch_target(SWITCH_CYCLE)==KAIRI);
+        const char *reason=look_request(KAIRI,-1);
+        if(reason) fprintf(stderr,"Kairi fixture: %s\n",reason);
+        assert(!reason); look_frame();
+        assert(look_current()==KAIRI && rd64(a+0x158)==retail && rd16(hand)==606);
+        assert(kairi_combo && rd64(a+0x160)==kairi_bar(0) && rd64((u64)weapon+0x160)==kairi_bar(1));
+        assert(voice_set(KAIRI)==3);
+        for(size_t bank=0;bank<N(banks);bank++) assert(voice(voice_set(KAIRI),bank+1));
+        u64 weapon_bar=kairi_bar(1);
+        u64 opener=weapon_bar+rd32(weapon_bar+24+604*16);
+        u64 trigger=opener+rd32(opener+40);
+        assert(rd16(trigger+4)==7 && rd16(trigger+6)==16);
+        for(int track=0;track<2;track++){
+            const char *tags[]={"1301","1302","1303","1304"};
+            for(int link=0;link<4;link++)
+                assert(!memcmp((void *)(kairi_bar(track)+20+16*(604+4*link)),tags[link],4));
+        }
+        for(int i=0;i<30;i++) look_frame();
+        assert(switch_target(SWITCH_CYCLE)==0 && !look_request(0,-1)); look_frame();
+        assert(rd64(a+0x158)==baked && !rd64(a+0x160) && !rd64((u64)weapon+0x160));
+        puts("Kairi PASS PC Friends cycle and Re Mind body and weapon overlays");
+    }
     free((void *)baked);
     puts("Friends PASS PC request/frame: off Xion NMC, on Xion retail A340, battle request blocked, Roxas NMC WarD, hooded Xion retail, off restored");
 }

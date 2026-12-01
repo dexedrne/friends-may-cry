@@ -205,8 +205,8 @@ const char *look_request(int target,int save) {
     requested = appearance = target;
     return NULL;
 }
-static int hd_installed, axel_installed, chakram_set, weapon_value, weapon_sets;
-int look_available(int target) { return target == 4 ? hd_installed : target == 3 ? axel_installed : target != 2; }
+static int kairi_installed, hd_installed, axel_installed, chakram_set, weapon_value, weapon_sets;
+int look_available(int target) { return target == 5 ? kairi_installed : target == 4 ? hd_installed : target == 3 ? axel_installed : target != 2; }
 /* logo.c's title screens, as there (logo_test.c tests them in full) */
 int title_screen_available(int s) { return !s || (s == 1 && (look_available(1) || look_available(2))) || (s == 2 && look_available(3)); }
 int title_screen(void) { int s = rmc_int("display", "title_screen"); return s >= 0 && s <= 2 && title_screen_available(s) ? s : 0; }
@@ -607,6 +607,10 @@ static void test_four_rows(void) {
     assert(!strcmp(arena_name,"Arena  Station Plaza") && mp_places[mp.arena]==0x0802);
     select_row(2);
     assert(mp.arena==0);
+    kairi_installed=1; mp.fighter=2;
+    select_row(0); assert(mp.fighter==MP_KAIRI && mp.cpu==0);
+    select_row(0); assert(mp.fighter==mp_next(2));
+    mp.fighter=0; kairi_installed=0;
     for(int i=0;i<MP_FIGHTERS;i++){
         assert(mp.fighter==mp_order[i] && mp.cpu==mp_order[i]);
         select_row(0);select_row(1);

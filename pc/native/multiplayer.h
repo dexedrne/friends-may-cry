@@ -116,6 +116,7 @@ static void mp_label(int row,char *s,size_t n){
     case MP_DIGIT: snprintf(s,n,"%c",mp_hex[4*mp.bank+row]); break;
     }
 }
+static int mp_kairi_ready;
 static enum mp_action mp_select(int row){
     switch(mp.screen){
     case MP_VERSUS:
@@ -137,7 +138,10 @@ static enum mp_action mp_select(int row){
         mp.gauntlet_fighter=(mp.gauntlet_fighter+1)%3;
         break;
     case MP_PRACTICE:
-        if(row==0) mp.fighter=mp_next(mp.fighter);
+        if(row==0){
+            if(mp.fighter==2 && mp_kairi_ready) mp.fighter=MP_KAIRI;
+            else mp.fighter=mp_next(mp.fighter==MP_KAIRI?2:mp.fighter);
+        }
         if(row==1) mp.cpu=mp_next(mp.cpu);
         if(row==2) mp.arena=(mp.arena+1)%PRACTICE_ARENAS;
         if(row==3) mp.screen=MP_OPTIONS;

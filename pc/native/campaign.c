@@ -54,12 +54,12 @@ const u8 *campaign_notice(int entering) { return menu_text[entering ? 5 : 4]; }
 /* The KH2 serializer preserves all but the nine native portrait bits. New saves
  * use this word for the independent look and, on converted saves, the old mode. */
 static int look_word(u32 word) {
-    return (word & 0xffff0000u) == 0x4c4b0000u && ((word >> 9) & 7) < 5;
+    return (word & 0xffff0000u) == 0x4c4b0000u && ((word >> 9) & 7) < 6;
 }
 static int saved_friends(u64 save) {
     if (RMC_ROXAS_ONLY) return 0;
     u32 word = rd32(save + PORTRAIT);
-    return rd32(save + LEVEL) == 3 && (word & ~0xfffu) == FRIENDS_TAG && ((word >> 9) & 7) < 5;
+    return rd32(save + LEVEL) == 3 && (word & ~0xfffu) == FRIENDS_TAG && ((word >> 9) & 7) < 6;
 }
 int campaign_friends(void) { return saved_friends(data_at(0x9a98b0)); }
 int campaign_saved_look(void) {

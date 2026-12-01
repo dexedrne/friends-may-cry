@@ -2,6 +2,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "look.c"
+int rmc_practice_active(void){return 0;}
 
 unsigned char *rmc_base;
 const wchar_t *rmc_folder;
@@ -312,6 +313,7 @@ static void test_switches(void) {
     saved_look=-1;
     assert(look_current()==0);
     switch_to(ROXAS_HD);
+    switch_to(KAIRI);
     switch_to(0);
     ready[ROXAS_HD]=0;
     /* A loaded actor can become available after the native save list was built. */

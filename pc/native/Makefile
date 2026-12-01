@@ -41,7 +41,7 @@ $(BUILD):
 $(BUILD)/sites.inc: tools/sites.py $(SITES) $(KH_EXE) | $(BUILD)
 	python3 $< "$(KH_EXE)" "$@" $(SITES)
 $(BUILD)/look-test $(BUILD)/tweaks-test: party_profiles.inc
-$(BUILD)/look-test: form_combat.inc friends_test.inc friends.inc friends_menu.inc
+$(BUILD)/look-test: kairi_combo_data.h form_combat.inc friends_test.inc friends.inc friends_menu.inc
 $(BUILD)/native.o: $(BUILD)/sites.inc
 $(BUILD)/%.o: %.c | $(BUILD)
 	$(WINCC) $(CFLAGS_WIN) -c $< -o $@
