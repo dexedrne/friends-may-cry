@@ -47,6 +47,8 @@ Keep the output paths when copying into `Documents/looks/kairi` on iPhone. Names
 
 A native Practice replay with Kairi landed ground and aerial hits against the passive Lexaeus dummy. The game resolved the Twilight Town bank from Kairi’s look folder. In the recorded game mix, KH3 Battle_Kairi clips 44, 45 and 37 matched at 13.65, 14.10 and 15.02 seconds (normalized waveform correlations 0.89, 0.94 and 0.86). The strongest match to any recording in the stock Twilight Town Sora bank was 0.36. A separate stock control capture matched Sora at 0.96. [Hear the 2.6-second combat excerpt](verification/kairi-practice-audio.mp3) · [Replay inputs](verification/kairi-battle-voice.route)
 
+Run `python verification/check_kairi_grip.py /path/to/looks/kairi` to check Kairi’s right-hand rig against the installed combo pack. Across 344 poses in nine attack slots, the 22 hand-joint transforms held their grip relative to their parents, and each blade track had the same number of poses as its body track. The opening idle has empty hands. After attacking, Kairi returns to standing with the Keyblade in her right hand. [Native Practice captures](verification/kairi-arena-poses.webp)
+
 ## Riku’s ground combo
 
 Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
