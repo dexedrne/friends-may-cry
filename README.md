@@ -4,11 +4,11 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-**[Download Windows Arena Preview 26 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.26/friends-may-cry-v0.1.6-preview.26-openkh.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
+**[Download Windows Arena Preview 27 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.27/friends-may-cry-v0.1.6-preview.27-openkh.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
 
 In Practice, Riku steps into his first two ground swings. Tap Attack again during the swing to follow up on a hit. A missed swing returns him to the opener. Jump and press Attack for Falling Cut. Larxene can follow a moving opponent through her dagger combo, and her next attack after idle or Guard starts a fresh combo. After a successful block, press Attack on the next frame to counter.
 
-B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still for an eight-frame Guard. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
+B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still to Guard for eight frames, or twelve with Riku. Hard CPU Riku can counter a successful block on the next frame if you are within reach. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
 
 Network Versus syncs both fighters’ facing, combat motions and HP at 40, 80, 120 and 360 HP. Results list final HP in host–guest order. With a current Windows host, the guest checks the winner against both HP totals before displaying the result. Guest Axel uses his right chakram for the campaign’s ground and aerial three-hit combos. Tap Attack during a swing to queue a follow-up. Guard, Reversal or Jump cancels it. An attack at range starts Light Dash, and a fresh press at close range starts the combo. Detached weapon hits that score no damage leave the fighter’s HP alone.
 
@@ -33,7 +33,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** for the campaign or **Arena** for a match.
 
-### Windows Preview 26 fighters
+### Windows Preview 27 fighters
 
 | Mode | Playable fighters |
 | --- | --- |
@@ -43,7 +43,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 
 In campaign, use **SWITCH** from Axel to play Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 26 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.26/friends-may-cry-v0.1.6-preview.26-openkh.zip.sha256)
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 27 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.27/friends-may-cry-v0.1.6-preview.27-openkh.zip.sha256)
 
 ### Try Network Versus on a LAN
 
