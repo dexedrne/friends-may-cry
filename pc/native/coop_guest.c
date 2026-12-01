@@ -65,8 +65,10 @@ static int guest_dash_motion(uintptr_t actor,uintptr_t target,int starting,float
     return guest_dash_step(from,to,starting,x,z);
 }
 
+int practice_horizontal(u64 actor,u64 delta);
 static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
     u64 result=motion_original(actor,out,c,d);
+    if(practice_horizontal(actor,result)) return result;
     if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
        live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){

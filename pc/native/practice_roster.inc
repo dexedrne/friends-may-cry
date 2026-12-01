@@ -7,7 +7,7 @@ typedef struct {
     u64 actor,start,until,next_limit;
     unsigned combo;
     int bank,hit;
-    float floor;
+    float floor,move_x,move_z;
 } RFighter;
 static RFighter roster[2];
 static float arena_positions[2][3];
@@ -52,10 +52,22 @@ static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
 void practice_plan(void){
     rmc_hook(0x3c88c0,practice_motion,(void **)&original_motion);
 }
+int practice_horizontal(u64 actor,u64 delta){
+    if(!practice || mp_outcome || mp_departure || !actor || !delta)return 0;
+    for(int i=0;i<2;i++){
+        RFighter *f=&roster[i];
+        if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE))continue;
+        roster_set(delta,f->move_x);
+        roster_set(delta+8,f->move_z);
+        return 1;
+    }
+    return 0;
+}
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=0;}
+    f->move_x=f->move_z=0;
     if(frame>=f->until){
         int walking=key && strchr("WASD",key);
         int bank=key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
@@ -66,11 +78,9 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
             roster_face(actor,other);roster_motion(f,bank,frame);
         }
         if(walking){
-            float origin[3];memcpy(origin,arena_positions[side],sizeof origin);
-            float x=roster_float(actor+0x670)+4*((key=='D')-(key=='A'));
-            float z=roster_float(actor+0x678)+4*((key=='W')-(key=='S'));
-            roster_set(actor+0x670,fminf(origin[0]+320,fmaxf(origin[0]-320,x)));
-            roster_set(actor+0x678,fminf(origin[2]+320,fmaxf(origin[2]-320,z)));
+            f->move_x=12.f*((key=='D')-(key=='A'));
+            f->move_z=12.f*((key=='W')-(key=='S'));
+            ((void (*)(u64,float))rmc_site(0x3b6560))(actor,atan2f(f->move_x,f->move_z));
         }
     }
     int age=frame-f->start;
@@ -78,10 +88,9 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(f->bank==R_DODGE && age<12){
         float dx=roster_float(actor+0x670)-roster_float(other+0x670);
         float dz=roster_float(actor+0x678)-roster_float(other+0x678);
-        float n=fmaxf(1,hypotf(dx,dz)),origin[3];
-        memcpy(origin,arena_positions[side],sizeof origin);
-        roster_set(actor+0x670,fmaxf(origin[0]-320,fminf(origin[0]+320,roster_float(actor+0x670)+4*dx/n)));
-        roster_set(actor+0x678,fmaxf(origin[2]-320,fminf(origin[2]+320,roster_float(actor+0x678)+4*dz/n)));
+        float n=fmaxf(1,hypotf(dx,dz));
+        f->move_x=8.f*dx/n;
+        f->move_z=8.f*dz/n;
     }
 }
 static int roster_damage(int side,u64 attack){
