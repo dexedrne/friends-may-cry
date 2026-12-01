@@ -3,7 +3,7 @@ static unsigned char test_image_base[1];
 unsigned char *rmc_base = test_image_base;      /* the stand-in game image base (rmc.h) for the class vtables */
 #include "settings.c"
 
-static unsigned char menu[80], widgets[4][0x220], *slots[4], room[10], actor[0x600], status[16], enemy[16],
+static unsigned char menu[80], widgets[4][0x220], *slots[4], room[10], actor[0x680], status[16], enemy[16],
     level[16];
 static u64 active, ref, layout = 42;
 static u64 arena_host, arena_partner;
@@ -222,6 +222,10 @@ static void test_four_rows(void) {
     assert(guest_command(&guest_pad,0,'.')=='J');
     assert(guest_command(&guest_pad,0,'.')=='F');
     assert(guest_command(&guest_pad,0,'.')=='.');
+    guest_sample_guard(&guest_pad,1);
+    assert(guest_command(&guest_pad,0,'.')=='G');
+    guest_sample_guard(&guest_pad,1);
+    assert(guest_command(&guest_pad,0,'.')=='.');
     pc_arena=1;
     mp_round_clock(100,0);
     assert(!mp_until && !mp_round);
@@ -236,7 +240,7 @@ static void test_four_rows(void) {
     assert(sheets[0][0]==360 && sheets[1][0]==240);
     mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1],180,60);
     assert(sheets[0][0]==180 && sheets[1][0]==60);
-    unsigned char dummy[0x600]={0};
+    unsigned char dummy[0x680]={0};
     arena_host=(u64)actor;
     arena_partner=(u64)dummy;
     wr64(arena_partner+0x5c0,(u64)status);
@@ -265,7 +269,23 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_partner,(u64)status,(u64)cure,150,0)==120 && mp_life[1]==360);
     assert(mp_pc_hit(arena_partner,(u64)status,(u64)cure,40,0)==0);
     mp_life[1]=240;
+    assert(mp_guest_guard(1));
+    for(int frame=1;frame<8;frame++) mp_guest_guard_tick();
+    assert(mp_pc_hit(arena_host,(u64)status,0,30,0)==0 && mp_life[1]==240);
+    assert(mp_pc_hit(arena_host,(u64)status,0,4,0)==0);
+    mp_guest_guard_tick();
+    assert(!mp_guest_guard(1));
+    for(int frame=8;frame<24;frame++) mp_guest_guard_tick();
+    assert(mp_guest_guard(1));
+    float distant=300.f;
+    memcpy((void *)(arena_partner+0x670),&distant,sizeof distant);
+    assert(mp_pc_hit(arena_host,(u64)status,0,10,0)==10 && mp_life[1]==230);
+    unsigned char spell[16]={0};
+    spell[5]=1;
+    assert(mp_pc_hit(arena_host,(u64)status,(u64)spell,10,0)==0 && mp_life[1]==230);
+    mp_life[1]=240;
     mp_round_clock(2000,0);
+    assert(!mp_guest_guard(0));
     assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0 && mp_life[1]==240);
     mp_round_clock(250000,0);
     assert(!mp_outcome && mp_round==1 && mp_life[1]==240);

@@ -13,6 +13,18 @@ int mp_pc_active(void){return pc_session;}
 static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
+static unsigned guard_window,guard_rearm;
+void mp_guest_guard_tick(void){
+    if(guard_window) --guard_window;
+    if(guard_rearm) --guard_rearm;
+}
+int mp_guest_guard(int press){
+    if(press && !guard_rearm){
+        guard_window=8;
+        guard_rearm=24;
+    }
+    return guard_window!=0;
+}
 static unsigned long long round_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
@@ -42,12 +54,14 @@ void mp_pc_snapshot(unsigned state,unsigned room){
 static void mp_next_round(void){
     if(practice)practice_reset=1;
     if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
+    guard_window=guard_rearm=0;
     mp_outcome=mp_notice=0;mp_until=round_paused_at=0;
 }
 void mp_pc_round(unsigned long long now){
     if(!pc_arena || mp_joined || mp_outcome) return;
     mp_seen_field=1;
     if(!mp_until){
+        guard_window=guard_rearm=0;
         ++mp_round;
         if(practice){
             mp_until=mp.level && mp.practice_time ? now+1000ULL*mp_seconds[mp.practice_time-1] : ~0ULL;
@@ -89,6 +103,7 @@ void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet,unsigned host
 void mp_round_clock(unsigned long long now,int ready){
     if(!pc_arena || mp_joined || mp_outcome) return;
     if(!ready){
+        guard_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
         return;
     }
@@ -130,6 +145,17 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
     if(i<0 || !actors[i] || victim!=rd64(actors[i]+0x5c0)) return damage;
     if(!practice && round_paused_at) return 0;
+    if(!practice && i==1 && guard_window && damage>0){
+        float host[3],guest[3];
+        memcpy(host,(void *)(actors[0]+0x670),sizeof host);
+        memcpy(guest,(void *)(actors[1]+0x670),sizeof guest);
+        float dx=host[0]-guest[0],dz=host[2]-guest[2];
+        int spell=attack && rd8(attack+5)==1 && rd8(attack+4)<5;
+        if(dx*dx+dz*dz<=240.f*240.f || spell){
+            guard_window=1; /* Cover all contacts in the frame of the block. */
+            return 0;
+        }
+    }
 #ifdef _WIN32
     if(practice){
         if(mp_outcome || (!i && (!mp.level || (mp.unlimited&1))))return 0;

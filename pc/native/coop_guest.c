@@ -31,6 +31,8 @@ int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t,unsigned,unsigned);
 int practice_dummy_released(void);
+void mp_guest_guard_tick(void);
+int mp_guest_guard(int press);
 void mp_round_clock(unsigned long long,int),mp_pc_lobby(int),mp_pc_snapshot(unsigned,unsigned);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
@@ -81,6 +83,13 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key){
     }
     wr32(actor+0x4dc,2);
     int arena=mp_pc_arena();
+    if(arena && key=='G'){
+        unsigned motion=rd32(actor+0x184);
+        if(!(motion>=10 && motion<=19) && !(motion>=201 && motion<=206))
+            mp_guest_guard(1);
+        return;
+    }
+    if(arena && mp_guest_guard(0)) return;
     if(key=='J' && arena){
         unsigned motion=rd32(actor+0x184);
         if((motion>=10 && motion<=19) || (motion>=201 && motion<=206) ||
@@ -113,6 +122,7 @@ static void host_frame(SOCKET link,const char *header){
     static u32 epoch,ack;
     static uintptr_t main_actor;
     host_tick++;
+    mp_guest_guard_tick();
     uint16_t room=rd16(data_at(0x717008));
     uintptr_t host=0,guest=0;
     if(friends_network_mode && in_friends_field(room)){
@@ -135,7 +145,7 @@ static void host_frame(SOCKET link,const char *header){
         if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
-           !p[30] || !strchr(mp_pc_arena()?"WASD.FJ?":duel?"WASD.F":"WASD.",p[30])) continue;
+           !p[30] || !strchr(mp_pc_arena()?"WASD.FJG?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             mp_round_clock(now,p[30]!='?');
             if(p[30]!='?' && !mp_pc_result()) duel_input(host,guest,p[30]);
@@ -273,9 +283,11 @@ void coop_guest_frame(void) {
     int room=mp_pc_room();
     int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
     int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState('F')<0);
-    if(focused && field_ready && !mp_pc_result())
+    if(focused && field_ready && !mp_pc_result()){
         guest_sample_buttons(&pad_state,(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0,attack);
-    else pad_state=(struct guest_pad){0};
+        int chord=XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_LEFT_SHOULDER;
+        guest_sample_guard(&pad_state,(pad.wButtons&chord)==chord || GetAsyncKeyState('G')<0);
+    }else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
     sent=now;
     uint32_t wire = htonl(++sequence);
