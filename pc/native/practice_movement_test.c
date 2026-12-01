@@ -2,7 +2,7 @@
 #include "tweaks_game.h"
 #include "multiplayer.h"
 
-typedef struct { int wButtons,sThumbLX,sThumbLY,bRightTrigger; } XINPUT_GAMEPAD;
+typedef struct { int wButtons,sThumbLX,sThumbLY,bRightTrigger,bLeftTrigger; } XINPUT_GAMEPAD;
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
 FILE *open_packed(const char *name);
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
@@ -96,16 +96,16 @@ int main(void){
     unsigned char player[0x700]={0},opponent[0x700]={0};
     uintptr_t a=(uintptr_t)player,b=(uintptr_t)opponent;
     float delta[3]={0,7,0};
-    int square=0;
+    int square=0,attack_press=0;
     XINPUT_GAMEPAD pad={.wButtons=0x4000};
-    assert(practice_key(pad,&square)=='G');
+    assert(practice_key(pad,&square,&attack_press)=='G');
     pad.bRightTrigger=255;
-    assert(practice_key(pad,&square)=='G');
+    assert(practice_key(pad,&square,&attack_press)=='G');
     pad.wButtons=0;
-    assert(practice_key(pad,&square)=='.');
+    assert(practice_key(pad,&square,&attack_press)=='.');
     pad.wButtons=0x4000;
-    assert(practice_key(pad,&square)=='V');
-    assert(practice_key(pad,&square)=='.');
+    assert(practice_key(pad,&square,&attack_press)=='V');
+    assert(practice_key(pad,&square,&attack_press)=='.');
     roster_picks[0]=15;
     roster_set(a+0x670,-1500);
     roster_set(b+0x670,-300);
@@ -143,6 +143,25 @@ int main(void){
     assert(delta[0]==0 && delta[1]==7 && delta[2]==0);
     roster_step(0,a,b,'D',151);
     assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==12);
+    for(int gap=150;gap<=520;gap+=370){
+        roster_set(a+0x670,0);
+        roster_set(b+0x670,gap);
+        unsigned frame=200+gap;
+        pad=(XINPUT_GAMEPAD){.wButtons=0x2000,.bLeftTrigger=255};
+        int action=practice_key(pad,&square,&attack_press);
+        assert(action=='H');
+        for(int tick=0;tick<=14;tick++){
+            roster_step(0,a,b,action,frame+tick);
+            assert(practice_horizontal(a,(uintptr_t)delta));
+            assert(delta[0]>=0 && delta[0]<=45.00001f && delta[1]==7 && delta[2]==0);
+            roster_set(a+0x670,roster_float(a+0x670)+delta[0]);
+            action=practice_key(pad,&square,&attack_press);
+            assert(action=='.');
+        }
+        assert(roster_float(b+0x670)-roster_float(a+0x670)==110);
+        pad.wButtons=0;
+        practice_key(pad,&square,&attack_press);
+    }
     reset_actors[0]=a;reset_actors[1]=b;
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);

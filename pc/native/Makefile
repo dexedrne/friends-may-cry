@@ -116,7 +116,7 @@ $(BUILD)/settings-test: settings_test.c arena_snapshot.h guest_dash.h guest_pad.
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror settings_test.c names.c config.c -o $@ -lm
 $(BUILD)/logo-test: logo_test.c logo.c config.h settings.h | $(BUILD)
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror logo_test.c -o $@
-$(BUILD)/practice-movement-test: practice_movement_test.c practice_roster.inc multiplayer.h arena_roster.h arena_defense.h tweaks_game.h | $(BUILD)
+$(BUILD)/practice-movement-test: practice_movement_test.c practice_roster.inc guest_dash.h multiplayer.h arena_roster.h arena_defense.h tweaks_game.h | $(BUILD)
 	$(CC) -std=gnu11 -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable $< -o $@ -lm
 check-settings: $(BUILD)/settings-test $(BUILD)/logo-test $(BUILD)/practice-movement-test
 	$(BUILD)/practice-movement-test

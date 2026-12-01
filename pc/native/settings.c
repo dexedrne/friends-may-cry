@@ -325,6 +325,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         if(i && mp.fighter>=3)damage=roster_damage(0,attack);
         if(!i && mp.fighter>=3 && (roster[0].bank==R_GUARD || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
+        if(!i && mp.fighter>=3) roster[0].dash_until=0;
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
     }
@@ -1131,7 +1132,7 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
 }
 int practice_frame(void){
     static unsigned frame,previous,blocked_buttons;
-    static int square;
+    static int square,attack_press;
     if(!practice)return 0;
     if(mp_departure || mp_outcome)return 1;
     unsigned long long now=GetTickCount64();
@@ -1152,7 +1153,7 @@ int practice_frame(void){
     unsigned reset=pad.wButtons&0x80;
     int reset_now=practice_reset || (reset && !previous);
     if(!mp_until){
-        blocked_buttons=0; square=0;
+        blocked_buttons=0; square=attack_press=0;
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
                 static const float plaza[2][3]={{-1500,-12,100},{-300,-12,100}};
@@ -1190,7 +1191,7 @@ int practice_frame(void){
     if(mp_outcome)return 1;
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
-    roster_step(0,host,cpu,practice_key(pad,&square),frame);
+    roster_step(0,host,cpu,practice_key(pad,&square,&attack_press),frame);
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
         roster_set(cpu+0x670,arena_positions[1][0]);

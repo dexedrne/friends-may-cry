@@ -535,7 +535,7 @@ LINE("At 1 HP, the rescuer can hand back")
 LINE("control with the ally at half HP.")
 
 PAGE("Rescue","Rescue attacks")
-LINE("Attack at range to close in with Light Dash.")
+LINE("Custom Practice: hold LT and tap B to dash.")
 LINE("Attack up close to slash. Chain attacks")
 LINE("to reach Berserk and Holy Diver.")
 LINE("Berserk's flurry has five hit windows.")

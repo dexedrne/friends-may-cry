@@ -1,10 +1,11 @@
+#include "guest_dash.h"
 /* KH2 owns motion playback, collision and hit resolution. Score once per input. */
 enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_BANKS };
 typedef struct {short bank,begin,end,attack,power,bone,shape,x,y,z,offset,radius,height;} RContact;
 typedef struct {
     unsigned short duration[R_BANKS],count;
     RContact rows[512];
-    u64 actor,start,until,next_limit,next_reversal;
+    u64 actor,start,until,next_limit,next_reversal,dash_until,next_dash;
     unsigned combo;
     int bank,hit,reversing;
     float floor,move_x,move_z;
@@ -30,10 +31,15 @@ static int roster_load(int side,int pick){
 }
 static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
 static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
-static int practice_key(XINPUT_GAMEPAD pad,int *square){
+static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
     int action=practice_action(buttons,dir,pad.bRightTrigger);
+    if(!(buttons&0x2000)) *attack_press=0;
+    else if(!*attack_press){
+        if(action=='F' && pad.bLeftTrigger>=128) action='H';
+        *attack_press=action=='H'?'H':'F';
+    }else if(*attack_press=='H' && (action=='F' || action=='U')) action=dir;
     if(!(buttons&0x4000)) *square=0;
     else if(buttons&0x100) *square='.';
     else if(*square) return *square=='V' || *square=='.'?dir:*square;
@@ -113,8 +119,25 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=f->next_reversal=0;}
+    if(f->actor!=actor){f->actor=actor;f->floor=roster_float(actor+0x674);f->bank=-1;f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     f->move_x=f->move_z=0;
+    int start_dash=key=='H' && frame>=f->until && frame>=f->next_dash;
+    if(key=='F' || key=='G' || key=='V' || key=='E' || key=='J') f->dash_until=0;
+    if(start_dash || frame<f->dash_until){
+        float from[3],to[3];
+        memcpy(from,(void *)(actor+0x670),sizeof from);
+        memcpy(to,(void *)(other+0x670),sizeof to);
+        if(guest_dash_step(from,to,0,&f->move_x,&f->move_z)){
+            if(start_dash){
+                f->next_dash=frame+GUEST_DASH_RECOVERY;
+                f->dash_until=frame+GUEST_DASH_FRAMES;
+                if(f->bank!=R_RUN) roster_motion(f,R_RUN,frame);
+            }
+            roster_face(actor,other);
+            return;
+        }
+        f->dash_until=0;
+    }
     if(frame>=f->until){
         if(key=='V' && frame<f->next_reversal)key='.';
         int walking=key && strchr("WASD",key);
