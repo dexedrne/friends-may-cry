@@ -127,10 +127,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     wr32(actor+0x4dc,2);
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
-    if(key=='V' || key=='G' || key=='J'){
-        dash_frames=0;
-        queued_attack=0;
-    }
+    if(key=='V' || key=='G' || key=='J') queued_attack=0;
     if(network_guest && arena && key=='F') queued_attack=1;
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
@@ -142,6 +139,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         float dx=a[0]-b[0],dz=a[2]-b[2];
         float heading=arena_reversal_heading(dx,dz,yaw);
         if(!isfinite(heading) || !mp_guest_reversal(1)) return;
+        dash_frames=0;
         reversal_path=arena_reversal_path(a[0],a[2],heading);
         ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,heading);
         ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,2,0.f,0.f);
@@ -150,6 +148,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     }
     if(arena && key=='G'){
         if(!guest_action_locked(actor) && !mp_guest_guard(0) && mp_guest_guard(1)){
+            dash_frames=0;
             float target[3],position[3];
             memcpy(target,(void *)(host+0x670),sizeof target);
             memcpy(position,(void *)(actor+0x670),sizeof position);
@@ -167,6 +166,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     if(arena && mp_guest_guard(0)) return;
     if(key=='J' && arena){
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
+        dash_frames=0;
         ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,140.f);
         call4(0x3b4da0,actor,0x14,0,0);
         ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);

@@ -99,7 +99,7 @@ int practice_horizontal(u64 actor,u64 delta){
     if(!practice || gauntlet_stage || mp_outcome || mp_departure || !actor || !delta)return 0;
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
-        if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE))continue;
+        if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE && f->bank!=R_GUARD))continue;
         float x=f->move_x,z=f->move_z;
         if(f->reversing && f->bank==R_DODGE)
             arena_reversal_delta(f->reversal_path,roster_float(actor+0x670),roster_float(actor+0x678),

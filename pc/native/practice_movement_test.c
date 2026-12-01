@@ -135,6 +135,14 @@ int main(void){
     roster_step(0,a,b,'E',115);
     assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==-8 && delta[2]==0);
     assert(!practice_horizontal(b,(uintptr_t)delta));
+    roster_step(0,a,b,'G',136);
+    assert(roster[0].bank==R_GUARD);
+    delta[0]=12; delta[2]=8;
+    roster_step(0,a,b,'D',137);
+    assert(practice_horizontal(a,(uintptr_t)delta));
+    assert(delta[0]==0 && delta[1]==7 && delta[2]==0);
+    roster_step(0,a,b,'D',151);
+    assert(practice_horizontal(a,(uintptr_t)delta) && delta[0]==12);
     reset_actors[0]=a;reset_actors[1]=b;
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
