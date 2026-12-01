@@ -231,10 +231,9 @@ static u64 arena_spar_start;
 static u64 arena_watch_advance_at;
 enum { ARENA_WATCH_RESULT_FRAMES=180 };
 static unsigned arena_watch_defense_opening;
-enum { ARENA_CPU_DASH_PROGRESS=48, ARENA_CPU_TARGET_DRIFT=80, ARENA_CPU_DETOUR_FRAMES=32,
-       ARENA_CPU_RESET_COOLDOWN=180 };
+enum { ARENA_CPU_DASH_PROGRESS=48, ARENA_CPU_TARGET_DRIFT=80, ARENA_CPU_DETOUR_FRAMES=32 };
 typedef struct {
-    u64 next_attack,next_defense,next_jump,jump_at,next_recovery,last_counter,detour_until;
+    u64 next_attack,next_defense,next_jump,jump_at,last_counter,detour_until;
     u64 buffered_counter,next_recovery_punish;
     int detour_key;
     unsigned reactions,stalled_dashes;
@@ -458,35 +457,23 @@ static int arena_cpu_dash(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int stalled=distance+ARENA_CPU_DASH_PROGRESS>=cpu->dash_distance &&
                 x*x+z*z<=ARENA_CPU_TARGET_DRIFT*ARENA_CPU_TARGET_DRIFT;
     cpu->stalled_dashes=stalled?cpu->stalled_dashes+1:0;
-    if(stalled && cpu->stalled_dashes<=2){
-        float dx=ox-roster_float(g,actor+0x670),dz=oz-roster_float(g,actor+0x678);
-        int heading=(int)lroundf(atan2f(dx,dz)/guest_heading_unit);
-        int turn=(cpu->stalled_dashes+side)&1?4:12;
-        cpu->detour_key=GUEST_HEADING_FIRST+((heading+turn)&15);
-        cpu->detour_until=frame+ARENA_CPU_DETOUR_FRAMES;
-        /* Check the next dash after the detour, never the old sample twice. */
-        cpu->dash_distance=0;
-        if(test_log) fprintf(stderr,"arena CPU detour side=%d frame=%llu direction=%d distance=%.1f\n",side,
-                             (unsigned long long)frame,cpu->detour_key-GUEST_HEADING_FIRST,distance);
-        return cpu->detour_key;
+    if(!stalled) return 'H';
+    float dx=ox-roster_float(g,actor+0x670),dz=oz-roster_float(g,actor+0x678);
+    int heading=(int)lroundf(atan2f(dx,dz)/guest_heading_unit);
+    int turn=(cpu->stalled_dashes+side)&1?4:-4;
+    unsigned duration=ARENA_CPU_DETOUR_FRAMES;
+    if(cpu->stalled_dashes==3){
+        /* Both lateral paths failed. Walk diagonally back to clear the obstacle. */
+        turn=turn>0?6:-6;
+        duration*=2;
+        cpu->stalled_dashes=0;
     }
-    if(cpu->stalled_dashes<3 || frame<cpu->next_recovery) return 'H';
-    const float (*starts)[3]=arena_spawns[arena_map()];
-    float own=hypotf(ox-starts[side][0],oz-starts[side][2]);
-    float other=hypotf(ox-starts[!side][0],oz-starts[!side][2]);
-    const float *spawn=starts[own<180 || (other>=180 && other<own)?!side:side];
-    if(side) duel_release(g);
-    memcpy(hp(g,actor+0x670),spawn,sizeof starts[side]);
-    arena_reset_fighter(g,actor);
-    roster_face(g,actor,opponent);
+    cpu->detour_key=GUEST_HEADING_FIRST+((heading+turn+16)&15);
+    cpu->detour_until=frame+duration;
     cpu->dash_distance=0;
-    cpu->stalled_dashes=0;
-    cpu->jump_at=0;
-    cpu->next_attack=frame+18;
-    cpu->next_recovery=frame+ARENA_CPU_RESET_COOLDOWN;
-    if(test_log) fprintf(stderr,"arena CPU repositioned side=%d frame=%llu distance=%.1f\n",side,
-                         (unsigned long long)frame,distance);
-    return '.';
+    if(test_log) fprintf(stderr,"arena CPU detour side=%d frame=%llu direction=%d distance=%.1f\n",side,
+                         (unsigned long long)frame,cpu->detour_key-GUEST_HEADING_FIRST,distance);
+    return cpu->detour_key;
 }
 
 static int arena_cpu_missed_defense(int side,u64 frame){
@@ -4038,9 +4025,17 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         if(arena_cpu_dash(g,side,frame+74,actor,opponent,500)!=second ||
            arena_cpu_dash(g,side,frame+74+ARENA_CPU_DETOUR_FRAMES,actor,opponent,500)!='H')
             kh_fatal(g,"CPU dash detour change of direction fixture side %d",side);
+        float position[3];
+        memcpy(position,hp(g,actor+0x670),sizeof position);
+        cpu->dash_distance=500;
+        if(arena_cpu_dash(g,side,frame+148,actor,opponent,500)!=GUEST_HEADING_FIRST+(side?14:10) ||
+           cpu->detour_until!=frame+148+2*ARENA_CPU_DETOUR_FRAMES ||
+           memcmp(position,hp(g,actor+0x670),sizeof position) ||
+           arena_cpu_dash(g,side,cpu->detour_until,actor,opponent,500)!='H')
+            kh_fatal(g,"CPU blocked dash must walk out before retrying side %d",side);
         *cpu=(ArenaCpu){0};
     }
-    fprintf(stderr,"CPU dash detour fixture verified both directions and a new dash after each\n");
+    fprintf(stderr,"CPU dash detour fixture verified lateral and diagonal recovery without moving the actor to spawn\n");
     int previous_rounds=mp.rounds,portrait;
     u32 picker;
     u8 expected[KH_MENU_TEXT_SIZE],panel[KH_MENU_TEXT_SIZE];
