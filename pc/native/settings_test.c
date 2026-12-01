@@ -444,6 +444,18 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,7,0)==7);
     mp_pc_round(1001);
     assert(mp_life[1]==PRACTICE_HP-7 && practice_dummy_released() && !mp_outcome);
+    /* Larxene's attacking copies use the same battle object entry as the boss. */
+    unsigned char boss_copy[0x920]={0},boss_entry[96]={0};
+    mp_slot=(uintptr_t)boss_entry;
+    mp.level=2; mp.cpu=12;
+    mp_life[0]=5;
+    wr32((uintptr_t)sheets[0],5);
+    assert(mp_pc_hit((uintptr_t)boss_copy,(uintptr_t)sheets[0],0,7,0)==7 && mp_life[0]==5);
+    wr64((uintptr_t)boss_copy+0x918,mp_slot);
+    assert(mp_pc_hit((uintptr_t)boss_copy,(uintptr_t)sheets[0],0,7,0)==4 && mp_life[0]==0);
+    mp_pc_round(1002);
+    assert(mp_outcome==3 && mp_wins[1]==1);
+    mp_outcome=mp.level=mp.cpu=0; mp_slot=0; mp_life[0]=PRACTICE_HP;
     arena_host=arena_partner=practice_cpu=0;
     mp_life[1]=0;
     mp_pc_round(1000+24*60*60*1000ULL);

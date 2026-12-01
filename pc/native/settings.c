@@ -155,7 +155,7 @@ void mp_round_clock(unsigned long long now,int ready){
 static uintptr_t guest_blade,blade_owner;
 static u32 blade_old_team;
 
-static int blade_memory(uintptr_t p,size_t size,int writable){
+static int arena_memory(uintptr_t p,size_t size,int writable){
     if(!p || p>UINTPTR_MAX-size) return 0;
 #ifdef _WIN32
     MEMORY_BASIC_INFORMATION m;
@@ -169,9 +169,9 @@ static int blade_memory(uintptr_t p,size_t size,int writable){
     return 1;
 }
 static int guest_blade_owned(uintptr_t blade,uintptr_t owner){
-    if(!owner || !blade_memory(blade,0x920,1)) return 0;
+    if(!owner || !arena_memory(blade,0x920,1)) return 0;
     uintptr_t row=rd64(blade+0x918);
-    return blade_memory(row,4,0) && rd32(row)==0x872 &&
+    return arena_memory(row,4,0) && rd32(row)==0x872 &&
            call4(0x4ad270,rd32(blade+0x6a0),0,0,0)==owner;
 }
 void mp_release_guest_blade(void){
@@ -183,7 +183,7 @@ void mp_update_guest_blade(uintptr_t owner){
     if(!guest_blade || blade_owner!=owner || !guest_blade_owned(guest_blade,owner)){
         mp_release_guest_blade();
         uintptr_t node=rd64(owner+0x8b8);
-        for(int i=0;i<16 && node>=0x7b0 && blade_memory(node,0x108,0);i++){
+        for(int i=0;i<16 && node>=0x7b0 && arena_memory(node,0x108,0);i++){
             uintptr_t child=node-0x7b0;
             if(guest_blade_owned(child,owner)){
                 guest_blade=child; blade_owner=owner;
@@ -210,8 +210,13 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         }
         return damage;
     }
-    if(practice) actors[1]=practice_cpu;
-    else if(attacker && attacker==guest_blade && guest_blade_owned(attacker,actors[1]))
+    if(practice){
+        actors[1]=practice_cpu;
+        if(mp.level && mp.cpu>=3 && mp_slot && practice_cpu && actors[0] &&
+           attacker!=actors[0] && attacker!=practice_cpu && victim==rd64(actors[0]+0x5c0) &&
+           arena_memory(attacker,0x920,0) && rd64(attacker+0x918)==mp_slot)
+            attacker=practice_cpu;
+    }else if(attacker && attacker==guest_blade && guest_blade_owned(attacker,actors[1]))
         attacker=actors[1];
     /* CalcDamage reports Cure as a positive amount before KH2 applies it. */
     if(attack && rd8(attack+5)==1 && rd8(attack+4)==6){
