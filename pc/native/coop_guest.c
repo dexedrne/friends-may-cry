@@ -343,7 +343,17 @@ int coop_menu_start(const char *invite,int guest,int coop){
 }
 /* Development controller. Open the UDP socket on the first game frame. */
 int practice_live(uintptr_t actor){return live_replica(actor);}
-void practice_companion(uintptr_t host,uintptr_t guest,char key){
+void practice_companion(uintptr_t host,uintptr_t guest,int level){
+    float player[3],cpu[3];
+    memcpy(player,(void *)(host+0x670),sizeof player);
+    memcpy(cpu,(void *)(guest+0x670),sizeof cpu);
+    float x=player[0]-cpu[0],z=player[2]-cpu[2];
+    unsigned elapsed=duel_actor==guest?host_tick+1-last_attack:120;
+    char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed);
+    if(key=='F'){
+        if(guest_action_locked(guest)) key='.';
+        else if(x || z) ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(guest,atan2f(x,z));
+    }
     driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;
     duel_input(host,guest,key,0);
 }

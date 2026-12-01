@@ -19,3 +19,12 @@ static inline int guest_dash_step(const float from[3],const float to[3],int star
     *z=dz*scale;
     return 1;
 }
+
+/* Native Arena uses 165 units of ground reach and a 110-unit height limit. */
+static inline char practice_cpu_input(int level,float x,float y,float z,unsigned since_attack){
+    if(!level || !isfinite(x) || !isfinite(y) || !isfinite(z)) return '.';
+    if(hypotf(x,z)>165.f)
+        return fabsf(x)>fabsf(z)?(x>0?'D':'A'):(z>0?'W':'S');
+    unsigned recovery=level==1?120:level==2?72:45;
+    return fabsf(y)<=110.f && since_attack>=recovery?'F':'.';
+}
