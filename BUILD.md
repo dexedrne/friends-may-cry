@@ -117,3 +117,9 @@ python pc/tools/select_bbs_motion.py character.pam --clip 0 --samples --model ch
 ```
 
 The TSV contains local animation channels in root-to-hand order, sampled on each source frame. Joints without authored channels contribute no rows. Retargeting the pose to a KH2 skeleton and binding the weapon are separate steps.
+
+## Verify the Windows Riku appearance pack
+
+Run `python verification/check_riku_grip.py --package path/to/preview.zip` to compare all four player and four CPU skeletons, check the packaged moveset and contact data, and measure grip drift across the opening combo.
+
+Four native Practice replays loaded KH3, KH2, Hooded, and Dark Riku respectively. Each landed three hits for 4, 5, and 7 damage against the 360-HP dummy, ending at 344 HP. The replay uses `verification/riku-ground-contacts.route` for KH3. For KH2, Hooded, or Dark, press Right once, twice, or three times inside the native appearance picker before confirming. The Windows menu uses the player and CPU appearance rows described in the README.
