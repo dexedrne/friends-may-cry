@@ -77,10 +77,22 @@ def encode_track(raw,result):
     return header+encoded
 
 
+def guard_grip(body, poses, finger, wrist):
+    # Both Axel meshes retain the same glove vertex (group 11, packet 259, node 12).
+    # The two skin influences use different joints and weights on the companion rig.
+    mesh = next(data for kind,data in entries(body) if kind==4)
+    local = np.array([struct.unpack_from('<4f',mesh,offset) for offset in (5729408,5729104)])
+    if not np.isfinite(local).all() or not np.isclose(local[:,3].sum(),1):
+        raise ValueError('Invalid Axel glove vertex weights')
+    return poses[:,finger] @ local[0] + poses[:,wrist] @ local[1]
+
+
 def bake(archive, output):
     with ZipFile(archive) as pack:
-        _, source = rest_pose(pack.read('dll/rmc/looks/axel/obj/P_EX100.mdlx'),229)
-        parents, guest = rest_pose(pack.read('obj/MP_AXEL_RTN.mdlx'),len(CAMPAIGN_JOINT))
+        campaign_mesh = pack.read('dll/rmc/looks/axel/obj/P_EX100.mdlx')
+        guest_mesh = pack.read('obj/MP_AXEL_RTN.mdlx')
+        _, source = rest_pose(campaign_mesh,229)
+        parents, guest = rest_pose(guest_mesh,len(CAMPAIGN_JOINT))
         data = pack.read('dll/rmc/looks/axel/friends.bin')
     offsets = struct.unpack_from('<5I',data,32)
     # Socket 51 follows campaign joint 178. The companion script attaches at wrist 35.
@@ -96,15 +108,22 @@ def bake(archive, output):
                 raise ValueError(f'Missing campaign slot {src} on lane {lane}')
             raw = next(item for kind,item in entries(bank[pos:pos+size]) if kind==9)
             if lane==0:
-                track = body_track(read_track(raw,len(source)),source,parents,guest)
-                socket_from_wrist = np.linalg.solve(track[:,35],track[:,51])
+                campaign = read_track(raw,len(source))
+                track = body_track(campaign,source,parents,guest)
+                if (src,dst)==GUARD_SLOT:
+                    anchor = campaign[:,178].astype(float,copy=True)
+                    shift = guard_grip(guest_mesh,track,49,35) - guard_grip(campaign_mesh,campaign,198,177)
+                    anchor[:,:3,3] += shift[:,:3]
+                    weapon_from_wrist = np.linalg.solve(track[:,35],anchor)
+                else:
+                    weapon_from_wrist = np.linalg.solve(track[:,35],track[:,51]) @ basis
                 body_frames = len(track)
                 path = output/f'{dst}.motion'
             else:
                 weapon = read_track(raw,12)
                 if len(weapon) != body_frames:
                     raise ValueError(f'Body and weapon frame counts differ at slot {src}')
-                track = socket_from_wrist[:,None] @ basis @ weapon
+                track = weapon_from_wrist[:,None] @ weapon
                 path = output/f'{dst}-chakram.motion'
             path.write_bytes(encode_track(raw,track))
 
