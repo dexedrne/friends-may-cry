@@ -4,7 +4,7 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-[Windows playtest build 0.1.6-preview.3](https://github.com/dexedrne/friends-may-cry/releases/tag/v0.1.6-preview.3) brings playable Axel closer to Roxas and Xion in size, including during custom attacks. It also adds B attack and A jump for the Versus guest and pauses the round clock when a player’s field is unavailable. Install the playtest ZIP on both PCs for Network Versus.
+[Download the Windows Arena playtest ZIP](https://vyvanse.beer/downloads/friends-may-cry-playtest.zip). Preview 4 includes the playable Axel size fixes, guest B attack and A jump, host-controlled knockouts, and Combo Dummy HP refill fixes. Install the same playtest ZIP on both PCs for Network Versus.
 
 ## Install with OpenKH
 
