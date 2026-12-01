@@ -10,6 +10,22 @@ TOOL = Path(__file__).resolve().parents[1] / "pc/tools/select_bbs_motion.py"
 
 
 class MotionSelection(unittest.TestCase):
+    def test_track_inventory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "tracks.pam"
+            for frames in (4, 256):
+                width = 2 if frames > 255 else 1
+                clip = struct.pack("<HBBHBBHHH", 1, 30, 0, 0, 1, 0, frames, 0, 0b111)
+                for keys, payload in ((1, b""), (frames, bytes(frames * 2)), (2, bytes(2 * (width + 2)))):
+                    clip += bytes(8) + keys.to_bytes(width, "little") + payload
+                directory = struct.pack("<4sI8xI12s", b"PAM\0", 1, 32, b"motion")
+                source.write_bytes(directory + clip)
+                command = [sys.executable, TOOL, source, "--clip", "0", "--tracks"]
+                self.assertEqual(subprocess.check_output(command, text=True).splitlines(),
+                                 ["bone\tchannel\tkeys", "0\ttx\t1", f"0\tty\t{frames}", "0\ttz\t2"])
+                source.write_bytes(directory + clip[:-1])
+                self.assertIn("truncated keyframes", subprocess.run(command, capture_output=True, text=True).stderr)
+
     def test_extract_by_index(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.pam"

@@ -18,14 +18,38 @@ def read_entries(data):
     return entries
 
 
+def motion_tracks(clip):
+    bones, frames = struct.unpack_from("<BxH", clip, 6)
+    width = 2 if frames > 255 else 1
+    cursor = 12 + 2 * bones
+    if cursor > len(clip):
+        raise ValueError("truncated bone flags")
+    axes = ("tx", "ty", "tz", "rx", "ry", "rz", "sx", "sy", "sz")
+    for bone, (flags,) in enumerate(struct.iter_unpack("<H", clip[12:cursor])):
+        for bit, axis in enumerate(axes):
+            if not flags & (1 << bit):
+                continue
+            cursor += 8  # Two floating-point channel bounds precede the key count.
+            if cursor + width > len(clip):
+                raise ValueError(f"truncated channel header at bone {bone} {axis}")
+            keys = int.from_bytes(clip[cursor:cursor + width], "little")
+            cursor += width
+            if keys != 1:
+                cursor += keys * (2 if keys == frames else 2 + width)
+            if cursor > len(clip):
+                raise ValueError(f"truncated keyframes at bone {bone} {axis}")
+            yield bone, axis, keys
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pam", type=Path)
     parser.add_argument("--clip", type=int, help="zero-based clip number")
     parser.add_argument("--out", type=Path, help="new PAM file for the selected clip")
+    parser.add_argument("--tracks", action="store_true", help="list the selected clip's bone channels and key counts")
     args = parser.parse_args()
-    if (args.clip is None) != (args.out is None):
-        parser.error("supply --clip and --out together")
+    if (args.clip is not None) != bool(args.out or args.tracks) or (args.out and args.tracks):
+        parser.error("use --clip with either --out or --tracks")
     try:
         data = args.pam.read_bytes()
         entries = read_entries(data)
@@ -40,11 +64,17 @@ def main():
                 raise ValueError("clip index outside animation directory")
             start, name = entries[args.clip]
             end = min((offset for offset, _ in entries if offset > start), default=len(data))
+            if args.tracks:
+                tracks = list(motion_tracks(memoryview(data)[start:end]))
+                print("bone\tchannel\tkeys")
+                for bone, axis, keys in tracks:
+                    print(f"{bone}\t{axis}\t{keys}")
+                return
             header = data[:4] + struct.pack("<I", 1) + data[8:16]
             result = header + struct.pack("<I12s", 32, name) + data[start:end]
             with args.out.open("xb") as output:
                 output.write(result)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, struct.error) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 
 
