@@ -5,7 +5,7 @@ static unsigned char test_image_base[1];
 unsigned char *rmc_base = test_image_base;      /* the stand-in game image base (rmc.h) for the class vtables */
 #include "settings.c"
 
-static unsigned char menu[80], widgets[4][0x220], *slots[4], room[10], actor[0x680], status[16], enemy[16],
+static unsigned char menu[80], widgets[4][0x220], *slots[4], room[10], actor[0xd70], status[16], enemy[16],
     level[16];
 static u64 active, ref, layout = 42;
 static u64 arena_host, arena_partner;
@@ -79,6 +79,7 @@ static u64 mock_decode(u64 id, u64 b, u64 c, u64 d) {
     (void)c;
     (void)d;
     if(id==0x9876) return arena_partner;
+    if(id==0x80001234) return arena_host;
     if (id>=5 && id<=8) return (u64)draw_more[id-5];      /* this job's HUD-order list */
     if (clean_camp_frame) return id>=1 && id<=4?(u64)draw_nodes[id-1]:0;
     return id == 1 ? (u64)&ref : (u64)actor;
@@ -352,6 +353,13 @@ static void test_four_rows(void) {
     mp_until=host_deadline;
     mp_joined=0;
     wr32((u64)status,240);
+    unsigned char host_weapon[0x920]={0};
+    wr64(arena_host+0xd60,(uintptr_t)host_weapon);
+    wr32((uintptr_t)host_weapon+0x6a0,0x80001234);
+    assert(mp_pc_hit((uintptr_t)host_weapon,(u64)status,0,7,0)==7);
+    assert(mp_life[1]==233 && mp_pc_wire_hp(1)==233);
+    mp_life[1]=240;
+    wr64(arena_host+0xd60,0);
     assert(mp_pc_hit(arena_host,(u64)status,0,400,1)==400 && mp_life[1]==240);
     unsigned char axel_row[96]={0},saved_names[64];
     memcpy(blade_names_row+8,"N_PO010_SIT_RTN",16);
@@ -948,7 +956,7 @@ static void test_hud_order(void) {
 }
 static void test_gauntlet(void){
     struct mp_settings saved=mp;
-    unsigned char fighters[3][0x920]={0},seed[0x10fc0]={0};
+    unsigned char fighters[3][0xd70]={0},weapon[0x920]={0},seed[0x10fc0]={0};
     unsigned status[3][2]={{20,20},{24,24},{28,28}};
     for(int i=0;i<3;i++) wr64((uintptr_t)fighters[i]+0x5c0,(uintptr_t)status[i]);
     arena_host=(uintptr_t)fighters[0]; page=MULTIPLAYER;
@@ -972,12 +980,24 @@ static void test_gauntlet(void){
             gauntlet_partner=(uintptr_t)fighters[2];
             assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,50,0)==5);
         }
+        uintptr_t w=(uintptr_t)weapon;
+        uintptr_t hand=arena_host+(stage==2?0xd68:0xd60);
+        wr64(hand,w);
+        wr32(w+0x6a0,1);
+        assert(mp_pc_hit(w,(uintptr_t)status[1],0,4,0)==0);
+        wr32(w+0x6a0,0x80001234);
+        assert(mp_pc_hit(w,(uintptr_t)status[1],0,4,0)==4);
+        assert(mp_life[1]==gauntlet_fights[stage-1].hp-4);
+        wr64(hand,0);
+        assert(mp_pc_hit(w,(uintptr_t)status[1],0,4,0)==0);
         assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,40,0)==(int)status[1][0]);
         mp_pc_round(101);
         if(stage==3){
             assert(!mp_outcome && !mp_life[1] && gauntlet_partner_hp==28);
             assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,4,0)==0);
-            assert(mp_pc_hit(arena_host,(uintptr_t)status[2],0,28,0)==28);
+            wr64(hand,w);
+            assert(mp_pc_hit(w,(uintptr_t)status[2],0,28,0)==28);
+            wr64(hand,0);
             mp_pc_round(102);
         }
         assert(mp_outcome==2 && select_row(1)==-2 && soft_reset);

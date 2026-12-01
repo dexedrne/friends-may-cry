@@ -224,6 +224,13 @@ void mp_update_guest_blade(uintptr_t owner){
     }
     if(guest_blade) wr32(guest_blade+0x4dc,2);
 }
+static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
+    if(!attacker || !arena_memory(player,0xd70,0)) return 0;
+    if(attacker!=rd64(player+0xd60) && attacker!=rd64(player+0xd68)) return 0;
+    if(!arena_memory(attacker,0x6a4,0)) return 0;
+    u32 parent=rd32(attacker+0x6a0);
+    return (parent&0x80000000u) && call4(0x4ad270,parent,0,0,0)==player;
+}
 static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,uintptr_t host){
     if(!host || !victim || damage<=0) return damage;
     uintptr_t hero=rd64(host+0x5c0);
@@ -261,6 +268,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(gauntlet_stage && !mp_departure && !mp_until && damage>0) return 0;
     if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && damage<=0)) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
+    if(!mp_joined && actors[0] && attacker!=actors[0] && victim!=rd64(actors[0]+0x5c0) &&
+       player_weapon_hit(actors[0],attacker)) attacker=actors[0];
     if(gauntlet_stage) return gauntlet_hit(attacker,victim,attack,damage,actors[0]);
     if(mp_joined){
         for(int side=0;side<2;side++){
