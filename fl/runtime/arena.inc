@@ -501,6 +501,8 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     /* A confirmed counter can close distance as soon as Reversal travel ends. */
     int early_counter=(counter_now && !scripted) || scripted_punish;
     if(!technique_ready && !early_counter) return '.';
+    /* Step into chakram range before spending a grounded counter opening. */
+    if(master && counter_now && arena_fighter(side)==2 && !jump_counter) ground_range=85;
     /* Master keeps its counter opening if it can defend against the next wind-up. */
     int punish=expert && counter_now && distance<=ground_range;
     if((master || !punish) && technique_ready && !airborne && in_air_attack_reach && distance<230 &&
@@ -3743,6 +3745,15 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         kh_fatal(g,"Master spent an attack before native cooldown ended");
     if(arena_cpu_move(g,1,1045,member,host,100,0,100)!='F' || arena_cpu_ai[1].last_counter!=1030)
         kh_fatal(g,"Master did not attack when native cooldown ended");
+    int saved_counter_peer=mp_peer;
+    mp_peer=2;
+    arena_cpu_ai[1]=(ArenaCpu){0};
+    if(arena_cpu_move(g,1,1046,member,host,100,0,100)!=guest_heading_toward(100,0) ||
+       arena_cpu_ai[1].last_counter)
+        kh_fatal(g,"Master Axel spent the counter before closing chakram range");
+    if(arena_cpu_move(g,1,1047,member,host,85,0,85)!='F' || arena_cpu_ai[1].last_counter!=1030)
+        kh_fatal(g,"Master Axel missed the grounded counter at chakram range");
+    mp_peer=saved_counter_peer;
     duel_actor=saved_duel_actor;duel_last_attack=saved_duel_last_attack;
     arena_cpu_ai[1]=(ArenaCpu){0};
     arena_counter[1]=(ArenaCounter){0};
