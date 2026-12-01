@@ -41,7 +41,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 | Network Versus | Roxas, Xion, Axel |
 | Practice and Combo Dummy | 21 player selections, including Roxas, Xion, Axel, Kairi, Riku and Larxene |
 
-In campaign, use **SWITCH** from Axel to play Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry. With Riku selected as Player or CPU, choose **Options / Start** and pick **Hooded**, **KH3**, **KH2**, or **Dark** for each side. Both fighters use the shared Riku moveset.
+In campaign, use **SWITCH** from Axel to play Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry. With Riku selected as Player or CPU, choose **Options / Start** and pick **Hooded**, **KH3**, **KH2**, or **Dark** for each side. Both fighters use the shared Riku moveset. [Compare all four appearances during the opening swing](verification/riku-practice-appearances.webp).
 
 This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 28 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.28/friends-may-cry-v0.1.6-preview.28-openkh.zip.sha256)
 
