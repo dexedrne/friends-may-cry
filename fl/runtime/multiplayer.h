@@ -45,7 +45,7 @@ enum {
     MP_HERO_COUNT=MP_RIKU_DARK-MP_KAIRI+1,
     MP_HIGH_HP_CODE_BASE=MP_KAIRI_CODE_BASE+MP_HERO_COUNT*MP_HERO_CODES,
     MP_HIGH_HP_CODES=(MP_FIGHTERS+MP_HERO_COUNT)*MP_ARENAS*3*3*2,
-    MP_PLAYER_PICKS=MP_NETWORK_PLAYABLE+MP_HERO_COUNT+1,
+    MP_PLAYER_PICKS=MP_NETWORK_PLAYABLE+MP_HERO_COUNT+2,
     MP_CPU_PICKS=MP_FIGHTERS+MP_HERO_COUNT,
     MP_EXT_SUFFIXES=0x1000-MP_LEGACY_CODES
 };
@@ -102,6 +102,7 @@ static int mp_player_picks(enum mp_page page,int picks[MP_PLAYER_PICKS]){
     if(duel?mp_network_ready(MP_RIKU_KH2):page==MP_PRACTICE && mp_kh2_riku_ready) picks[count++]=MP_RIKU_KH2;
     if(duel?mp_network_ready(MP_HOODED_RIKU):page==MP_PRACTICE && mp_hooded_riku_ready) picks[count++]=MP_HOODED_RIKU;
     if(duel?mp_network_ready(MP_RIKU_DARK):page==MP_PRACTICE && mp_dark_riku_ready) picks[count++]=MP_RIKU_DARK;
+    if(page==MP_PRACTICE) picks[count++]=MP_LARXENE;
     return count;
 }
 static int mp_pick_index(const int *picks,int count,int fighter){
@@ -399,7 +400,7 @@ static enum mp_action mp_select(int row){
         mp.pick_variant=0;
         mp.screen=mp.picker_return;
         break;
-    case MP_HOME: if(row && (mp.fighter>=MP_KAIRI || mp.fighter==MP_HOODED_RIKU)) mp.fighter=0; mp.coop=row; mp.screen=row?MP_ROLE:MP_VERSUS; break;
+    case MP_HOME: if(row && (mp.fighter>=MP_KAIRI || mp_is_boss(mp.fighter))) mp.fighter=0; mp.coop=row; mp.screen=row?MP_ROLE:MP_VERSUS; break;
     case MP_VERSUS:
         if(row==4 && mp_riku_kit_ready){
             int looks[MP_PLAYER_PICKS],count=mp_player_picks(MP_SOLO,looks);
@@ -409,6 +410,7 @@ static enum mp_action mp_select(int row){
         if(row==3){mp.screen=MP_WATCH_SETUP;break;}
         mp.screen=row==2?MP_CHALLENGE:row?MP_SETUP:MP_PRACTICE;
         if((mp.screen==MP_SETUP && !mp_network_ready(mp.fighter)) ||
+           (mp.screen==MP_CHALLENGE && mp.fighter==MP_LARXENE) ||
            (mp.fighter==MP_RIKU && (mp.screen==MP_CHALLENGE || !mp_riku_ready)) ||
            (mp.fighter==MP_RIKU_KH2 && (mp.screen==MP_CHALLENGE || !mp_kh2_riku_ready)) ||
            (mp.fighter==MP_RIKU_DARK && (mp.screen==MP_CHALLENGE || !mp_dark_riku_ready)) ||

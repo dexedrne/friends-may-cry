@@ -2395,7 +2395,7 @@ static int arena_evade_delta(KCtx *,int,u64,u64,u64);
 static void roster_mirror(KCtx *,int,u64,unsigned,u64,u32);
 static int roster_local;
 static int arena_roster_tech(int fighter,int side){
-    return (fighter==MP_HOODED_RIKU && arena_duel_rules()) ||
+    return (!side && practice && fighter==MP_LARXENE) || (fighter==MP_HOODED_RIKU && arena_duel_rules()) ||
            arena_riku_uses_shared(fighter,side);
 }
 static int arena_roster_dash_supported(int fighter,int side){

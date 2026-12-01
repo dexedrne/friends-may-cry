@@ -64,7 +64,7 @@ static int roster_load(int side,int pick){
 static float roster_float(KCtx *g,u64 p){float v;memcpy(&v,hp(g,p),4);return v;}
 static void roster_set(KCtx *g,u64 p,float v){memcpy(hp(g,p),&v,4);}
 static int roster_local_attack_buffer(int fighter){
-    return (fighter==MP_HOODED_RIKU && arena_local_attack_buffer()) || (mp_is_riku(fighter) && kh_arena_shared_riku());
+    return (fighter==MP_LARXENE && practice) || (fighter==MP_HOODED_RIKU && arena_local_attack_buffer()) || (mp_is_riku(fighter) && kh_arena_shared_riku());
 }
 int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
     if(!roster_local || !kh_mp_arena_active() || mp_result || mp_departure)return 0;
