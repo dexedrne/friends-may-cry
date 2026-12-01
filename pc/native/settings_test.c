@@ -1027,7 +1027,7 @@ static void test_gauntlet(void){
         mp_pc_round(100);
         assert(mp_life[0]==(stage==1?20:stage==2?13:18));
         assert(mp_life[1]==(stage==1?24:36));
-        if(stage==1) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,12,0)==12);
+        if(stage==1) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,27,0)==12 && mp_life[0]==8);
         if(stage==3){
             gauntlet_partner=(uintptr_t)fighters[2];
             assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,50,0)==5);

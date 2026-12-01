@@ -2333,6 +2333,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         if(!target && level==1) damage=(damage+1)/2;
         if(!target && level==3) damage+=damage/2+1;
         /* The two bosses can overlap attacks, and campaign specials can exceed the entire Level 1 health pool. */
+        if(!target && challenge_stage==1 && damage>12) damage=12;
         if(!target && arena_partner() && damage>GAUNTLET_DUO_MAX_HIT) damage=GAUNTLET_DUO_MAX_HIT;
         if(arena_combo_dummy() && target){
             /* The native fighter can recover before the next Arena frame poll. */
@@ -4064,9 +4065,15 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     u64 host_sheet=rd64(g,host+0x5c0);
     u32 saved_health=rd32(g,host_sheet);
     mp_saved_slot=delta;
+    wr64(g,member+0x918,delta);
+    challenge_stage=1;
+    arena_hp[0]=20;
+    wr32(g,host_sheet,20);
+    if(arena_damage(g,member,host_sheet,0,27,1698)!=12 || arena_hp[0]!=8)
+        kh_fatal(g,"opening Gauntlet hit bypassed the single-hit cap");
+    challenge_stage=2;
     arena_hp[0]=4;
     wr32(g,host_sheet,4);
-    wr64(g,member+0x918,delta);
     if(arena_damage(g,member,host_sheet,0,16,1699)!=3 || arena_hp[0])
         kh_fatal(g,"Gauntlet copy hit bypassed Arena HP or caused native Game Over");
     wr32(g,host_sheet,saved_health);
