@@ -272,8 +272,9 @@ void coop_guest_frame(void) {
     int arena=mp_pc_arena();
     int room=mp_pc_room();
     int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
+    int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState('F')<0);
     if(focused && field_ready && !mp_pc_result())
-        guest_sample_jump(&pad_state,(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0);
+        guest_sample_buttons(&pad_state,(pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState(VK_SPACE)<0,attack);
     else pad_state=(struct guest_pad){0};
     if (now-sent < 33) return;
     sent=now;
@@ -288,9 +289,9 @@ void coop_guest_frame(void) {
             else if(abs(pad.sThumbLY)>8000) direction=pad.sThumbLY>0?'W':'S';
         }
     }
-    int attack=focused && ((pad.wButtons&(arena?XINPUT_GAMEPAD_B:XINPUT_GAMEPAD_A)) || GetAsyncKeyState('F')<0);
-    command[30]=guest_command(&pad_state,attack,direction);
+    struct guest_pad after_send=pad_state;
+    command[30]=guest_command(&after_send,!arena && attack,direction);
     if(arena && room && !field_ready) command[30]='?';
     if(mp_pc_arena() && !mp_pc_room()) command[30]='0'+mp_pc_pick();
-    send(link,command,sizeof command,0);
+    if(send(link,command,sizeof command,0)==sizeof command) pad_state=after_send;
 }

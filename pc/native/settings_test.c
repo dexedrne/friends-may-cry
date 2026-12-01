@@ -205,14 +205,23 @@ int settings_store(const char *s, const char *k, int v) {
 #include "guest_pad.h"
 static void test_four_rows(void) {
     struct guest_pad guest_pad={0};
-    guest_sample_jump(&guest_pad,1);
-    guest_sample_jump(&guest_pad,0);
+    guest_sample_buttons(&guest_pad,1,0);
+    guest_sample_buttons(&guest_pad,0,0);
     assert(guest_command(&guest_pad,0,'D')=='J');
     assert(guest_command(&guest_pad,0,'D')=='D');
-    guest_sample_jump(&guest_pad,1);
+    guest_sample_buttons(&guest_pad,1,0);
     assert(guest_command(&guest_pad,1,'.')=='J');
-    guest_sample_jump(&guest_pad,1);
+    guest_sample_buttons(&guest_pad,1,0);
     assert(guest_command(&guest_pad,1,'.')=='F');
+    guest_sample_buttons(&guest_pad,0,1);
+    guest_sample_buttons(&guest_pad,0,0);
+    assert(guest_command(&guest_pad,0,'D')=='F');
+    assert(guest_command(&guest_pad,0,'D')=='D');
+    guest_sample_buttons(&guest_pad,1,1);
+    guest_sample_buttons(&guest_pad,0,0);
+    assert(guest_command(&guest_pad,0,'.')=='J');
+    assert(guest_command(&guest_pad,0,'.')=='F');
+    assert(guest_command(&guest_pad,0,'.')=='.');
     pc_arena=1;
     mp_round_clock(100,0);
     assert(!mp_until && !mp_round);
