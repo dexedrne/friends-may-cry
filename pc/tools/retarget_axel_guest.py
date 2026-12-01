@@ -77,7 +77,7 @@ def encode_track(raw,result):
     return header+encoded
 
 
-def guard_grip(body, poses, finger, wrist):
+def glove_point(body, poses, finger, wrist):
     # Both Axel meshes retain the same glove vertex (group 11, packet 259, node 12).
     # The two skin influences use different joints and weights on the companion rig.
     mesh = next(data for kind,data in entries(body) if kind==4)
@@ -95,9 +95,6 @@ def bake(archive, output):
         parents, guest = rest_pose(guest_mesh,len(CAMPAIGN_JOINT))
         data = pack.read('dll/rmc/looks/axel/friends.bin')
     offsets = struct.unpack_from('<5I',data,32)
-    # Socket 51 follows campaign joint 178. The companion script attaches at wrist 35.
-    basis = np.eye(4)
-    basis[:3,:3] = np.linalg.solve(guest[51,:3,:3],source[178,:3,:3])
     output.mkdir(parents=True,exist_ok=True)
     for src, dst in (*COMBO_SLOTS, GUARD_SLOT):
         body_frames = None
@@ -110,13 +107,11 @@ def bake(archive, output):
             if lane==0:
                 campaign = read_track(raw,len(source))
                 track = body_track(campaign,source,parents,guest)
-                if (src,dst)==GUARD_SLOT:
-                    anchor = campaign[:,178].astype(float,copy=True)
-                    shift = guard_grip(guest_mesh,track,49,35) - guard_grip(campaign_mesh,campaign,198,177)
-                    anchor[:,:3,3] += shift[:,:3]
-                    weapon_from_wrist = np.linalg.solve(track[:,35],anchor)
-                else:
-                    weapon_from_wrist = np.linalg.solve(track[:,35],track[:,51]) @ basis
+                # The campaign attaches the disc at 178. The guest attaches it at wrist 35.
+                anchor = campaign[:,178].astype(float,copy=True)
+                shift = glove_point(guest_mesh,track,49,35) - glove_point(campaign_mesh,campaign,198,177)
+                anchor[:,:3,3] += shift[:,:3]
+                weapon_from_wrist = np.linalg.solve(track[:,35],anchor)
                 body_frames = len(track)
                 path = output/f'{dst}.motion'
             else:

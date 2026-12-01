@@ -41,3 +41,9 @@ The weapon tracks account for the transform from wrist 35 to the grip at joint 5
 The damage fixture checked that a guest-owned weapon contact for 17 damage took host HP from 360 to 343. Changing weapon ownership prevented a second deduction. The session cleanup test restored the weapon's original team and object names. A headless two-peer native replay in Station Plaza loaded the replacement guest body and weapon motion banks under the companion filenames. Both Axels landed damage, and the guest displayed attack motion before damage landed. This replay used the native client. Visual timing, collision against a moving opponent and match balance still need a two-PC gameplay pass.
 
 Run `python pc/tools/build_axel_guest.py PREVIEW_10.zip STAGING_DIRECTORY` with NumPy installed to reproduce the dedicated assets.
+
+## Axel’s glove in Preview 19
+
+The glove surface moves differently on the two rigs because the same glove vertex has different skin weights. Preview 19 uses the posed vertex on each glove to place the disc relative to Axel’s hand. The comparison sampled every frame of the six attacks and Guard. Across 288 frames, the guest matched the campaign disc position relative to the glove marker within 0.001 KH2 model units. The seven corrections change weapon motion only. Body motion and attack event records matched Preview 18 byte for byte.
+
+[Compare campaign and guest Guard at frames 0, 3, 5 and 7](axel-guest-guard.png).
