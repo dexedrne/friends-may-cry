@@ -316,6 +316,17 @@ int main(void){
         assert(practice_horizontal(actor,(uintptr_t)delta) && delta[0]==0);
         assert(roster_load(side,0));
     }
+    const int windups[][3]={
+        {MP_KAIRI,612,20},{MP_KAIRI,620,25},{1,612,13},{1,620,29},{0,620,21},{2,620,16}
+    };
+    for(size_t i=0;i<sizeof windups/sizeof *windups;i++){
+        assert(roster_load(0,windups[i][0]));
+        wr32(a+0x184,windups[i][1]);
+        for(int offset=-1;offset<=6;offset++){
+            roster_set(a+0x19c,windups[i][2]+offset);
+            assert(practice_player_windup(a)==(offset>=0 && offset<6));
+        }
+    }
     assert(roster_load(0,MP_LARXENE));
     roster_set(b+0x670,roster_float(a+0x670)+150);
     roster_step(0,a,b,'F',1500);

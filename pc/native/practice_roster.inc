@@ -21,7 +21,8 @@ static int roster_picks[2];
 static int roster_load(int side,int pick){
     RFighter *f=&roster[side];
     memset(f,0,sizeof *f); f->bank=-1;roster_picks[side]=pick;
-    if(pick<3)return 1;
+    if(pick<0 || pick>MP_KAIRI)return 0;
+    if(!mp_is_boss(pick))return 1;
     char rel[96],magic[4];
     snprintf(rel,sizeof rel,"roster/%s.bin",mp_objects[pick]);
     FILE *in=NULL;
@@ -66,7 +67,7 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
 int practice_player_windup(u64 actor){
     float phase=roster_float(actor+0x19c);
     unsigned motion=rd32(actor+0x184);
-    if(roster_picks[0]>=3){
+    if(mp_is_boss(roster_picks[0])){
         RFighter *f=&roster[0];
         if(f->actor!=actor || f->hit || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;
         int windup=0;
@@ -82,7 +83,15 @@ int practice_player_windup(u64 actor){
     if(motion==724 || motion==728) reaction=motion==724?12:8;
     else if(motion>=600 && motion<688){
         reaction=motion==616?20:13;
-        if(motion==620) reaction=roster_picks[0]==0?21:roster_picks[0]==1?29:16;
+        if(motion==620){
+            switch(roster_picks[0]){
+            case 0: reaction=21; break;
+            case 1: reaction=29; break;
+            case MP_KAIRI: reaction=25; break;
+            default: reaction=16; break;
+            }
+        }
+        if(motion==612 && roster_picks[0]==MP_KAIRI) reaction=20;
     }else return 0;
     return phase>=reaction && phase<reaction+6;
 }
@@ -194,7 +203,7 @@ int practice_horizontal(u64 actor,u64 delta){
     return 0;
 }
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
-    if(roster_picks[side]<3)return;
+    if(!mp_is_boss(roster_picks[side]))return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->hit_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     if((f->shared_riku || roster_picks[side]==MP_LARXENE) && (f->bank<0 || f->bank>=3)) f->combo=0;

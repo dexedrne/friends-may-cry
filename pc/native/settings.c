@@ -760,7 +760,7 @@ static int select_row(int row) {
                     int offline=mp.screen==MP_OPTIONS || mp.screen==MP_GAUNTLET;
                     if(!feedback && !offline && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
                     if(!feedback && mp.screen==MP_OPTIONS &&
-                       (!roster_load(0,mp.fighter==MP_KAIRI?1:mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
+                       (!roster_load(0,mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
                     if(!feedback && mp.screen==MP_GAUNTLET){
                         pre_gauntlet=mp; gauntlet_start(1,GAUNTLET_MAX_HP);return -2;
                     }
