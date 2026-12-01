@@ -75,6 +75,62 @@ def combo_events(guest,campaign,old_ticks,new_ticks):
     return result
 
 
+# Body animation frame, object voice cue. The weapon retains its own sound effects.
+COMBAT_CALLS = {201: (7, 3), 203: (35, 10), 204: (3, 5), 206: (36, 12)}
+
+
+def add_combat_call(data, slot):
+    if slot not in COMBAT_CALLS:
+        return data
+    frame, cue = COMBAT_CALLS[slot]
+    _, points = events(data)
+    pos = struct.unpack_from('<H', data, 2)[0]
+    for (tick,), _, args in points:
+        if tick >= frame:
+            break
+        pos += 4 + 2 * len(args)
+    result = bytearray(data)
+    result[1] += 1
+    result[pos:pos] = struct.pack('<hBBhh', frame, 13, 2, cue, 0)
+    return result
+
+
+# The object cue path is embedded in the companion audio BAR.
+AXEL_VOICE = 'remastered/obj/MP_AXEL_RTN.a.us/voice/battle/us/xion'
+CAMPAIGN_VOICE = 'dll/rmc/looks/axel/voice/us/battle/tt0_sora.win32.scd'
+# Match short reactions and attack calls to the original companion cue order.
+VOICE_CLIPS = (12, 4, 6, 7, 5, 8, 3, 1, 2, 9, 11, 25, 13, 6, 15, 14, 24, 9, 4, 7)
+
+
+def companion_voice(guest, campaign):
+    def table(data, expected):
+        if len(data) < 64 or data[:8] != b'SEDBSSCF':
+            raise ValueError('Missing SCD header')
+        count, = struct.unpack_from('<H', data, 52)
+        pos, = struct.unpack_from('<I', data, 60)
+        if count != expected or pos + count * 4 > len(data):
+            raise ValueError('Unexpected SCD recording table')
+        offsets = struct.unpack_from(f'<{count}I', data, pos)
+        if min(offsets) < pos + count * 4 or max(offsets) + 32 > len(data):
+            raise ValueError('Invalid SCD recording offset')
+        return pos, offsets
+
+    table_pos, old = table(guest, len(VOICE_CLIPS))
+    _, donor = table(campaign, 32)
+    result = bytearray(guest[:min(old)])
+    for index, number in enumerate(VOICE_CLIPS):
+        start = donor[number - 1]
+        size, channels, rate, codec, _, _, extra, aux = struct.unpack_from('<8I', campaign, start)
+        end = start + 32 + extra + size
+        if (channels, rate, codec, aux) != (1, 48000, 6, 0) or end > len(campaign):
+            raise ValueError(f'Unexpected Axel recording {number}')
+        struct.pack_into('<I', result, table_pos + index * 4, len(result))
+        result.extend(campaign[start:end])
+        result.extend(bytes(-len(result) % 16))
+    struct.pack_into('<I', result, 16, len(result))
+    return result
+
+
 def stage(archive, output):
     with tempfile.TemporaryDirectory() as temp, ZipFile(archive) as z:
         tracks = Path(temp)
@@ -94,8 +150,8 @@ def stage(archive, output):
                 raw = (tracks/f'{dst}{suffix}.motion').read_bytes()
                 before, = struct.unpack_from('<I',get(old,member[9]),164)
                 after, = struct.unpack_from('<I',raw,176)
-                changes[dst] = replace(old,{member[9]:raw, member[16]:combo_events(
-                    get(old,member[16]),get(donor,trigger),before,after)})
+                cues = combo_events(get(old,member[16]),get(donor,trigger),before,after)
+                changes[dst] = replace(old,{member[9]:raw, member[16]:add_combat_call(cues,dst) if lane==0 else cues})
             # Slot 215 is empty in the companion banks. Guard has no attack events.
             _, guard = GUARD_SLOT
             template = get(bank,201)
@@ -105,6 +161,10 @@ def stage(archive, output):
                 members[16]: struct.pack('<BBH',0,0,4),
             })
             (obj/(alias+'.mset')).write_bytes(replace(bank,changes))
+        voice = output / AXEL_VOICE
+        voice.parent.mkdir(parents=True, exist_ok=True)
+        voice.write_bytes(companion_voice(z.read('remastered/obj/N_PO010_RTN.a.us/voice/battle/us/xion'),
+                                          z.read(CAMPAIGN_VOICE)))
         mesh = 'dll/rmc/looks/axel/weapons/chakram/obj/W_EX010.mdlx'
         (obj/'MP_AXEL_DISC.mdlx').write_bytes(z.read(mesh))
         (obj/'MP_AXEL_DISC.a.us').write_bytes(z.read('obj/N_PO010_SIT_RTN.a.us'))

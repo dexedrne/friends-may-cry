@@ -63,3 +63,11 @@ In the Windows Preview 24 OpenKH package, Roxas and Xion use these Keyblade cont
 The native Arena uses the same Roxas and Xion companion motion and Keyblade files. A CPU facing either fighter can anticipate a swing in the five frames before its contact window opens. Its opportunity to punish recovery begins after the last active frame. For the aerial finisher that means startup at frames 7–11 and recovery beginning at frame 35. Opponent position, guard, and invulnerability still determine whether a contact deals damage.
 
 In the [native Master replay with Axel facing Roxas](master-cpu-swapped.route), Roxas landed all three aerial motions in sequence. Axel’s HP fell from 282 to 276, 271 and 259. Axel later won with 45 HP after 6,856 combat frames. This replay exercised the native build. Windows verification covered the shipped motion files and collision groups.
+
+## Axel’s battle voice
+
+The companion uses 20 Axel campaign recordings and plays short calls from the body animation on the ground and aerial openers and finishers. The weapon keeps its original sound effects. The filename ends in `xion` because that is the resource name inside the companion audio archive. Axel and Xion have separate copies. [OpenKH motion trigger reference](https://openkh.dev/kh2/file/anb/anb.html)
+
+In the native Roxas vs Axel replay, replacing the voice file alone produced an identical audio capture. Adding the four animation cues produced an audible Axel call at 12.45 seconds that matched campaign recording 6 (normalized correlation 0.93). Both captures had the same damage, Guard, Reversal and Light Dash events. [Listen to the four-and-a-half-second gameplay capture](axel-chakram-audio.mp3).
+
+Run `python verification/check_axel_companion_audio.py PLAYTEST.zip` to check the packaged voice table and all six body and weapon combo slots.
