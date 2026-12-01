@@ -10,6 +10,7 @@
 #include "controller.h"
 #include "guest_pad.h"
 #include "guest_dash.h"
+#include "arena_snapshot.h"
 #include "arena_defense.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
@@ -217,7 +218,7 @@ static void host_frame(SOCKET link,const char *header){
         mp_round_clock(now,guest && ack && held!='?' && host_tick-held_tick<=6);
     if(guest && duel && ack) mp_pc_host_gauges(rd64(host+0x5c0),rd64(guest+0x5c0));
     if(host_tick%3==0){
-        unsigned char p[65]={0};
+        unsigned char p[POSE_SNAPSHOT_SIZE]={0};
         uintptr_t base=(uintptr_t)p;
         memcpy(p,header,18); p[0]='H';
         wr32(base+18,htonl(epoch)); wr32(base+22,htonl(host_tick)); wr32(base+26,htonl(ack));
@@ -232,7 +233,19 @@ static void host_frame(SOCKET link,const char *header){
         if(mp_pc_arena()){
             for(int i=0;i<2;i++) wr32(base+45+i*16,htonl(mp_pc_wire_hp(i)));
         }
-        send(link,(char *)p,sizeof p,0);
+        send(link,(char *)p,HOST_SNAPSHOT_SIZE,0);
+        if(guest && mp_pc_arena() && p[32]==1){
+            /* The original relay and earlier guests can still use the H1 snapshot. */
+            p[1]='2';
+            wr32(base+65,htonl(rd32(host+0x68c)));
+            wr32(base+69,htonl(rd32(guest+0x68c)));
+            uintptr_t actors[]={host,guest};
+            for(int i=0;i<2;i++){
+                wr32(base+73+8*i,htonl(rd32(actors[i]+8)));
+                wr32(base+77+8*i,htonl(rd32(actors[i]+0x184)));
+            }
+            send(link,(char *)p,sizeof p,0);
+        }
     }
 }
 
@@ -258,6 +271,19 @@ static void mirror_positions(const char *state) {
     if(result) return;
     for (int i=0;i<2;i++)
         memcpy((void *)(actors[i]+0x670),positions[i],sizeof positions[i]);
+}
+
+static void mirror_pose(const char *state){
+    uint16_t room=((uint16_t)(unsigned char)state[30]<<8) | (unsigned char)state[31];
+    if(!mp_pc_arena() || state[32]!=1 || !in_friends_field(room)) return;
+    uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
+    if(actors[0]==actors[1] || !live_replica(actors[0]) || !live_replica(actors[1])) return;
+    float yaw[2];
+    if(!snapshot_headings(ntohl(rd32((uintptr_t)state+65)),ntohl(rd32((uintptr_t)state+69)),yaw)) return;
+    for(int i=0;i<2;i++){
+        snapshot_apply_pose(actors[i],ntohl(rd32((uintptr_t)state+73+8*i)),
+                            ntohl(rd32((uintptr_t)state+77+8*i)),yaw[i]);
+    }
 }
 
 static int initialized;
@@ -290,12 +316,12 @@ void coop_guest_frame(void) {
 
     static char command[31] = {'G','1'};
     static struct guest_pad pad_state;
-    static uint32_t sequence, tick;
+    static uint32_t sequence, tick, pose_tick;
     static ULONGLONG sent, reported;
     if (!initialized) {
         char ip[16], invite[17];
         pad_state=(struct guest_pad){0};
-        sequence=tick=0;sent=reported=0;initialized = 1;
+        sequence=tick=pose_tick=0;sent=reported=0;initialized = 1;
         if (GetEnvironmentVariableA("KHNMC_COOP_INVITE", invite, sizeof invite) != 16 ||
             strspn(invite, "0123456789abcdef") != 16) return;
         DWORD size = GetEnvironmentVariableA("KHNMC_COOP_RELAY", ip, sizeof ip);
@@ -321,14 +347,20 @@ void coop_guest_frame(void) {
     if(!friends_network_mode) return;
     ULONGLONG now = GetTickCount64();
     for (int i = 0; i < 32; i++) {
-        char p[66];
+        char p[POSE_SNAPSHOT_SIZE+1];
         int n = recv(link, p, sizeof p, 0);
         if (n == SOCKET_ERROR) break;
-        if (n != 65 || memcmp(p,"H1",2) || memcmp(p+2,command+2,16)) continue;
+        int pose=n==POSE_SNAPSHOT_SIZE && !memcmp(p,"H2",2);
+        if((!pose && (n!=HOST_SNAPSHOT_SIZE || memcmp(p,"H1",2))) || memcmp(p+2,command+2,16)) continue;
         uint32_t wire;
         memcpy(&wire,p+22,4);
-        if (ntohl(wire) <= tick) continue;
-        tick = ntohl(wire);
+        uint32_t incoming=ntohl(wire);
+        if(pose && snapshot_pose_due(incoming,tick,pose_tick)){
+            mirror_pose(p);
+            pose_tick=incoming;
+        }
+        if(incoming<=tick) continue;
+        tick=incoming;
         mp_pc_snapshot((unsigned char)p[32],((unsigned char)p[30]<<8)|(unsigned char)p[31]);
         mirror_positions(p);
         memcpy(command+18,p+18,4);

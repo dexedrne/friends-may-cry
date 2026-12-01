@@ -112,7 +112,7 @@ check-cheats: $(BUILD)/cheats-test
 test: check-cheats
 .PHONY: check-cheats
 
-$(BUILD)/settings-test: settings_test.c guest_dash.h guest_pad.h arena_defense.h settings.c multiplayer.h arena_roster.h guide.h guide_data.inc names.c config.c config_fields.inc settings.h campaign.h look.h | $(BUILD)
+$(BUILD)/settings-test: settings_test.c arena_snapshot.h guest_dash.h guest_pad.h arena_defense.h settings.c multiplayer.h arena_roster.h guide.h guide_data.inc names.c config.c config_fields.inc settings.h campaign.h look.h | $(BUILD)
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror settings_test.c names.c config.c -o $@ -lm
 $(BUILD)/logo-test: logo_test.c logo.c config.h settings.h | $(BUILD)
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror logo_test.c -o $@

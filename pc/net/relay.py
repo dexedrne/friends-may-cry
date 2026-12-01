@@ -27,6 +27,8 @@ class Relay:
             if room and room[0] == address:
                 room[2] = now
                 return room[1]
+        if role == b'H2' and len(data) == HOST_SIZE + 24 and room and room[0] == address:
+            return room[1]
         if role == b'G1' and len(data) == GUEST_SIZE and room and room[0] != address:
             if room[1] is None:
                 room[1] = address

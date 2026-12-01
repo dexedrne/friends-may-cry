@@ -1,5 +1,6 @@
 #include <assert.h>
 #include "guest_dash.h"
+#include "arena_snapshot.h"
 static unsigned char test_image_base[1];
 unsigned char *rmc_base = test_image_base;      /* the stand-in game image base (rmc.h) for the class vtables */
 #include "settings.c"
@@ -95,8 +96,23 @@ static u64 mock_level(u64 a, u64 b, u64 c, u64 d) {
     (void)d;
     return (u64)level;
 }
+static unsigned mirrored_swings,turns;
+static void mirror_turn(uintptr_t fighter,float yaw){
+    assert(fighter && yaw==1.f); ++turns;
+}
+static u64 mirror_bank(u64 bank,u64 slot,u64 c,u64 d){
+    assert(!c && !d);
+    return bank==1 && slot==600;
+}
+static void mirror_swing(uintptr_t bank,int slot,float start,float blend){
+    assert(slot==600 && !start && !blend); ++mirrored_swings;
+    wr32(bank-0x158+0x184,slot);
+}
 unsigned char *rmc_site(unsigned id) {
     switch (id) {
+    case 0x3b6560: return (void *)mirror_turn;
+    case 0x40d7a0: return (void *)mirror_bank;
+    case 0x3c8cd0: return (void *)mirror_swing;
     case 0x2e4950:
         return (void *)open_menu;
     case 0x15731e:
@@ -188,6 +204,7 @@ int title_screen(void) { int s = rmc_int("display", "title_screen"); return s >=
 int title_screen_select(int s){return settings_store("display","title_screen",s);}
 int title_screen_next(int s) { for (int i = 1; i <= 3; ++i) if (title_screen_available((s + i) % 3)) return (s + i) % 3; return 0; }
 int title_screen_cycle(void) { int to = title_screen_next(title_screen()); settings_store("display", "title_screen", to); return to; }
+void look_reset(void){appearance=0;}
 int look_weapon_ready(void) { return chakram_set; }
 int look_weapon(void) { return weapon_value; }
 const char *look_weapon_set(int value, int save) {
@@ -205,6 +222,21 @@ int settings_store(const char *s, const char *k, int v) {
 }
 #include "guest_pad.h"
 static void test_four_rows(void) {
+    assert(snapshot_pose_due(12,9,9) && snapshot_pose_due(12,12,9));
+    assert(!snapshot_pose_due(12,12,12) && !snapshot_pose_due(12,15,9));
+    float yaw[2]; /* +pi and -pi are both valid directions. */
+    assert(snapshot_headings(0x40490fdb,0xc0490fdb,yaw) && yaw[0]>3 && yaw[1]<-3);
+    assert(!snapshot_headings(0x7fc00000,0,yaw) && !snapshot_headings(0,0x7f800000,yaw));
+    unsigned char replica[0x190]={0};
+    uintptr_t fighter=(uintptr_t)replica;
+    mirrored_swings=turns=0;
+    wr32(fighter+8,17); wr64(fighter+0x158,1); wr64(fighter+0x160,2);
+    snapshot_apply_pose(fighter,18,600,1.f);
+    assert(!turns && !mirrored_swings);
+    snapshot_apply_pose(fighter,17,600,1.f);
+    snapshot_apply_pose(fighter,17,600,1.f);
+    snapshot_apply_pose(fighter,17,601,1.f);
+    assert(turns==3 && mirrored_swings==1);
     struct guest_pad guest_pad={0};
     guest_sample_buttons(&guest_pad,1,0);
     guest_sample_buttons(&guest_pad,0,0);
