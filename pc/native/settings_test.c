@@ -519,6 +519,12 @@ static void test_four_rows(void) {
     assert(select_row(-2)==-2);
     assert(select_row(0)==-1 && mp.screen==MP_PRACTICE);
     assert(mp.level==2);
+    char arena_name[64];
+    for(int i=0;i<3;i++) select_row(2);
+    mp_label(2,arena_name,sizeof arena_name);
+    assert(!strcmp(arena_name,"Arena  Station Plaza") && mp_places[mp.arena]==0x0802);
+    select_row(2);
+    assert(mp.arena==0);
     for(int i=0;i<MP_FIGHTERS;i++){
         assert(mp.fighter==mp_order[i] && mp.cpu==mp_order[i]);
         select_row(0);select_row(1);
@@ -541,7 +547,10 @@ static void test_four_rows(void) {
     practice_set_gap(positions,1);
     assert(fabsf(positions[1][0]-322.f)<0.001f && fabsf(positions[1][2]-436.f)<0.001f);
     assert(mp_back() && mp_back() && mp.screen==MP_VERSUS);
-    assert(select_row(2)==-1 && mp.screen==MP_SETUP);
+    select_row(1);
+    for(int i=0;i<3;i++) select_row(2);
+    assert(mp.arena==3 && mp_back());
+    assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.arena==0);
     select_row(2);select_row(0);select_row(1);select_row(2);
     unsigned char random[8]={0};
     mp_invite(random);

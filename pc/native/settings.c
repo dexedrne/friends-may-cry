@@ -1020,14 +1020,23 @@ int practice_frame(void){
     if(!mp_until){
         blocked_buttons=0;
         if(!practice_reset){
-            memcpy(arena_positions[0],(void *)(host+0x670),12);
-            memcpy(arena_positions[1],(void *)(cpu+0x670),12);
+            if(mp_places[mp.arena]==0x0802){
+                static const float plaza[2][3]={{-1500,-12,100},{-300,-12,100}};
+                memcpy(arena_positions,plaza,sizeof plaza);
+            }else{
+                memcpy(arena_positions[0],(void *)(host+0x670),12);
+                memcpy(arena_positions[1],(void *)(cpu+0x670),12);
+            }
             if(!mp.level) practice_set_gap(arena_positions,mp.practice_gap);
         }
     }
-    if(reset_now || (!mp_until && !mp.level)){
+    if(reset_now || (!mp_until && (!mp.level || mp_places[mp.arena]==0x0802))){
         memcpy((void *)(host+0x670),arena_positions[0],12);
         memcpy((void *)(cpu+0x670),arena_positions[1],12);
+        if(mp_places[mp.arena]==0x0802){
+            roster_face(host,cpu);
+            roster_face(cpu,host);
+        }
     }
     if(reset_now){
         practice_dummy_pinned=!mp.level;
