@@ -26,3 +26,13 @@ for fixture in drive-rules shadow-counter-rules; do
     "$checks/$fixture" || exit
 done
 ```
+
+## Kairi’s native battle voice
+
+From the repository root, build the Kairi look’s 24 replacement banks using the loose KH2 files and numbered English WAVs decoded from the KH3 `Battle_Kairi` bank. The builder uses FFmpeg and writes into the output folder you choose.
+
+```sh
+python3 fl/tools/build_kairi_voice.py /path/to/kh2-loose /path/to/kairi-wavs /path/to/output/kairi
+```
+
+Keep the output paths when copying into `Documents/looks/kairi` on iPhone. Names such as `tt0_sora.win32.scd` are the keys KH2 requests. The replacement files contain Kairi’s recordings.

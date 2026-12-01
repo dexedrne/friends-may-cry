@@ -1,0 +1,76 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 4500
+@expect world 2
+@expect area 4
+@wait frames 43
+@press B until frames 85 every 10 hold 3 timeout 130
+@wait frames 155
++1 +3 RSTICK
+@wait frames 9
+@wait frames 20
++1 +2 LB+RSTICK
+@wait frames 1
++1 +1 A
+@wait frames 4
+@press B until frames 90 every 9 hold 3 timeout 130
+@wait frames 155
