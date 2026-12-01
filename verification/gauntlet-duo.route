@@ -51,6 +51,7 @@
 @wait frames 40
 @goto object B_EX400 radius 94 stall 200 timeout 650
 @press B until frames 265 every 10 hold 4 timeout 280
+@expect not arena-result
 +1 +3 DPAD_DOWN
 +11 +14 DPAD_DOWN
 +21 +24 B

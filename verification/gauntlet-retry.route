@@ -1,0 +1,56 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 5500
+@expect world 2
+@expect area 4
+@goto object B_EX110 radius 105 stall 400 timeout 1000
+@press B until arena-result every 17 hold 4 timeout 700
+@wait frames 24
++1 +3 B
+@wait area 8 timeout 2500
+@wait field timeout 2000
+@goto object B_EX400 radius 94 stall 220 timeout 1000
+@wait arena-result timeout 6000
+@wait frames 45
++1 +3 B
+@wait not field timeout 400
+@wait field timeout 1000
+@expect area 4
+@wait frames 60
+@expect not arena-result
+@expect hp-at-most 20
+@expect not hp-at-most 19
+@expect not save-exp-at-least 1
+@goto object B_EX110 radius 105 stall 400 timeout 1000
+@press B until arena-result every 17 hold 4 timeout 700
+@wait frames 24
++1 +3 B
+@wait area 8 timeout 2500
+@wait field timeout 2000
+@wait frames 30
+@expect not arena-result
+@expect hp-at-most 20
+@expect not hp-at-most 19

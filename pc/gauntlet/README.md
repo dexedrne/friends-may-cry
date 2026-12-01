@@ -15,3 +15,5 @@ The staged file has SHA-256 `3c40f6e549e2f02efb2fe79efa50b57e8f9c5b06c0466327958
 ## Gameplay verification
 
 A headless native replay used a disposable Arena seed with program 126 selected and its checksum recalculated. The native final-room override loaded the exact staged Windows room. The player cleared Axel in Sandlot, Larxene in Station Plaza, and the two-boss finale in Sandlot. The final room trace reported battle program `0x7e`. Larxene reached 0 HP first. Marluxia kept fighting until his HP reached 0. The result recorded a player win with 4 HP remaining and the route returned to the title screen. The recorded inputs are in [gauntlet-duo.route](../../verification/gauntlet-duo.route).
+
+The retry replay loses to Larxene in Station Plaza, restarts against Axel with 20 HP and zero EXP, then defeats Axel and returns to Station Plaza for a fresh fight. [Replay inputs](../../verification/gauntlet-retry.route).
