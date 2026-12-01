@@ -228,7 +228,7 @@ static void test_axel_links(void){
     axel_pack=(u64)directory;
     for(int i=0;i<5;i++) directory[8+i]=128+128*i;
     motion_lookup_original=requested_slot;
-    unsigned slots[]={604,608,612,616,620,736}, expected[]={604,608,608,616,616,732};
+    unsigned slots[]={604,608,612,616,620,736}, expected[]={604,0,0,0,0,732};
     for(unsigned i=0;i<N(slots);i++){
         for(int bank=0;bank<5;bank++)
             assert(friends_motion(axel_bar(bank),slots[i],17,23)==expected[i]);

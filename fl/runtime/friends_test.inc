@@ -138,15 +138,14 @@ int kh_friends_selftest(KCtx *g){
     VERIFY(!kh_setting_set("KHNMC_FRIENDS_MODE","1"));
     wr64(g,a+0x168,a);
     wr64(g,w+0x168,w);
-    static const int axel_combo_variants[][2]={{612,608},{620,616},{736,732}};
+    static const int axel_ground_slots[]={608,612,616,620};
     for(int i=0;i<2;i++){
         u64 ctrl=(i?w:a)+0x158,overlay=rd64(g,ctrl+8);
-        for(unsigned j=0;j<sizeof axel_combo_variants/sizeof *axel_combo_variants;j++){
-            int slot=axel_combo_variants[j][0],donor=axel_combo_variants[j][1];
-            u64 clip=kh_call(g,GS_BASE+0x40d7a0,overlay,donor,0,0);
-            u64 motion=kh_call(g,GS_BASE+0x3c78b0,0,clip,0,0);
-            VERIFY(motion && kh_call(g,GS_BASE+0x3c7a00,ctrl,slot/4,0,0)==motion);
-        }
+        for(unsigned j=0;j<sizeof axel_ground_slots/sizeof *axel_ground_slots;j++)
+            VERIFY(!kh_call(g,GS_BASE+0x40d7a0,overlay,axel_ground_slots[j],0,0));
+        u64 clip=kh_call(g,GS_BASE+0x40d7a0,overlay,732,0,0);
+        u64 motion=kh_call(g,GS_BASE+0x3c78b0,0,clip,0,0);
+        VERIFY(motion && kh_call(g,GS_BASE+0x3c7a00,ctrl,736/4,0,0)==motion);
     }
     const int lea_actions[]={224,228,232,688,692};
     for(unsigned i=0;i<sizeof(lea_actions)/sizeof(*lea_actions);i++){
@@ -166,12 +165,12 @@ int kh_friends_selftest(KCtx *g){
     wr32(g,GS_BASE+0x2a11404,1);
     kh_settings_frame(g,7);
     u64 owners[3]={a,w,left};
-    int tracks[3]={1,3,4},slots[]={604,608,616,724,732,884,992,728};
+    int tracks[3]={1,3,4},slots[]={604,724,732,884,992,728};
     for(int j=0;j<3;j++){
         u64 ctrl=owners[j]+0x158, overlay=rd64(g,ctrl+8);
         VERIFY(overlay==axel_bar(g,tracks[j]));
         wr64(g,ctrl+16,owners[j]);
-        for(int k=0;k<8;k++){
+        for(unsigned k=0;k<sizeof slots/sizeof *slots;k++){
             u64 anb=kh_call(g,GS_BASE+0x40d7a0,overlay,slots[k],0,0);
             u64 m=kh_call(g,GS_BASE+0x3c78b0,0,anb,0,0);
             VERIFY(m>axel_pack && m<axel_pack+AXEL_SIZE && rd32(g,m+144)==1);
@@ -203,7 +202,7 @@ int kh_friends_selftest(KCtx *g){
                 }
                 p+=6+2*count;
             }
-            static const int expected_hits[3][8]={{0,0,0,1,0,1,1,0},{1,1,3,0,1,0,2,1},{1,0,2,0,1,0,2,0}};
+            static const int expected_hits[3][6]={{0,1,0,1,1,0},{1,0,1,0,2,1},{1,0,1,0,2,0}};
             VERIFY(hits==expected_hits[j][k]);
             fprintf(stderr,"Axel motion slot=%d track=%d bones=%u samples=%u resolved windows=%d\n",
                 slots[k],tracks[j],rd32(g,m+160),rd32(g,m+180),hits);
@@ -396,14 +395,14 @@ int kh_friends_campaign_selftest(KCtx *g){
         CHECK(rd64(g,w+0x160)==(target==2?axel_bar(g,2):target==3 && kairi_combo?kairi_bar(g,1):0));
         if(target==2){
             u64 ctrl=w+0x158;
-            u64 clip=kh_call(&ctx,GS_BASE+0x3c7a00,ctrl,152,0,0);
+            u64 clip=kh_call(&ctx,GS_BASE+0x3c7a00,ctrl,151,0,0);
             CHECK(clip>axel_pack && clip<axel_pack+AXEL_SIZE);
             wr64(g,ctrl+0x18,clip);
             u64 attack=ga_calloc(1,512);
-            kh_call5(&ctx,GS_BASE+0x3cf830,attack,w,0,431,0);
+            kh_call5(&ctx,GS_BASE+0x3cf830,attack,w,0,427,0);
             u64 row=rd64(g,attack+0x30);
-            CHECK(row>=axel_pack+AXEL_SIZE-2713*48 && row<axel_pack+AXEL_SIZE && rd16(g,row+2)==431);
-            fprintf(stderr,"FAE Axel ground link slot 608 resolves private attack 431\n");
+            CHECK(row>=axel_pack+AXEL_SIZE-2713*48 && row<axel_pack+AXEL_SIZE && rd16(g,row+2)==427 && rd16(g,row+12)==0);
+            fprintf(stderr,"FAE Axel ground opener slot 604 resolves private attack 427 with no push\n");
         }
         CHECK(kh_friends_campaign(g));
         /* A held button has no trigger edge in the pad record. */

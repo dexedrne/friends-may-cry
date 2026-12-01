@@ -422,20 +422,15 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         }
         return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
-    if(side && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160))){
-        switch(motion){
-        case 604: return arena_chakram_phase(0,phase,recovery);
-        case 608: case 612: return arena_chakram_phase(1,phase,recovery);
-        case 616: case 620: return arena_chakram_phase(2,phase,recovery);
-        }
-    }
+    if(side && motion==604 && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160)))
+        return arena_chakram_phase(0,phase,recovery);
     if(side && motion>=600 && motion<688){
         reaction=motion==616?20:motion==620?16:13;
         /* Kairi's slash lands later than the other fighters using this slot. */
         if(motion==612 && arena_fighter(0)==MP_KAIRI) reaction=20;
         if(motion==620){
             /* The finisher's contact frame depends on the fighter's motion bank. */
-            if(roster_picks[0]==0) reaction=21;
+            if(roster_picks[0]==0 || roster_picks[0]==2) reaction=21;
             else if(roster_picks[0]==1) reaction=29;
             else if(roster_picks[0]==MP_KAIRI) reaction=25;
         }

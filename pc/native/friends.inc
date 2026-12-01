@@ -56,6 +56,12 @@ static int friends_load(int track){
         call4(0x3a64f0,bar,0,0,0);
         call4(0x3a6840,bar,0,0,0);
     }
+    if(axel){
+        /* Boss Slice has throw-strength push. Keep the opener in follow-up range. */
+        u64 rows=base+size-2713*48+588*48;
+        wr16(rows+12,0);
+        wr16(rows+48+12,0);
+    }
     *pack=base;
     return 1;
 }
@@ -72,11 +78,9 @@ static int axel_owned(u64 bar){
 static Fn4 motion_lookup_original;
 static u64 friends_motion(u64 bank,u64 slot,u64 c,u64 d){
     if(axel_owned(bank)){
-        switch(slot){
-        case 612: slot=608; break;
-        case 620: slot=616; break;
-        case 736: slot=732; break;
-        }
+        /* The imported link holds a static pose and the custom finisher lands too late. */
+        if(slot>=608 && slot<=620 && !(slot%4)) return 0;
+        if(slot==736) slot=732;
     }
     return motion_lookup_original(bank,slot,c,d);
 }

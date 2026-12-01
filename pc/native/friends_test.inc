@@ -59,6 +59,8 @@ static void friends_test(const char *root){
     assert(rd64(a+0x160)==axel_bar(1) && rd64((u64)weapon+0x160)==axel_bar(3) && rd64((u64)left+0x160)==axel_bar(4));
     assert(!memcmp((void *)(axel_bar(1)+20+16*884),"56A",4));
     u64 rows=axel_pack+AXEL_SIZE-2713*48;
+    assert(rd16(rows+588*48+2)==427 && rd16(rows+588*48+12)==0);
+    assert(rd16(rows+589*48+2)==427 && rd16(rows+589*48+12)==0);
     u8 *global=calloc(1,8+2713*48); assert(global);
     wr32((u64)global+4,2713);memcpy(global+8,(void *)rows,2713*48);
     u64 global_hit=(u64)global+8+48*598;
@@ -69,11 +71,11 @@ static void friends_test(const char *root){
     wr64(a+0x170,baked);
     assert(friends_attack(global_hit,a,a)==global_hit && friends_variant(hit,1)==hit);
     free(global);
-    assert(!memcmp((void *)(axel_bar(0)+20+16*608),"1302",4));
+    assert(!memcmp((void *)(axel_bar(0)+20+16*604),"1301",4));
     wr32(data_at(0x2a11404),0);
     memcpy(row+40,"P_EX100.mset",13);wr16((u64)row+78,1);
     wr64(a+0xd68,0);friends_release((u64)left+0x158);look_frame();
-    puts("FAE submenu Axel: Bond of Flame, Lea ground link 1302, dual Limit and private finisher power 25, fallback 250");
+    puts("FAE submenu Axel: Bond of Flame, Lea opener 1301, dual Limit and private finisher power 25, fallback 250");
     append_switch_items((u64)picker);append_switch_items((u64)picker);
     assert(rd32((u64)picker)==3);
     for(unsigned i=0;i<3;i++) assert(rd16((u64)picker+4+6*i)==SWITCH_ITEM+i);

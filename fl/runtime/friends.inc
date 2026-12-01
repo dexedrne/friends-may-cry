@@ -56,6 +56,12 @@ static int friends_load(KCtx *g, int track){
         kh_call(g,GS_BASE+0x3a64f0,bar,0,0,0);
         kh_call(g,GS_BASE+0x3a6840,bar,0,0,0);
     }
+    if(axel){
+        /* Boss Slice has throw-strength push. Keep the opener in follow-up range. */
+        u64 rows=base+size-2713*48+588*48;
+        wr16(g,rows+12,0);
+        wr16(g,rows+48+12,0);
+    }
     *pack=base;
     return 1;
 }
@@ -73,9 +79,15 @@ static int axel_owned(KCtx *g, u64 bar){
 void orig_f_40d7a0(KCtx *);
 void f_40d7a0(KCtx *g){
     unsigned slot=(unsigned)A1(g);
-    /* The native combo also requests a second link and alternate finishers. */
-    unsigned replacement=slot==612?608:slot==620?616:slot==736?732:0;
-    if(replacement && axel_owned(g,A0(g))) A1(g)=replacement;
+    if(axel_owned(g,A0(g))){
+        /* The imported link holds a static pose and the custom finisher lands too late. */
+        if(slot>=608 && slot<=620 && !(slot%4)){
+            KH_RAX(g)=0;
+            KH_RET(g);
+            return;
+        }
+        if(slot==736) A1(g)=732;
+    }
     orig_f_40d7a0(g);
 }
 
