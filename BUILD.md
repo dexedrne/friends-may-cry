@@ -79,6 +79,8 @@ Run the native [full-clear route](verification/gauntlet-duo.route) and [defeat-a
 
 Run the native [Combo Dummy replay](verification/axel-ground-chain.route) with fresh game settings and `KHNMC_TEST_CHEAT_LOG=1`. Check the resulting log with `python verification/check_axel_ground_chain.py REPLAY_LOG`. The first string must record four consecutive contacts before the dummy recovers. The player uses Axel's short opener with reduced push, then the regular moving follow-up and finisher clips.
 
+Run the [Friends Are Everything replay](verification/axel-campaign-ground.route) with `KHNMC_ROUTE_TRACE=2` and an initialized test profile. It starts a new campaign, selects Axel through SWITCH, and attacks live enemies in Hollow Bastion. Run `python verification/check_axel_ground_chain.py --campaign REPLAY_LOG` to check that each of the three ground attacks dealt damage with the expected attack row. The enemies can interrupt or split the string across targets.
+
 ## Axel’s Guard against Hard Roxas
 
 The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360 HP and waits for two Roxas attack windups. For the control run, replace both `+1 +3 X` lines with `+1 +3 -` to keep the timing and send neutral input. Both native runs saw the windups on frames 827 and 872. With neutral input, Axel took two 10-damage hits and ended at 340 HP. With Square, Guard started on frames 828 and 873 and Axel kept all 360 HP. The guarded run produced no damage callbacks, so the replay establishes the health outcome without identifying where the engine rejected contact.

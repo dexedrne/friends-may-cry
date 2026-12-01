@@ -1,0 +1,44 @@
+@difficulty 3
+@timeout 6000
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 0
++1 +3 A
+
+@wait newgame-dialog 0
+@select newgame-choice 2
++1 +3 A
+@wait newgame-dialog 1
++1 +3 A
+@wait newgame-dialog 2
+@select newgame-choice 0
++1 +3 A
+
+@wait field timeout 30000
+@expect game-level difficulty
+
+@warp tt 2 map 1 btl 0 evt 0 settle 30 timeout 4000
+@wait frames 80
+@expect field
+@wait command-has 0x324 timeout 300
+# Open SWITCH and select Axel.
+@select command-id 0x324
++1 +3 A
+@wait command-has 0x321 timeout 300
+@wait frames 40
+@select command-id 0x322
++1 +3 A
+@wait frames 60
+@expect field
+@wait frames 120
+@warp hb 8 map 0 btl 1 evt 0 settle 30 timeout 5000
+@wait field timeout 1000
+@goto 762 489 radius 100 until not enemies-at-most 0 stall 300 timeout 1200
+@expect not enemies-at-most 0
+@goto enemy radius 105 stall 350 timeout 1000
++1 +4 RB
+@wait frames 5
+# Campaign replays use native face-button inputs before controller remapping.
+@press A until frames 165 every 9 hold 3 timeout 190
+@wait frames 25
