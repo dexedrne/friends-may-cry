@@ -648,7 +648,17 @@ static void test_four_rows(void) {
     assert(!strcmp(arena_name,"Player  Sora"));
     assert(mp_browse_fighter(0,1) && mp.fighter==3);
     mp.cpu=2;
+    assert(mp_browse_fighter(1,1) && mp.cpu==MP_SORA);
+    mp_label(1,arena_name,sizeof arena_name);
+    assert(!strcmp(arena_name,"CPU  Sora"));
     assert(mp_browse_fighter(1,1) && mp.cpu==3);
+    assert(mp_browse_fighter(1,-1) && mp.cpu==MP_SORA);
+    mp_kairi_companion_ready=1;
+    assert(mp_browse_fighter(1,-1) && mp.cpu==MP_KAIRI);
+    mp_label(1,arena_name,sizeof arena_name);
+    assert(!strcmp(arena_name,"CPU  Kairi"));
+    mp_kairi_companion_ready=0;
+    assert(mp_browse_fighter(1,-1) && mp.cpu==0);
     unsigned char sora_row[96]={0};
     mp_player_bank((uintptr_t)sora_row,MP_SORA,0);
     assert(!strcmp((char *)sora_row+8,"AR_SORA") && !strcmp((char *)sora_row+40,"AR_SORA.mset"));

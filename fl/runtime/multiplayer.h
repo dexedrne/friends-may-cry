@@ -49,7 +49,7 @@ enum {
     MP_HIGH_HP_CODE_BASE=MP_KAIRI_CODE_BASE+MP_HERO_COUNT*MP_HERO_CODES,
     MP_HIGH_HP_CODES=(MP_FIGHTERS+MP_HERO_COUNT)*MP_ARENAS*3*3*2,
     MP_PLAYER_PICKS=MP_NETWORK_PLAYABLE+MP_HERO_COUNT+3,
-    MP_CPU_PICKS=MP_FIGHTERS+MP_HERO_COUNT,
+    MP_CPU_PICKS=MP_FIGHTERS+MP_HERO_COUNT+1,
     MP_EXT_SUFFIXES=0x1000-MP_LEGACY_CODES
 };
 _Static_assert(sizeof(mp_places)/sizeof(*mp_places)==MP_ARENAS,"arena names and places must match");
@@ -107,7 +107,7 @@ static int mp_player_picks(enum mp_page page,int picks[MP_PLAYER_PICKS]){
     if(duel?mp_network_ready(MP_RIKU_KH2):page==MP_PRACTICE && mp_kh2_riku_ready) picks[count++]=MP_RIKU_KH2;
     if(duel?mp_network_ready(MP_HOODED_RIKU):page==MP_PRACTICE && mp_hooded_riku_ready) picks[count++]=MP_HOODED_RIKU;
     if(duel?mp_network_ready(MP_RIKU_DARK):page==MP_PRACTICE && mp_dark_riku_ready) picks[count++]=MP_RIKU_DARK;
-    if((page==MP_PRACTICE || page==MP_SETUP) && mp_sora_ready) picks[count++]=MP_SORA;
+    if((page==MP_PRACTICE || duel) && mp_sora_ready) picks[count++]=MP_SORA;
     if(page==MP_PRACTICE || (duel && mp_network_ready(MP_LARXENE))) picks[count++]=MP_LARXENE;
     return count;
 }
@@ -230,7 +230,7 @@ static int mp_picker_roster(int picks[MP_CPU_PICKS]){
         return mp_player_picks(mp.picker_return,picks);
     int count=MP_FIGHTERS;
     for(int i=0;i<count;i++) picks[i]=mp_order[i];
-    for(int fighter=MP_KAIRI;fighter<=MP_RIKU_DARK;fighter++)
+    for(int fighter=MP_KAIRI;fighter<=MP_SORA;fighter++)
         if(mp_network_ready(fighter)) picks[count++]=fighter;
     return count;
 }

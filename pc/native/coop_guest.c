@@ -173,19 +173,20 @@ static void sora_guest_input(uintptr_t host,uintptr_t actor){
     if(air) guest_jump(actor,1,SORA_AIR_STRIKE_LIFT);
     ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,next,0.f,0.f);
     queued_attack=0;
+    last_attack=host_tick;
 }
 static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest){
     uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
     if(!row){ queued_attack=0; return; }
     const char *name=(const char *)(row+8);
-    int sora=network_guest && mp_pc_sora_guest() && !strcmp(name,"AR_SORA");
+    int sora=mp_pc_sora_guest() && !strcmp(name,"AR_SORA");
     if(!sora && (mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN") &&
                       strcmp(name,"MP_KAIRI_RTN")):strcmp(name,"N_PO010_BTL"))) return;
     duel_team(actor);
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
     if(key=='V' || key=='G' || key=='J') queued_attack=0;
-    if(network_guest && arena && key=='F' && (!sora || held!='F')) queued_attack=1;
+    if(arena && key=='F' && (sora?(!network_guest || held!='F'):network_guest)) queued_attack=1;
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
         if(guest_action_locked(actor)) return;
@@ -222,7 +223,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         return;
     }
     if(arena && mp_guest_guard(0)) return;
-    int cpu_aerial=arena && !network_guest && key=='J';
+    int cpu_aerial=arena && !network_guest && !sora && key=='J';
     if(key=='J' && arena && !cpu_aerial){
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
@@ -427,6 +428,7 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     static unsigned last_defense;
     static char defense;
     if(reset || driven_actor!=guest || !level){
+        queued_attack=0;
         dash_frames=dash_recovery=0;
         last_defense=host_tick-26;
         defense='G';
@@ -444,8 +446,21 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
        !duel_airborne(guest) && practice_player_windup(host)) key=defense;
     else if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
     else if(practice_cpu_aerial(level,x,player[1]-cpu[1],z,elapsed)) key='J';
+    int sora=mp_pc_sora_guest();
+    if(sora && level && key!='G' && key!='V'){
+        unsigned motion=rd32(guest+0x184);
+        const SoraGuestStrike *strike=sora_guest_strike(motion);
+        float phase;
+        memcpy(&phase,(void *)(guest+0x19c),sizeof phase);
+        int air=duel_airborne(guest);
+        int close=x*x+z*z<=110.f*110.f && fabsf(player[1]-cpu[1])<=185.f;
+        if(strike && phase<strike->end-1)
+            key=close && strike->next && sora_guest_next_strike(motion,phase,air)==strike->next?'F':'.';
+        else if(air) key=close?'F':'.';
+    }
     if(key=='F' || key=='J'){
-        if(guest_action_locked(guest)) key='.';
+        unsigned motion=rd32(guest+0x184);
+        if(guest_action_locked(guest) && !(sora && key=='F' && sora_guest_strike(motion))) key='.';
         else if(x || z) ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(guest,atan2f(x,z));
     }
     driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;

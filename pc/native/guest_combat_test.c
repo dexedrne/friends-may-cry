@@ -183,6 +183,15 @@ int main(void){
     input('.');
     input('F');
     assert(last_motion==732 && jump_action==1 && jump_height==16.f && jumps==4);
+    wr32(guest+0x18c,0);
+    wr32(guest+0x184,0);
+    duel_input((uintptr_t)host_data,guest,'.',0);
+    assert(rd32(guest+0x184)==0 && !queued_attack);
+    duel_input((uintptr_t)host_data,guest,'F',0);
+    assert(last_motion==604 && !queued_attack);
+    phase(23);
+    duel_input((uintptr_t)host_data,guest,'F',0);
+    assert(last_motion==612 && !queued_attack);
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     return 0;
 }

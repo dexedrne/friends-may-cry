@@ -424,6 +424,11 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         }
         return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
+    if(arena_fighter(!side)==MP_SORA){
+        const SoraGuestStrike *strike=sora_guest_strike(motion);
+        if(strike) return recovery ? phase>strike->last_contact && phase<=strike->last_contact+12 :
+            phase>=strike->first_contact-5 && phase<strike->first_contact;
+    }
     if(side && motion==604 && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160)))
         return arena_chakram_phase(0,phase,recovery);
     if(side && motion>=600 && motion<688){
@@ -499,6 +504,16 @@ static int arena_cpu_missed_defense(int side,u64 frame){
     return 0;
 }
 
+static int arena_sora_cpu_link(KCtx *g,u64 actor,int in_range){
+    unsigned motion=rd32(g,actor+0x184);
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(!strike) return 0;
+    float phase=roster_float(g,actor+0x19c);
+    if(phase>=strike->end-1) return 0;
+    return in_range && strike->next &&
+           sora_guest_next_strike(motion,phase,duel_airborne(g,actor))==strike->next?'F':'.';
+}
+
 static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,float dx,float dz,float distance){
     ArenaCpu *cpu=&arena_cpu_ai[side];
     if(arena_attack_locked(side,frame) || !arena_roster_ready(side,frame)) return '.';
@@ -507,6 +522,8 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int expert=arena_expert_or_higher(side);
     int master=arena_cpu_difficulty(side)==MP_MASTER_SPAR;
     float ground_range=master?135:165;
+    int sora_guest=side && arena_fighter(side)==MP_SORA;
+    int jump_height=sora_guest?SORA_JUMP_HEIGHT:ARENA_NATIVE_JUMP_HEIGHT;
     int technique_ready=frame>=arena_evade_end[side];
     int scripted=arena_roster_tech(roster_picks[side],side);
     int airborne=duel_airborne(g,actor);
@@ -516,9 +533,9 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int above_ground_reach=height_gap< -90;
     /* A jump rises along negative Y. Avoid taking off away from a lower target
        or spending the aerial string before a high target comes within reach. */
-    int jump_height_ok=height_gap<=35 && height_gap>=-(ARENA_NATIVE_JUMP_HEIGHT+AIR_ATTACK_REACH);
+    int jump_height_ok=height_gap<=35 && height_gap>=-(jump_height+AIR_ATTACK_REACH);
     int can_jump=jump_height_ok && frame>=cpu->next_jump && distance<=(side?130:165);
-    int jump_counter=expert && !scripted && can_jump && above_ground_reach && height_gap>=-ARENA_NATIVE_JUMP_HEIGHT;
+    int jump_counter=expert && !scripted && can_jump && above_ground_reach && height_gap>=-jump_height;
     const ArenaCounter *counter=&arena_counter[side];
     int counter_now=!airborne && (fabsf(height_gap)<=110 || jump_counter) && frame<counter->until &&
                     counter->cue.kind && !counter->cue.damage &&
@@ -543,6 +560,10 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
         cpu->next_defense=frame+delay;
         if(test_log && punish) fprintf(stderr,"arena CPU defers counter side=%d frame=%llu\n",side,(unsigned long long)frame);
         return reversal?'V':'G';
+    }
+    if(sora_guest){
+        int link=arena_sora_cpu_link(g,actor,distance<=110 && in_air_attack_reach);
+        if(link) return link;
     }
     /* The finisher pose can linger after the companion's attack script ends. */
     if((arena_watch || expert) && side && duel_attack_motion(own_motion) && rd64(g,actor+0x4b0)) return '.';
@@ -579,7 +600,7 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
             cpu->jump_at=frame;
             cpu->next_jump=frame+(expert?190:arena_pvp_spar()?330:255);
             /* The companion's native aerial string already includes its takeoff. */
-            cpu->next_attack=frame+(side?(expert?80:arena_pvp_spar()?112:96):6);
+            cpu->next_attack=frame+(side && !sora_guest?(expert?80:arena_pvp_spar()?112:96):6);
             if(test_log) fprintf(stderr,"arena CPU jump side=%d frame=%llu target_height=%.1f distance=%.1f\n",
                                  side,(unsigned long long)frame,-height_gap,distance);
             attack='J';
@@ -612,10 +633,18 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
 static int arena_practice_cpu_direction(KCtx *g,u64 frame,u64 actor,u64 player){
     int level=arena_cpu_level();
     if(!level || mp_result) return '.';
-    if(level==3 && duel_airborne(g,actor)) return '.';
+    if(level==3 && mp_peer!=MP_SORA && duel_airborne(g,actor)) return '.';
     float x=roster_float(g,player+0x670)-roster_float(g,actor+0x670);
     float z=roster_float(g,player+0x678)-roster_float(g,actor+0x678);
-    if(x*x+z*z>100.f*100.f) return guest_heading_toward(x,z);
+    float distance_squared=x*x+z*z;
+    if(mp_peer==MP_SORA){
+        float height=roster_float(g,player+0x674)-roster_float(g,actor+0x674);
+        int close=distance_squared<=110.f*110.f && fabsf(height)<=185;
+        int link=arena_sora_cpu_link(g,actor,close);
+        if(link) return link;
+        if(duel_airborne(g,actor)) return close?'F':'.';
+    }
+    if(distance_squared>100.f*100.f) return guest_heading_toward(x,z);
     float height=roster_float(g,actor+0x674)-roster_float(g,player+0x674);
     if(level==3 && height>=55.f && duel_airborne(g,player)){
         if(height<=ARENA_NATIVE_JUMP_HEIGHT && frame-duel_last_attack>=DUEL_ATTACK_COOLDOWN && !rd64(g,actor+0x4b0) &&

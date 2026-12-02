@@ -143,7 +143,8 @@ static void roster_motion(KCtx *g,RFighter *f,int bank,u64 frame){
 }
 void orig_f_3c88c0(KCtx *);
 static int arena_native_steered_companion(u64 actor){
-    return actor && actor==net_member && (!practice || arena_practice_steers_cpu()) && !mp_guest && kh_mp_arena_active() &&
+    return actor && actor==net_member && (!practice || arena_practice_steers_cpu() ||
+           (arena_cpu_duel() && mp_peer==MP_SORA)) && !mp_guest && kh_mp_arena_active() &&
            arena_deadline && !mp_result && !mp_departure && mp_network_fighter(mp_peer) &&
            roster_picks[1]<MP_NETWORK_PLAYABLE;
 }

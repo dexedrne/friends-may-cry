@@ -192,8 +192,8 @@ static int mp_browse_fighter(int row,int step){
         count=0;
         for(int i=0;i<MP_FIGHTERS;i++){
             lineup[count++]=mp_order[i];
-            if(!row && mp_order[i]==2 && mp_kairi_ready) lineup[count++]=MP_KAIRI;
-            if(!row && mp_order[i]==2 && mp_sora_ready) lineup[count++]=MP_SORA;
+            if(mp_order[i]==2 && (row?mp_kairi_versus_ready():mp_kairi_ready)) lineup[count++]=MP_KAIRI;
+            if(mp_order[i]==2 && mp_sora_ready) lineup[count++]=MP_SORA;
         }
     }else if(row==0 && (mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP)){
         fighter=mp.screen==MP_GAUNTLET?&mp.gauntlet_fighter:&mp.fighter;

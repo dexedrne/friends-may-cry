@@ -519,6 +519,15 @@ static void duel_input(KCtx *g,u64 frame,u64 host,u64 actor,u64 sheet,char direc
     duel_last_input=frame;
     wr32(g,actor+0x4dc,2);
     if(sora){
+        if(practice && !arena_intro_frames){
+            if(direction=='F'){
+                duel_attack_until=frame+ARENA_ATTACK_BUFFER_FRAMES;
+                duel_buffered_attack='F';
+            }else if(direction=='J' && !duel_airborne(g,actor) && !arena_attack_locked(1,frame) &&
+                     !arena_guest_hit_recovery(g,actor)){
+                arena_start_jump(g,actor,ACTION_JUMP,SORA_JUMP_HEIGHT);
+            }
+        }
         if(!arena_intro_frames) duel_sora_attack(g,frame,host,actor);
         return;
     }
