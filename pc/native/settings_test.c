@@ -424,6 +424,38 @@ static void test_four_rows(void) {
     mp_life[1]=240;
     wr64(arena_host+0xd60,0);
     assert(mp_pc_hit(arena_host,(u64)status,0,400,1)==400 && mp_life[1]==240);
+    /* Both seats score Sora's authored ground and aerial contacts independently of campaign Attack. */
+    int saved_fighter=mp.fighter,saved_partner=mp_partner;
+    uintptr_t fighters[]={arena_host,arena_partner};
+    uintptr_t gauges[]={(uintptr_t)sheets[0],(uintptr_t)status};
+    const u16 hits[][3]={{126,100,6},{127,80,5},{129,200,12},{201,100,6},{199,100,6},{133,200,12}};
+    for(int side=0;side<2;side++){
+        mp.fighter=side?2:MP_SORA;
+        mp_partner=side?MP_SORA:2;
+        int target=1-side;
+        mp_life[target]=360;
+        wr32(gauges[target],360);
+        int hp=360;
+        unsigned char attack[16]={0};
+        for(unsigned hit=0;hit<sizeof hits/sizeof *hits;hit++){
+            wr16((uintptr_t)attack+2,hits[hit][0]);
+            wr16((uintptr_t)attack+6,hits[hit][1]);
+            assert(mp_pc_hit(fighters[side],gauges[target],(uintptr_t)attack,side?3:29,0)==hits[hit][2]);
+            hp-=hits[hit][2];
+            assert(mp_pc_wire_hp(target)==(unsigned)hp);
+        }
+        attack[5]=1;
+        assert(mp_pc_hit(fighters[side],gauges[target],(uintptr_t)attack,17,0)==17);
+        assert(mp_pc_wire_hp(target)==(unsigned)(hp-17));
+        attack[5]=0;
+        pc_arena=0;
+        assert(mp_pc_hit(fighters[side],gauges[target],(uintptr_t)attack,29,0)==29);
+        pc_arena=1;
+        assert(mp_pc_wire_hp(target)==(unsigned)(hp-17));
+    }
+    mp.fighter=saved_fighter;mp_partner=saved_partner;
+    mp_life[0]=360;mp_life[1]=240;
+    wr32((uintptr_t)sheets[0],360);wr32((uintptr_t)status,240);
     unsigned char axel_row[96]={0},saved_names[64];
     memcpy(blade_names_row+8,"N_PO010_SIT_RTN",16);
     memcpy(blade_names_row+40,"N_PO010_SIT_RTN.mset",21);

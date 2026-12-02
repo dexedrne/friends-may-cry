@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "guide.h"
 #include "multiplayer.h"
+#include "../../fl/runtime/arena_damage.h"
 #ifdef _WIN32
 #include <stdlib.h>
 #include <windows.h>
@@ -399,6 +400,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
             return 0;
         }
     }
+    int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
+    if(fighter==MP_SORA && attack && damage>0 && rd8(attack+5)==0)
+        damage=arena_contact_damage((s16)rd16(attack+6),damage,!practice);
 #ifdef _WIN32
     if(practice){
         if(!i && (!mp.level || (mp.unlimited&1)))return 0;

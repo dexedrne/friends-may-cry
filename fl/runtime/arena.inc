@@ -1,3 +1,5 @@
+#include "arena_damage.h"
+
 static u64 roster_player;
 static char roster_names[64];
 static unsigned char mp_saved_row[96];
@@ -2436,11 +2438,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         }
     }
     int duel=arena_duel_rules();
-    if(move_power>0 || (duel && melee)){
-        /* Campaign stats differ by seat. Preserve the power of each contact on a shared scale. */
-        damage=move_power>0?(move_power*6+99)/100:6;
-        if(duel && melee && damage>12) damage=12;
-    }
+    damage=arena_contact_damage(move_power,damage,duel && melee);
     if(test_log && duel && damage>0 && arena_fighter(1-target)==MP_SORA){
         int has_attack=GA_OK(attack) && GA_OK(attack+7);
         fprintf(stderr,"arena Sora contact side=%d motion=%u id=%d power=%d damage=%d frame=%llu\n",

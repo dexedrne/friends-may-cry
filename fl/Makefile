@@ -561,7 +561,7 @@ $(O)/settings.o: $(ROOT)/runtime/guide.h $(ROOT)/runtime/guide_data.inc
 $(O)/file_layer.o $(O)/hd_assets.o $(O)/aspect.o $(O)/settings.o: $(ROOT)/runtime/title_logo.h
 ifneq ($(filter 1,$(IOS_PATHS))$(IOS_SDK),)
 $(O)/mod_hooks_b.o: $(ROOT)/runtime/party_profiles.inc
-$(O)/settings.o: $(ROOT)/runtime/form_combat.inc $(ROOT)/runtime/friends.inc $(ROOT)/runtime/kairi_combo_data.h $(ROOT)/runtime/friends_test.inc $(ROOT)/runtime/coop.inc $(ROOT)/runtime/arena.inc $(ROOT)/runtime/roster.inc $(ROOT)/runtime/arena_roster.h $(ROOT)/runtime/multiplayer.h $(ROOT)/runtime/ios/touch_layout.h
+$(O)/settings.o: $(ROOT)/runtime/form_combat.inc $(ROOT)/runtime/friends.inc $(ROOT)/runtime/kairi_combo_data.h $(ROOT)/runtime/friends_test.inc $(ROOT)/runtime/coop.inc $(ROOT)/runtime/arena.inc $(ROOT)/runtime/roster.inc $(ROOT)/runtime/arena_roster.h $(ROOT)/runtime/arena_damage.h $(ROOT)/runtime/multiplayer.h $(ROOT)/runtime/ios/touch_layout.h
 endif
 $(O)/file_layer.o: $(ROOT)/runtime/look_voice.inc
 $(O)/xion_swap.o: $(ROOT)/runtime/xion_fields.inc
