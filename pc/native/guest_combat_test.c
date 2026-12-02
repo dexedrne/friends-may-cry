@@ -21,9 +21,9 @@ static uintptr_t field_host=(uintptr_t)host_data,field_guest=(uintptr_t)guest_da
 static unsigned defense_ticks,active_ticks,packet_sequence;
 static int relay_ready,guard_tick_seen,round_result;
 static const char invite_header[]="G10123456789abcdef";
-static const char *incoming;
-static uint32_t guest_snapshot;
-static int test_guest_client,test_guest_key,test_coop_client;
+static const char *incoming,*repeat_input_sequence_at;
+static uint32_t guest_snapshot,guest_epoch=1,guest_ack,guest_sent_sequence,dropped_sequence;
+static int test_guest_client,test_guest_key,test_coop_client,drop_guest_packet;
 static char guest_sent;
 int friends_network_mode;
 static unsigned attacks;
@@ -122,8 +122,9 @@ static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
         memset(packet,0,HOST_SNAPSHOT_SIZE);
         memcpy(packet,invite_header,18);
         packet[0]='H';
-        wr32((uintptr_t)(packet+18),htonl(1));
+        wr32((uintptr_t)(packet+18),htonl(guest_epoch));
         wr32((uintptr_t)(packet+22),htonl(guest_snapshot));
+        wr32((uintptr_t)(packet+26),htonl(guest_ack));
         packet[30]=room>>8; packet[31]=room&255; packet[32]=1;
         wr32((uintptr_t)(packet+45),htonl(360));
         wr32((uintptr_t)(packet+61),htonl(360));
@@ -133,7 +134,9 @@ static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
     if(!*incoming) return SOCKET_ERROR;
     memcpy(packet,invite_header,18);
     wr32((uintptr_t)(packet+18),htonl(1));
-    wr32((uintptr_t)(packet+22),htonl(++packet_sequence));
+    if(incoming==repeat_input_sequence_at) repeat_input_sequence_at=NULL;
+    else packet_sequence++;
+    wr32((uintptr_t)(packet+22),htonl(packet_sequence));
     wr32((uintptr_t)(packet+26),htonl(host_tick));
     packet[30]=*incoming++;
     return 31;
@@ -142,7 +145,15 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags){
     assert(link==1 && !flags);
     if(test_guest_client){
         assert(size==31 && !memcmp(packet,invite_header,18));
-        guest_sent=packet[30];
+        uint32_t sequence=ntohl(rd32((uintptr_t)packet+22));
+        if(drop_guest_packet){
+            assert(packet[30]=='F');
+            dropped_sequence=sequence;
+            drop_guest_packet=0;
+        }else{
+            guest_sent=packet[30];
+            guest_sent_sequence=sequence;
+        }
     }else assert(packet[0]=='H');
     return size;
 }
@@ -264,6 +275,24 @@ static void test_relay_defense_clock(void){
     incoming="G";
     host_frame(1,invite_header);
     assert(defense_ticks==10 && active_ticks==10 && !guard && !dash_frames);
+
+    round_result=sora=0;
+    strcpy((char *)row+8,"N_PO010_RTN");
+    wr32(field_guest+0x184,0);
+    memcpy(guest_data+0x670,host_data+0x670,3*sizeof(float));
+    last_attack=host_tick-45;
+    unsigned before=attacks;
+    incoming="F";
+    host_frame(1,invite_header);
+    assert(attacks==before+1 && !queued_attack);
+    incoming="F.";
+    repeat_input_sequence_at=incoming;
+    host_frame(1,invite_header);
+    assert(!repeat_input_sequence_at && attacks==before+1 && !queued_attack);
+    last_attack=host_tick-45;
+    incoming="FF.";
+    host_frame(1,invite_header);
+    assert(attacks==before+2 && queued_attack);
 }
 
 static void test_companion_reversal_recovery(void){
@@ -313,6 +342,30 @@ static void test_guest_input_after_snapshot_gap(void){
     assert(guest_frame_at(2320,4,VK_RSHIFT)=='.'); /* Guard held through the first new snapshot. */
     assert(guest_frame_at(2360,0,0)=='.');
     assert(guest_frame_at(2400,0,VK_RSHIFT)=='G');
+
+    assert(guest_frame_at(2440,5,0)=='.');
+    drop_guest_packet=1;
+    assert(!guest_frame_at(2480,0,VK_RETURN));
+    assert(guest_frame_at(2498,0,0)=='F');
+    assert(guest_sent_sequence==dropped_sequence);
+    assert(guest_frame_at(2520,0,0)=='.');
+
+    assert(guest_frame_at(2560,0,VK_RETURN)=='F');
+    guest_ack=guest_sent_sequence;
+    assert(!guest_frame_at(2578,6,0));
+    assert(guest_frame_at(2600,0,0)=='.');
+
+    assert(guest_frame_at(2640,0,VK_RETURN)=='F');
+    assert(!guest_frame_at(2658,0,VK_RSHIFT));
+    assert(guest_frame_at(2680,0,0)=='G');
+
+    assert(guest_frame_at(2720,0,VK_RETURN)=='F');
+    guest_epoch++;
+    guest_ack=0;
+    assert(!guest_frame_at(2738,7,VK_RETURN));
+    assert(guest_frame_at(2760,0,VK_RETURN)=='.');
+    assert(guest_frame_at(2800,0,0)=='.');
+    assert(guest_frame_at(2840,0,VK_RETURN)=='F');
 
     test_coop_client=1;
     friends_network_mode=1;
@@ -502,6 +555,7 @@ int main(void){
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
     puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
+    puts("Windows Versus recovered a dropped guest Attack and ignored duplicates, acknowledged taps and old-epoch retries.");
     puts("Windows guest defense ticks once per active relay frame and stops during a pause.");
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     puts("Guest aerial Attack, explicit Light Dash, and the Hard Practice aerial response passed.");

@@ -510,14 +510,16 @@ void coop_guest_frame(void) {
 
 
     static char command[31] = {'G','1'};
+    static char attack_retry[sizeof command];
     static struct guest_pad pad_state;
     static uint32_t sequence, tick, pose_tick;
     /* Snapshots are sent every three host frames. Allow for arrival jitter. */
-    enum { GUEST_SNAPSHOT_GRACE_MS = 250 };
-    static ULONGLONG sent, reported, received;
+    enum { GUEST_SNAPSHOT_GRACE_MS=250, GUEST_SEND_MS=33, GUEST_ATTACK_RETRY_MS=15 };
+    static ULONGLONG sent, reported, received, attack_sent;
     if (!initialized) {
         char ip[16], invite[17];
         pad_state=(struct guest_pad){0};
+        attack_sent=0;
         sequence=tick=pose_tick=0;sent=reported=received=0;initialized = 1;
         if (GetEnvironmentVariableA("KHNMC_COOP_INVITE", invite, sizeof invite) != 16 ||
             strspn(invite, "0123456789abcdef") != 16) return;
@@ -559,7 +561,13 @@ void coop_guest_frame(void) {
         }
         if(incoming<=tick) continue;
         /* A snapshot can arrive on the first callback after the gap. */
-        if(!snapshot_fresh) guest_suspend_buttons(&pad_state);
+        if(!snapshot_fresh || memcmp(p+18,command+18,4)){
+            if(!snapshot_fresh) guest_suspend_buttons(&pad_state);
+            else pad_state.attack_pending=0;
+            attack_sent=0;
+        }
+        uint32_t ack=ntohl(rd32((uintptr_t)p+26));
+        if(attack_sent && ack>=ntohl(rd32((uintptr_t)attack_retry+22))) attack_sent=0;
         snapshot_fresh=1;
         received=now;
         tick=incoming;
@@ -569,11 +577,9 @@ void coop_guest_frame(void) {
         memcpy(command+18,p+18,4);
         memcpy(command+26,p+22,4);
         if (now-reported >= 1000) {
-            uint32_t ack;
-            memcpy(&ack,p+26,4);
             char message[128];
             snprintf(message,sizeof message,"Friends host tick %u, accepted input %u, room %02x:%02x, ready %d",
-                     tick, (unsigned)ntohl(ack), (unsigned char)p[31], (unsigned char)p[30], p[32]);
+                     tick, (unsigned)ack, (unsigned char)p[31], (unsigned char)p[30], p[32]);
             OutputDebugStringA(message);
             reported=now;
         }
@@ -585,10 +591,19 @@ void coop_guest_frame(void) {
     int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
     if(focused && arena) arena_keyboard(&pad);
     int coop_attack=!arena && focused && ((pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState('F')<0);
-    if(focused && field_ready && snapshot_fresh && !mp_pc_result()){
+    int controls_live=focused && field_ready && snapshot_fresh && !mp_pc_result();
+    if(controls_live){
         guest_sample_arena(&pad_state,pad.wButtons,pad.bLeftTrigger,pad.bRightTrigger);
     }else guest_suspend_buttons(&pad_state);
-    if (now-sent < 33) return;
+    if(attack_sent){
+        ULONGLONG age=now-attack_sent;
+        if(!controls_live || pad_state.defense_pending || pad_state.jump_pending || age>=2*GUEST_SEND_MS)
+            attack_sent=0;
+        /* The host discards the same sequence if the original already arrived. */
+        else if(age>=GUEST_ATTACK_RETRY_MS && send(link,attack_retry,sizeof attack_retry,0)==sizeof attack_retry)
+            attack_sent=0;
+    }
+    if(now-sent<GUEST_SEND_MS) return;
     sent=now;
     uint32_t wire = htonl(++sequence);
     memcpy(command+22,&wire,4);
@@ -603,6 +618,13 @@ void coop_guest_frame(void) {
     struct guest_pad after_send=pad_state;
     command[30]=guest_command(&after_send,coop_attack,direction);
     if(arena && room && !field_ready) command[30]='?';
-    if(mp_pc_arena() && !mp_pc_room()) command[30]=mp_pc_pick();
-    if(send(link,command,sizeof command,0)==sizeof command) pad_state=after_send;
+    if(arena && !room) command[30]=mp_pc_pick();
+    if(send(link,command,sizeof command,0)==sizeof command){
+        pad_state=after_send;
+        attack_sent=0;
+        if(controls_live && command[30]=='F'){
+            memcpy(attack_retry,command,sizeof command);
+            attack_sent=now;
+        }
+    }
 }
