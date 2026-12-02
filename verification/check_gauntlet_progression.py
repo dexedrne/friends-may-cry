@@ -1,4 +1,4 @@
-"""Verify the full-clear and defeat/retry routes from native runtime logs."""
+"""Verify the full-clear, reentry and defeat/retry routes from native runtime logs."""
 import argparse
 from pathlib import Path
 import re
@@ -9,27 +9,42 @@ def check(log, expected, final_step):
     events = []
     for line in text.splitlines():
         start = re.fullmatch(
-            r"level-one gauntlet ([123])/3 cpu=(.+) level=1 exp=0 hp=(\d+),(\d+)", line
+            r"level-one gauntlet (\d+)/3 cpu=(.+) level=(\d+) exp=(\d+) hp=(\d+),(\d+)", line
         )
         finish = re.fullmatch(
-            r"arena round 1 finished result=([23]) hp=(\d+),(\d+) score=(\d+),(\d+) frame=\d+",
+            r"arena round (\d+) finished result=(\d+) hp=(\d+),(\d+) score=(\d+),(\d+) frame=\d+",
             line,
         )
         if start:
-            events.append(start.groups())
+            stage, foe, level, exp, player_hp, foe_hp = start.groups()
+            if (level, exp) != ("1", "0"):
+                raise ValueError(f"{log}: expected level 1 and zero EXP: {line}")
+            events.append((stage, foe, player_hp, foe_hp))
         elif finish:
-            result, player, foe, wins, losses = map(int, finish.groups())
+            round_number, result, player, foe, wins, losses = map(int, finish.groups())
+            if round_number != 1:
+                raise ValueError(f"{log}: each Gauntlet stage must start a fresh round: {line}")
             if result == 2 and player > 0 and foe == 0 and (wins, losses) == (1, 0):
                 events.append("win")
             elif result == 3 and player == 0 and foe > 0 and (wins, losses) == (0, 1):
                 events.append("loss")
             else:
                 raise ValueError(f"{log}: result disagrees with HP or score: {line}")
+        elif re.match(r"^kh: route: step \d+/\d+ line \d+ `@wait title-screen timeout 900` met ", line):
+            events.append("title")
     if events != expected:
         raise ValueError(f"{log}: expected {expected}, got {events}")
-    if not re.search(rf"^kh: route: step (\d+)/\1 line \d+ `{re.escape(final_step)}` met ", text, re.M):
+    opening_clocks = re.findall(r"^arena clock round=(\d+)/3 time=90 you=(\d+) foe=(\d+) frame=\d+$", text, re.M)
+    expected_openings = [(event[0], "0", "0") for event in expected if isinstance(event, tuple)]
+    if opening_clocks != expected_openings:
+        raise ValueError(f"{log}: Gauntlet stages must open with a 90-second clock and a 0–0 score")
+    steps = re.findall(r"^kh: route: step (\d+)/(\d+) line \d+ `([^`]+)` met ", text, re.M)
+    if not steps or steps[-1][2] != final_step:
         raise ValueError(f"{log}: missing final route assertion {final_step}")
-    print(f"{log.name}: verified {len(events)} Gauntlet events and final route step")
+    if any(int(step) != index or int(total) != len(steps)
+           for index, (step, total, _) in enumerate(steps, 1)):
+        raise ValueError(f"{log}: missing or out-of-order route steps")
+    print(f"{log.name}: verified {len(events)} Gauntlet events and all {len(steps)} route steps")
 
 
 if __name__ == "__main__":
@@ -40,5 +55,6 @@ if __name__ == "__main__":
     axel = ("1", "Axel (Boss)", "20", "24")
     larxene = ("2", "Larxene", "20", "36")
     marluxia = ("3", "Marluxia", "20", "36")
-    check(args.clear_log, [axel, "win", larxene, "win", marluxia, "win"], "@wait title-screen timeout 900")
+    check(args.clear_log, [axel, "win", larxene, "win", marluxia, "win", "title", axel, "win"],
+          "@press B until arena-result every 17 hold 4 timeout 700")
     check(args.retry_log, [axel, "win", larxene, "loss", axel, "win", larxene], "@expect not hp-at-most 19")

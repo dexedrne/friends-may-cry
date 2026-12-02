@@ -99,11 +99,11 @@ For the Windows OpenKH build, include both models from `pc/riku-practice/obj`, t
 
 Run `python verification/check_riku_hp.py REPLAY_LOG FRAME_DIRECTORY` with full back-buffer PPM dumps from the native ground-combo replay, sampled every two or three presents. It checks the rendered player and foe bars against all three damage events and the dummy refill. At 1920×1080 the 366-pixel foe bar measured 353, 338 and 317 pixels for 356, 351 and 344 HP. It returned to 366 pixels at 360 HP while the player bar stayed full. The 960×640 capture also passed. [Native capture at one-third speed](verification/riku-foe-hp.webp)
 
-Run `python verification/check_gauntlet_hp.py REPLAY_LOG FRAME_DIRECTORY` on the native opening Gauntlet fight with six 4-damage hits and back-buffer dumps every two presents. The top foe gauge used one 150-pixel track. It switched to full orange at 16/24 HP and full red at 8/24 HP. Each tier showed 75 pixels at its midpoint. At zero HP the live fill disappeared and the game recorded the win. [Slowed Gauntlet capture](verification/gauntlet-hp-tiers.webp)
+In the recorded native opening Gauntlet fight, the top foe gauge used one 150-pixel track. It switched to full orange at 16/24 HP and full red at 8/24 HP. Each tier showed 75 pixels at its midpoint. At zero HP the live fill disappeared and the game recorded the win. [Slowed Gauntlet capture](verification/gauntlet-hp-tiers.webp)
 
 ## Gauntlet progression
 
-Run the native [full-clear route](verification/gauntlet-duo.route) and [defeat-and-retry route](verification/gauntlet-retry.route) with `KHNMC_TEST_CHEAT_LOG=1` and `KHNMC_ROUTE_TRACE=1`. Both routes start from the first-launch setup screens, so use a separate test home with fresh game settings for each replay. Pass the logs to `python verification/check_gauntlet_progression.py CLEAR_LOG RETRY_LOG`. The checker requires wins against Axel, Larxene and Marluxia in order and a return to title. It also checks that a loss to Larxene restarts the run at Axel with full level-one HP and zero EXP.
+Run the native [full-clear route](verification/gauntlet-duo.route) and [defeat-and-retry route](verification/gauntlet-retry.route) with `KHNMC_TEST_CHEAT_LOG=1` and `KHNMC_ROUTE_TRACE=1`. Both routes start from the first-launch setup screens, so use a separate test home with fresh game settings for each replay. Pass the logs to `python verification/check_gauntlet_progression.py CLEAR_LOG RETRY_LOG`. The checker requires wins against Axel, Larxene and Marluxia in order, a return to title, and a fresh run with full level-one HP, zero EXP and a 1–0 win against Axel. It also checks that a loss to Larxene restarts the run at Axel.
 
 ## Axel’s ground chain
 
