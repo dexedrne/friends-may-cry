@@ -427,6 +427,24 @@ static void duel_update_blade(KCtx *g,u64 actor){
     if(duel_blade) wr32(g,duel_blade+0x4dc,2);
 }
 
+static u64 arena_axel_air_link_row(KCtx *g,u64 source,u64 row){
+    if(!kh_mp_arena_active() || mp_guest || practice || mp_peer!=2 ||
+       !net_member || !source || source!=duel_blade || rd32(g,net_member+0x184)!=205 ||
+       !duel_blade_owned(g,source,net_member)) return row;
+
+    u64 table=rd64(g,GS_BASE+0x2ae57b0);
+    if(!GA_OK(table+7) || !GA_OK(row) || !GA_OK(row+95)) return row;
+    u64 offset=row-(table+8);
+    if(offset%48 || offset/48+1>=rd32(g,table+4) || rd16(g,row+2)!=431 ||
+       rd16(g,row+6) || rd8(g,row+37)!=1) return row;
+
+    /* The guest disc reaches the opponent on the zero-power half of Axel's alternating contact. */
+    u64 alternate=row+48;
+    if(rd16(g,alternate)==rd16(g,row) && rd16(g,alternate+2)==431 &&
+       rd8(g,alternate+37)==2 && (s16)rd16(g,alternate+6)>0) return alternate;
+    return row;
+}
+
 int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
     /* The native companion Keyblade is a separate attack source. */
     if(kh_mp_arena_active() && attacker==duel_blade && duel_blade_owned(g,attacker,net_member))

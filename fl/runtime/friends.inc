@@ -307,11 +307,15 @@ static u64 friends_variant(KCtx *g, u64 row,int hit){
 void orig_f_3c7880(KCtx *);
 void f_3c7880(KCtx *g){ friends_release(g,A0(g)); orig_f_3c7880(g); }
 void orig_f_3eafc0(KCtx *);
+static u64 arena_axel_air_link_row(KCtx *,u64,u64);
 void f_3eafc0(KCtx *g){
-    int from_attack=(friends_pack || axel_pack || kairi_combo) && rd64(g,KH_RSP(g))==GS_BASE+0x3cf8c6;
+    int from_attack=rd64(g,KH_RSP(g))==GS_BASE+0x3cf8c6;
     u64 source=KH_RSI(g); /* the constructor keeps its owner argument in RSI */
     orig_f_3eafc0(g);
-    if(from_attack) KH_RAX(g)=friends_attack(g,KH_RAX(g),source,rd64(g,GS_BASE+0x2a11100));
+    if(!from_attack) return;
+    if(friends_pack || axel_pack || kairi_combo)
+        KH_RAX(g)=friends_attack(g,KH_RAX(g),source,rd64(g,GS_BASE+0x2a11100));
+    KH_RAX(g)=arena_axel_air_link_row(g,source,KH_RAX(g));
 }
 void orig_f_3eb230(KCtx *);
 void f_3eb230(KCtx *g){
