@@ -162,6 +162,16 @@ The [Kairi host route](verification/kairi-sora-versus-host.route) and [Sora gues
 
 For the opposite seats, use the [Sora host route](verification/sora-kairi-versus-host.route) and [Kairi guest route](verification/sora-kairi-versus-guest.route) with the same Station Plaza rules. Sora uses an aerial string and Guard. Kairi attacks, then sends a left and a right stick pulse late in the round. With `KHNMC_ROUTE_TRACE=2`, pass `--round-seconds 30 --require-exchange --require-guest-stick` to the result checker to verify damage in both directions and guest movement on the host.
 
+To compare Sora’s opening aerial string across seats, use Station Plaza at 360 HP for 30 seconds with `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1`. After the field opens, the host waits 100 frames, walks within 120 units of the guest, and waits 70 frames. Target `MP_KAIRI_RTN` when Sora hosts and `AR_SORA` when Kairi hosts. Sora starts lock-on after that wait as host or after 430 frames in the field as guest. Hold RB for three frames and wait nine. Append the same [aerial inputs](verification/sora-versus-matched-aerial.route) for Sora in each seat. Kairi waits 700 frames after her setup before attacking. After the aerial inputs and Kairi’s wait, each fighter taps B over 205 frames, every nine frames with a three-frame hold. Allow the round to finish on both clients.
+
+```sh
+python3 verification/check_sora_aerial_seats.py \
+    --sora-host SORA_HOST_LOG KAIRI_GUEST_LOG \
+    --sora-guest KAIRI_HOST_LOG SORA_GUEST_LOG
+```
+
+The checker verifies both matches, the starting gap, the four mirrored motions, and the ordered contacts on the host. It exits 1 when contacts differ at comparable opening spacing and 2 when the logs cannot support the comparison. Both seats mirrored 724, 728, 724, and 776. At 117.6 units, Sora landed 44 HP as host and 35 HP as guest. The guest missed attack 199 on motion 728 and one application of attack 1583 late in motion 776. Repeat with a 100-unit approach radius to test closer spacing. At measured gaps of 96.7 and 97.2 units respectively, the host landed only the 6-HP opener and the guest landed 41 HP. In that pair the host started the finisher with the fighters separating, while the guest pair stayed near its opening gap. The two Kairi rigs and their hit reactions also differed.
+
 To replay the two-way exchange, use Station Plaza with Xion hosting, Axel joining and one 120-second round at 360 HP. Append the [host field inputs](verification/xion-axel-versus-host.route) and [guest field inputs](verification/xion-axel-versus-guest.route) to the respective title and invite-entry routes. Pass `--require-exchange` to the Versus checker to require positive damage on both sides. In a local UDP replay Xion landed five hits and Axel landed eight. Both finished at 327 HP and both clients reported a draw after 7,200 frames.
 
 In a separate rendered exchange, Xion had 336 HP and Axel had 330. Each green tier spans 120 HP across 150 pixels. On Xion’s screen the lower player bar measured 120 pixels and the upper opponent bar measured 112. Axel’s screen showed those widths in reverse. [Xion’s HUD](verification/xion-versus-axel-host.webp) · [Axel’s HUD](verification/xion-versus-axel-guest.webp)

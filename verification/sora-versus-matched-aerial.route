@@ -1,0 +1,5 @@
+@expect lock-on
++1 +2 A
+@wait frames 6
+@press B until frames 100 every 5 hold 2 timeout 145
+@wait frames 300
