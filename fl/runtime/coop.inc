@@ -429,25 +429,7 @@ static int duel_airborne(KCtx *g,u64 actor){
 static int duel_attack_motion(unsigned motion){return motion>=201 && motion<=206;}
 static int duel_hit_motion(unsigned motion){return motion>=10 && motion<=19;}
 
-/* Base Sora follows the stationary ground chain and the stock aerial links. */
-typedef struct {unsigned motion,next;float link,end;} SoraGuestStrike;
-static const SoraGuestStrike sora_guest_strikes[]={
-    {604,612,23,48},{612,616,44,72},{616,0,0,80},
-    {724,728,22,60},{728,732,20,60},{732,0,0,66}
-};
-
-static const SoraGuestStrike *sora_guest_strike(unsigned motion){
-    for(unsigned i=0;i<sizeof sora_guest_strikes/sizeof *sora_guest_strikes;i++)
-        if(motion==sora_guest_strikes[i].motion) return &sora_guest_strikes[i];
-    return NULL;
-}
-
-static unsigned sora_guest_next_strike(unsigned motion,float phase,int air){
-    const SoraGuestStrike *strike=sora_guest_strike(motion);
-    if(strike && (motion>=724)==air && phase<strike->end-1)
-        return phase>=strike->link?strike->next:0;
-    return air?724:604;
-}
+#include "sora_combo.h"
 
 static void duel_sora_attack(KCtx *g,u64 frame,u64 host,u64 actor){
     int queued=frame<duel_attack_until && duel_buffered_attack=='F';
@@ -1457,6 +1439,8 @@ void f_3b7ca0(KCtx *g){
         fprintf(stderr,"coop: horizontal motion active, host=%llx companion=%llx place=%04x input=%02x\n",
             (unsigned long long)rd64(g,GS_BASE+0x2a11100),(unsigned long long)actor,coop_place,(unsigned)(u8)coop_direction);
     }
+    if(kh_mp_arena_active() && !mp_guest && actor==net_member && mp_peer==MP_SORA &&
+       sora_guest_strike(rd32(g,actor+0x184))) return;
     /* Keep a small part of Axel's finisher windup before the guest input overwrites movement. */
     if(kh_mp_arena_active() && !mp_guest && actor==net_member && mp_peer==2 &&
        rd32(g,actor+0x184)==203 && rd64(g,actor+0x4b0)){

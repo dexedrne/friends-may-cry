@@ -3,6 +3,7 @@ static char roster_names[64];
 static unsigned char mp_saved_row[96];
 static u64 arena_axel_weapon_row;
 static unsigned char arena_weapon_names[64];
+static _Atomic int arena_sora_guest_assets;
 
 static void arena_restore_axel_weapon(KCtx *g){
     if(!arena_axel_weapon_row) return;
@@ -36,6 +37,7 @@ static float arena_round_spawns[2][3];
 #include "roster.inc"
 
 int kh_mp_arena_active(void){return mp_session && !mp.coop;}
+int kh_arena_sora_guest(void){return atomic_load(&arena_sora_guest_assets);}
 int kh_arena_round_pending(void){
     return mp_seen_field && kh_mp_arena_active() && !mp_departure && arena_awaiting_round();
 }
@@ -1638,7 +1640,10 @@ int kh_mp_depart(KCtx *g){
     u64 slot=kh_call(&lookup,GS_BASE+0x3e0f10,mp.coop || arena_nmc_room?0x5d:0x5c,0,0,0);
     u64 ally=kh_call(&lookup,GS_BASE+0x3e0f10,0x63,0,0,0);
     u64 model=kh_call(&lookup,GS_BASE+0x3e0f10,peer==0?0xa41:0x428,0,0,0);
-    if(!slot || !ally || !model){mp_session=0;kh_warn("arena: missing party resources");return 0;}
+    u64 sora_row=peer==MP_SORA?kh_call(&lookup,GS_BASE+0x3e0f10,0x54,0,0,0):0;
+    if(!slot || !ally || !model || (peer==MP_SORA && !sora_row)){
+        mp_session=0;kh_warn("arena: missing party resources");return 0;
+    }
     if(arena_partner()){
         arena_extra_slot=kh_call(&lookup,GS_BASE+0x3e0f10,practice_boss[arena_partner()],0,0,0);
         if(!arena_extra_slot){mp_session=0;kh_warn("arena: missing second boss");return 0;}
@@ -1682,8 +1687,11 @@ int kh_mp_depart(KCtx *g){
     }
     roster_local=!mp.coop && mp_is_boss(mp_guest?peer:mp.fighter);atomic_store(&roster_pad,'.');
     if(peer==MP_SORA){
+        /* Keep the party role and attach the weapon to Sora's joint. */
+        wr8(g,slot+7,rd8(g,sora_row+7));
         snprintf(hp(g,slot+8),32,"AR_SORA");
         snprintf(hp(g,slot+40),32,"AR_SORA.mset");
+        atomic_store(&arena_sora_guest_assets,1);
     }
     if(peer==2){
         snprintf(hp(g,slot+8),32,"MP_AXEL_RTN");

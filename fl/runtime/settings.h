@@ -22,6 +22,7 @@ struct KCtx;
 int kh_menu_pad(struct KCtx *context,unsigned buttons,int lt,int rt,int lx,int ly,int rx,int ry);
 enum { KH_MENU_TEXT_SIZE=768 };
 int kh_mp_arena_active(void);
+int kh_arena_sora_guest(void);
 int kh_arena_guest_steering(struct KCtx *,uint64_t actor);
 int kh_arena_blocks_item_task(struct KCtx *,uint64_t actor);
 void kh_arena_item_heal(struct KCtx *,uint64_t sheet,int amount);

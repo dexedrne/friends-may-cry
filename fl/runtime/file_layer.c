@@ -754,6 +754,16 @@ static int loose_path(KCtx *g,const char *path,const char *what,char *host,size_
     }
     if(profile){ kh_look_path(g,rel,host,cap); return KH_FILE_LOOK; }
     const char *root=getenv("KHNMC_DATA"); if(!root) root="data";
+    if(!strncasecmp(rel,"obj/W_MU000.",12) && kh_arena_sora_guest()){
+        const char *stock=NULL;
+        if(!strcasecmp(rel+12,"mdlx")) stock="obj/W_EX010_20.mdlx";
+        else if(!strcasecmp(rel+12,"a.us")) stock="obj/W_EX010_20.a.us";
+        else if(!strcasecmp(rel+12,"mset")) stock="obj/W_EX010.mset";
+        if(stock && kh_resolve_ci(root,stock,host,cap)){
+            if(fallback) *fallback=stock;
+            return 1;
+        }
+    }
     if(!strcasecmp(rel,"ard/us/tt04.ard") && kh_arena_duo_room() &&
        kh_rmc_path("arena-duo-tt04.ard",host,cap)) return KH_FILE_RMC;
     if(!strcasecmp(rel,"ard/us/tt04.ard") && kh_arena_nmc_room() &&
