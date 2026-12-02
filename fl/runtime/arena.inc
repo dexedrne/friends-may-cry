@@ -2575,6 +2575,8 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
             fighter->hit=fighter->recovering=1;
             fighter->combo=0;
             fighter->serial++;
+            if(target) duel_attack_until=0;
+            else arena_clear_local_attack();
         }
     }
     if(damage>0 && !arena_counter[target].cue.damage) arena_counter[target].until=0;
@@ -3732,6 +3734,35 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_fatal(g,"arena light dash interrupt fixture side %d",side);
     }
     int original_fighter=mp.fighter,original_peer=mp_peer;
+    const int buffered_fighters[]={MP_HOODED_RIKU,MP_LARXENE};
+    for(unsigned pick=0;pick<sizeof buffered_fighters/sizeof *buffered_fighters;pick++){
+        for(int side=0;side<2;side++){
+            u64 actor=actors[side],opponent=actors[!side],victim=rd64(g,actor+0x5c0);
+            RFighter saved_roster=roster[side];
+            int saved_pick=roster_picks[side];
+            u64 *attack_until=side?&duel_attack_until:&roster_local_attack_until;
+            roster_picks[side]=buffered_fighters[pick];
+            roster[side]=(RFighter){.actor=actor,.bank=R_RUN};
+            roster_set(g,actor+0x670,0);
+            roster_set(g,opponent+0x670,100);
+            arena_hp[side]=10;
+            *attack_until=430;
+            if(!side) atomic_store(&roster_local_attack_pending,'F');
+            arena_guard[side].until=410;
+            if(arena_damage(g,opponent,victim,0,3,408) || *attack_until!=430 ||
+               (!side && atomic_load(&roster_local_attack_pending)!='F'))
+                kh_fatal(g,"arena blocked hit discarded a buffered roster Attack, fighter %d side %d",buffered_fighters[pick],side);
+            memset(arena_guard,0,sizeof arena_guard);
+            arena_dash[side].until=425;
+            if(arena_damage(g,opponent,victim,0,3,420)!=4 || !roster[side].recovering ||
+               arena_dashing(side,420) || *attack_until || (!side && atomic_load(&roster_local_attack_pending)))
+                kh_fatal(g,"arena accepted hit left a buffered roster Attack, fighter %d side %d",buffered_fighters[pick],side);
+            roster[side]=saved_roster;
+            roster_picks[side]=saved_pick;
+        }
+    }
+    memset(arena_counter,0,sizeof arena_counter);
+    fprintf(stderr,"Arena roster fixture verified buffered Attack cancellation on hit in both seats\n");
     for(int side=0;side<2;side++){
         int *fighter=side?&mp_peer:&mp.fighter;
         *fighter=MP_RIKU_KH2;
