@@ -805,11 +805,37 @@ static void test_four_rows(void) {
         mp_pc_lobby('r'+(look+1)%RIKU_LOOKS);
         assert(mp.riku_look[1]==look);
     }
+    mp_riku_ready=(1u<<0)|(1u<<2);
+    mp=(typeof(mp)){.screen=MP_VERSUS,.fighter=MP_RIKU,.riku_look={1,3}};
+    mp_select(2);
+    assert(mp.screen==MP_SETUP && mp.fighter==MP_RIKU);
+    mp_select(3);
+    assert(mp_count()==2);
+    char riku_label[32];
+    mp_label(0,riku_label,sizeof riku_label);
+    assert(!strcmp(riku_label,"Player  Hooded"));
+    mp_select(0);
+    mp_label(0,riku_label,sizeof riku_label);
+    assert(!strcmp(riku_label,"Player  KH2"));
+    mp_select(1);
+    assert(mp.screen==MP_ROLE && mp_back());
+    assert(mp_back() && mp.screen==MP_SETUP && mp_back());
+    assert(mp.fighter==MP_RIKU && mp.riku_look[0]==1 && mp.riku_look[1]==3);
     mp_riku_ready=0;
     unsigned char kairi_row[96]={0};
     mp_kairi_guest_bank((uintptr_t)kairi_row);
     assert(!strcmp((char *)kairi_row+8,"MP_KAIRI_RTN"));
     assert(!strcmp((char *)kairi_row+40,"MP_KAIRI_RTN.mset"));
+    for(int look=0;look<RIKU_LOOKS;look++){
+        unsigned char host_row[96]={0},guest_row[96]={0};
+        mp.riku_look[0]=mp.riku_look[1]=look;
+        mp_riku_bank((uintptr_t)host_row,0);
+        mp_riku_bank((uintptr_t)guest_row,1);
+        assert(!strcmp((char *)host_row+8,riku_looks[look].body[0]));
+        assert(!strcmp((char *)guest_row+8,riku_looks[look].body[1]));
+        assert(!strcmp((char *)host_row+40,"AR_RIKU_KIT.mset"));
+        assert(!strcmp((char *)guest_row+40,"AR_RIKU_KIT.mset"));
+    }
     mp_partner=-1;
     mp_local=mp_kairi_ready=mp_kairi_companion_ready=0;
     mp=(typeof(mp)){0};

@@ -67,6 +67,9 @@ static char practice_names[64];
 #include "controller.h"
 FILE *open_packed(const char *);
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
+static int network_roster_active(void){
+    return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !round_paused_at && !mp_outcome;
+}
 #include "practice_roster.inc"
 #endif
 static unsigned char mp_old_row[96],mp_old_blade_names[64];
@@ -85,6 +88,11 @@ static void mp_restore_blade_names(void){
     mp_blade_row=0;
 }
 static void mp_cleanup(void);
+#ifdef _WIN32
+static int mp_load_riku(int side,int appearance){
+    return mp_riku_look_ready(appearance) && roster_load(side,MP_RIKU) && roster[side].shared_riku;
+}
+#endif
 int mp_pc_arena(void){return pc_arena;}
 int mp_pc_pick(void){
     if(mp_local==MP_RIKU) return RIKU_PICK+mp.riku_look[1];
@@ -101,7 +109,11 @@ void mp_pc_lobby(int pick){
     if(pick>='0' && pick<='2') mp_partner=pick-'0';
     else if(pick==KAIRI_PICK && mp_kairi_versus_ready()) mp_partner=MP_KAIRI;
     else if(pick>=RIKU_PICK && pick<RIKU_PICK+RIKU_LOOKS && !mp.coop &&
-            (mp_riku_ready&(1u<<(pick-RIKU_PICK)))){
+#ifdef _WIN32
+            mp_load_riku(1,pick-RIKU_PICK)){
+#else
+            mp_riku_look_ready(pick-RIKU_PICK)){
+#endif
         mp_partner=MP_RIKU;
         mp.riku_look[1]=pick-RIKU_PICK;
     }
@@ -110,9 +122,16 @@ static void mp_kairi_guest_bank(uintptr_t actor_row){
     snprintf((char *)(actor_row+8),32,"MP_KAIRI_RTN");
     snprintf((char *)(actor_row+40),32,"MP_KAIRI_RTN.mset");
 }
+static void mp_riku_bank(uintptr_t row,int side){
+    snprintf((char *)(row+8),32,"%s",riku_looks[mp.riku_look[side]].body[side]);
+    snprintf((char *)(row+40),32,"AR_RIKU_KIT.mset");
+}
 int mp_pc_partner(void){return mp_partner;}
 static void mp_next_round(void){
     if(practice)practice_reset=1;
+#ifdef _WIN32
+    if(!practice) for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
+#endif
     if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
     guard_window=guard_rearm=reversal_window=reversal_rearm=0;
     guest_round_hp=0;
@@ -370,6 +389,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         if(!i && mp_is_boss(mp.fighter)) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
+    }else if(network_roster_active()){
+        damage=roster_network_hit(i,attacker,actors[i],attack,damage);
+        if(damage<=0) return 0;
     }
 #endif
     if(practice && !mp.level && i==1 && damage>0){
@@ -393,21 +415,35 @@ int coop_menu_start(const char *,int,int);
 #endif
 #include "look.h"
 
-static void mp_refresh_kairi(void){
+#ifdef _WIN32
+static int mp_is_bar(const char *path){
+    FILE *pack=open_packed(path);
+    if(!pack) return 0;
+    char magic[4];
+    int ok=fread(magic,1,sizeof magic,pack)==sizeof magic && !memcmp(magic,"BAR\1",4);
+    fclose(pack);
+    return ok;
+}
+#endif
+static void mp_refresh_fighters(void){
     mp_kairi_ready=look_available(5);
     mp_kairi_companion_ready=0;
 #ifdef _WIN32
-    const char *const assets[]={"obj/MP_KAIRI_RTN.mdlx","obj/MP_KAIRI_RTN.mset","obj/MP_KAIRI_RTN.a.us"};
-    if(!mp_kairi_ready) return;
-    for(size_t i=0;i<sizeof assets/sizeof *assets;i++){
-        FILE *pack=open_packed(assets[i]);
-        if(!pack) return;
-        char magic[4];
-        int ok=fread(magic,1,sizeof magic,pack)==sizeof magic && !memcmp(magic,"BAR\1",4);
-        fclose(pack);
-        if(!ok) return;
+    mp_kairi_companion_ready=mp_kairi_ready && mp_is_bar("obj/MP_KAIRI_RTN.mdlx") &&
+        mp_is_bar("obj/MP_KAIRI_RTN.mset") && mp_is_bar("obj/MP_KAIRI_RTN.a.us");
+    if(mp.screen!=MP_VERSUS && mp.screen!=MP_SETUP && mp.screen!=MP_NETWORK_APPEARANCE &&
+       mp.screen!=MP_HOST && mp.screen!=MP_JOIN) return;
+    mp_riku_ready=0;
+    if(!mp_is_bar("obj/AR_RIKU_KIT.mset")) return;
+    FILE *profile=open_packed("roster/riku-shared.bin");
+    if(!profile) return;
+    fclose(profile);
+    for(int i=0;i<RIKU_LOOKS;i++){
+        char player[64],guest[64];
+        snprintf(player,sizeof player,"obj/%s.mdlx",riku_looks[i].body[0]);
+        snprintf(guest,sizeof guest,"obj/%s.mdlx",riku_looks[i].body[1]);
+        if(mp_is_bar(player) && mp_is_bar(guest)) mp_riku_ready|=1u<<i;
     }
-    mp_kairi_companion_ready=1;
 #endif
 }
 
@@ -776,7 +812,7 @@ static int select_row(int row) {
         if(row<0){if(!mp_back()) return -2;}
         else if(row>=mp_count()) return -1;
         else{
-            mp_refresh_kairi();
+            mp_refresh_fighters();
             enum mp_page from=mp.screen;
             enum mp_action action=mp_select(row);
 #ifdef _WIN32
@@ -794,7 +830,16 @@ static int select_row(int row) {
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&
                         !mp_kairi_versus_ready()) feedback="Missing Kairi Versus data";
                 else{
-                    if(guest || !mp.coop){
+                    int offline=mp.screen==MP_OPTIONS || mp.screen==MP_GAUNTLET;
+                    if(guest) mp.riku_look[1]=before_join.riku_look[0];
+                    if(!offline && !mp.coop){
+                        if((mp.fighter==MP_RIKU && !mp_load_riku(0,mp.riku_look[0])) ||
+                           (guest && mp_local==MP_RIKU && !mp_load_riku(1,mp.riku_look[1])))
+                            feedback="Missing Riku Versus data";
+                        if(mp.fighter!=MP_RIKU) roster_load(0,mp.fighter);
+                        if(!guest || mp_local!=MP_RIKU) roster_load(1,0);
+                    }
+                    if(!feedback && (guest || !mp.coop)){
                         FILE *f=open_packed("arena-start.bin");
                         int ok=f && fread(arena_start,1,sizeof arena_start,f)==sizeof arena_start && fgetc(f)==EOF;
                         if(f) fclose(f);
@@ -805,7 +850,6 @@ static int select_row(int row) {
                         }
                         if(!ok || memcmp(arena_start,"KH2J\x3a\0\0\0",8)) feedback="Invalid arena data";
                     }
-                    int offline=mp.screen==MP_OPTIONS || mp.screen==MP_GAUNTLET;
                     if(!feedback && !offline && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
                     if(!feedback && mp.screen==MP_OPTIONS &&
                        (!roster_load(0,mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
@@ -916,7 +960,7 @@ static u64 input(u64 list, u64 b, u64 c, u64 d) {
     right_held=right;
     if(page==MULTIPLAYER && !mp_outcome && (press!=forward) && row==-1){
         int cursor=(int)call4(0x2f7fb0,active_list,0,0,0);
-        mp_refresh_kairi();
+        mp_refresh_fighters();
         if(mp_browse_fighter(cursor,forward?1:-1)){
             feedback=NULL;
             enter(MULTIPLAYER,cursor);
@@ -1110,28 +1154,31 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                     if(!boss){mp_cleanup();return 0;}
                     memcpy((void *)(row+4),(void *)(boss+4),92);
                 }else{
-                    if(shared) snprintf((char *)(row+8),32,"%s",riku_looks[mp.riku_look[1]].body[1]);
-                    else snprintf((char *)(row+8),32,"AG_%s",mp_objects[partner]);
-                    snprintf((char *)(row+40),32,"AR_%s.mset",shared?"RIKU_KIT":mp_objects[partner]);
+                    if(shared) mp_riku_bank(row,1);
+                    else{
+                        snprintf((char *)(row+8),32,"AG_%s",mp_objects[partner]);
+                        snprintf((char *)(row+40),32,"AR_%s.mset",mp_objects[partner]);
+                    }
                 }
             }
-            if(practice && mp_is_boss(mp.fighter)){
+            if((practice && mp_is_boss(mp.fighter)) || (!mp.coop && !practice && mp.fighter==MP_RIKU)){
                 practice_player=call4(0x3e0f10,0x54,0,0,0);
                 if(!practice_player){mp_cleanup();return 0;}
                 memcpy(practice_names,(void *)(practice_player+8),64);
-                snprintf((char *)(practice_player+8),32,"AR_%s",mp_objects[mp.fighter]);
-                const char *motion=mp_objects[mp.fighter];
+                int shared=!practice;
 #ifdef _WIN32
-                if(roster[0].shared_riku){
-                    snprintf((char *)(practice_player+8),32,"%s",riku_looks[mp.riku_look[0]].body[0]);
-                    motion="RIKU_KIT";
-                }
+                shared|=roster[0].shared_riku;
 #endif
-                snprintf((char *)(practice_player+40),32,"AR_%s.mset",motion);
+                if(shared) mp_riku_bank(practice_player,0);
+                else{
+                    snprintf((char *)(practice_player+8),32,"AR_%s",mp_objects[mp.fighter]);
+                    snprintf((char *)(practice_player+40),32,"AR_%s.mset",mp_objects[mp.fighter]);
+                }
             }
             if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
             if(axel_guest) mp_axel_guest_banks(row,blade_row);
             if(!mp.coop && !practice && partner==MP_KAIRI) mp_kairi_guest_bank(row);
+            if(!mp.coop && !practice && partner==MP_RIKU) mp_riku_bank(row,1);
 
             if(mp.coop && !mp_joined){
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);
@@ -1193,6 +1240,19 @@ static void mp_cleanup(void){
 #ifdef _WIN32
 int practice_live(uintptr_t);
 void practice_companion(uintptr_t,uintptr_t,int,int);
+void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
+    static u64 frame;
+    static int square,attack_press;
+    if(!network_roster_active() || (!roster[0].shared_riku && !roster[1].shared_riku)) return;
+    ++frame;
+    if(roster[0].shared_riku){
+        if(roster[0].actor!=host) square=attack_press=0;
+        XINPUT_GAMEPAD pad={0};
+        if(game_window_focused()){pad=read_pad();arena_keyboard(&pad);}
+        roster_step(0,host,guest,practice_key(pad,&square,&attack_press),frame);
+    }
+    if(roster[1].shared_riku) roster_step(1,guest,host,key,frame);
+}
 int practice_mp(void){return practice && (mp.unlimited&2);}
 static uintptr_t practice_boss_actor(uintptr_t slot){
     uintptr_t actor=rd64(data_at(0x2a171c8));

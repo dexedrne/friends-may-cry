@@ -12,6 +12,7 @@
 #include "guest_dash.h"
 #include "arena_snapshot.h"
 #include "arena_defense.h"
+#include "arena_roster.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
 static int live_replica(uintptr_t actor) {
@@ -32,6 +33,7 @@ static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
 int mp_pc_lobby_state(void);
+void mp_pc_roster_input(uintptr_t,uintptr_t,int);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
 unsigned mp_pc_wire_hp(int);
@@ -77,6 +79,7 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
     if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
        live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){
+        if(mp_pc_arena() && mp_pc_partner()==MP_RIKU) return result;
         float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
         int left=mp_pc_arena()?mp_guest_reversal(0):0;
         if(dash_frames){
@@ -133,17 +136,20 @@ static int duel_airborne(uintptr_t actor){
     return (u8)call4(0x3ba9a0,actor,0,0,0) || (rd32(actor+0x18c)&0x40);
 }
 
+static void duel_team(uintptr_t actor){
+    if(!duel_actor){
+        duel_actor=actor; duel_sheet=rd64(actor+0x5c0); original_team=rd32(actor+0x4dc);
+        last_attack=host_tick-45;
+    }
+    wr32(actor+0x4dc,2);
+}
 static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest){
     uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
     if(!row){ queued_attack=0; return; }
     const char *name=(const char *)(row+8);
     if(mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN") &&
                       strcmp(name,"MP_KAIRI_RTN")):strcmp(name,"N_PO010_BTL")) return;
-    if(!duel_actor){
-        duel_actor=actor; duel_sheet=rd64(actor+0x5c0); original_team=rd32(actor+0x4dc);
-        last_attack=host_tick-45;
-    }
-    wr32(actor+0x4dc,2);
+    duel_team(actor);
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
     if(key=='V' || key=='G' || key=='J') queued_attack=0;
@@ -230,6 +236,8 @@ void coop_network_plan(void){
 static void host_frame(SOCKET link,const char *header){
     static u32 epoch,ack;
     static uintptr_t main_actor;
+    static char roster_actions[8];
+    static unsigned roster_action_count;
     host_tick++;
     mp_guest_guard_tick();
     advance_dash();
@@ -244,21 +252,26 @@ static void host_frame(SOCKET link,const char *header){
     if(duel_actor && (!duel || guest!=duel_actor || rd64(guest+0x5c0)!=duel_sheet ||
        host_tick-held_tick>6)) release_duel();
     if(main_actor!=host || driven_actor!=guest || room!=driven_room){
-        epoch++; ack=0; held=0; queued_attack=0; driven_room=room; main_actor=host; driven_actor=guest;
+        epoch++; ack=0; held=0; queued_attack=roster_action_count=0; driven_room=room; main_actor=host; driven_actor=guest;
     }
     ULONGLONG now=GetTickCount64();
     for(int i=0;i<32;i++){
         unsigned char p[32];
         int n=recv(link,(char *)p,sizeof p,0);
         if(n==SOCKET_ERROR) break;
-        if(mp_pc_arena() && n==31 && !memcmp(p,"G1",2) && !memcmp(p+2,header+2,16)) mp_pc_lobby(p[30]);
-        if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
+        if(n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
+        if(mp_pc_arena()) mp_pc_lobby(p[30]);
+        if(!guest) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
            !p[30] || !strchr(mp_pc_arena()?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             mp_round_clock(now,p[30]!='?');
-            if(p[30]!='?' && !mp_pc_result()){
+            if(mp_pc_arena() && mp_pc_partner()==MP_RIKU){
+                if(p[30]=='?') roster_action_count=0;
+                else if(roster_action_count<sizeof roster_actions && strchr("FHJGV",p[30]))
+                    roster_actions[roster_action_count++]=p[30];
+            }else if(p[30]!='?' && !mp_pc_result()){
                 duel_input(host,guest,p[30],1);
             }else{
                 queued_attack=0;
@@ -270,8 +283,19 @@ static void host_frame(SOCKET link,const char *header){
     if(mp_pc_arena()){
         int ready=guest && ack && held!='?' && host_tick-held_tick<=6;
         mp_round_clock(now,ready);
-        if(!ready || mp_pc_result()) queued_attack=0;
-        else if(queued_attack && duel) duel_input(host,guest,'.',1);
+        if(!ready || mp_pc_result()) queued_attack=roster_action_count=0;
+        else if(duel){
+            char key=held && strchr("WASD",held)?held:'.';
+            if(mp_pc_partner()==MP_RIKU){
+                duel_team(guest);
+                if(roster_action_count){
+                    key=roster_actions[0];
+                    memmove(roster_actions,roster_actions+1,--roster_action_count);
+                }
+            }
+            else if(queued_attack) duel_input(host,guest,'.',1);
+            mp_pc_roster_input(host,guest,key);
+        }
     }
     if(guest && duel && ack) mp_pc_host_gauges(rd64(host+0x5c0),rd64(guest+0x5c0));
     if(host_tick%3==0){

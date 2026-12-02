@@ -9,7 +9,8 @@ static short keys[256];
 #include "controller.h"
 #include "guest_pad.h"
 #undef GetAsyncKeyState
-static int practice=1,gauntlet_stage,mp_outcome,mp_departure;
+static int practice=1,gauntlet_stage,mp_outcome,mp_departure,network_roster;
+static int network_roster_active(void){return network_roster;}
 FILE *open_packed(const char *name){
     if(!strcmp(name,"roster/B_EX400.bin")) return fopen("../larxene-practice/roster/B_EX400.bin","rb");
     return !strcmp(name,"roster/riku-shared.bin")?fopen("../riku-practice/roster/riku-shared.bin","rb"):NULL;
@@ -394,6 +395,32 @@ int main(void){
         assert(practice_horizontal(actor,(uintptr_t)delta) && delta[0]==0);
         assert(roster_load(side,0));
     }
+    practice=0;
+    network_roster=1;
+    for(int side=0;side<2;side++){
+        u64 actor=side?b:a, target=side?a:b;
+        assert(roster_load(side,MP_RIKU));
+        roster_set(actor+0x670,0);roster_set(target+0x670,150);
+        roster_step(side,actor,target,'F',1700);
+        assert(practice_horizontal(actor,(uintptr_t)delta) && delta[0]==9);
+        network_roster=0;
+        assert(!practice_horizontal(actor,(uintptr_t)delta));
+        network_roster=1;
+        wr16((uintptr_t)attacks[0]+2,128);
+        assert(roster_network_hit(1-side,target,target,(uintptr_t)attacks[0],30)==0);
+        assert(roster_network_hit(1-side,actor,target,(uintptr_t)attacks[0],30)==4);
+        assert(roster_network_hit(1-side,actor,target,(uintptr_t)attacks[0],30)==0);
+        roster_step(side,actor,target,'.',1701);
+        assert(roster[side].bank==0 && roster[side].hit);
+        roster_step(side,actor,target,'G',1750);
+        assert(roster_network_hit(side,target,actor,(uintptr_t)attacks[0],30)==0);
+        roster_step(side,actor,target,'.',1766);
+        assert(roster_network_hit(side,target,actor,(uintptr_t)attacks[0],30)==30);
+        assert(roster[side].bank==-1 && roster[side].hurt_until==1782);
+        assert(roster_load(side,0));
+    }
+    network_roster=0;
+    practice=1;
     const int windups[][4]={
         {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22}
     };

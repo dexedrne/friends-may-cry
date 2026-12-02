@@ -180,7 +180,7 @@ static void roster_hurt(RFighter *f){
 }
 static Fn4 original_motion;
 static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
-    if(practice && !gauntlet_stage) for(int i=0;i<2;i++)
+    if((practice && !gauntlet_stage) || network_roster_active()) for(int i=0;i<2;i++)
         if(roster[i].actor && !roster[i].hurt_until && motion==roster[i].actor+0x158)return 1;
     return original_motion(motion,b,c,d);
 }
@@ -188,7 +188,7 @@ void practice_plan(void){
     rmc_hook(0x3c88c0,practice_motion,(void **)&original_motion);
 }
 int practice_horizontal(u64 actor,u64 delta){
-    if(!practice || gauntlet_stage || mp_outcome || mp_departure || !actor || !delta)return 0;
+    if((!practice && !network_roster_active()) || gauntlet_stage || mp_outcome || mp_departure || !actor || !delta)return 0;
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
         if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE && f->bank!=R_GUARD &&
@@ -343,4 +343,16 @@ static int roster_damage(int side,u64 attack){
         return f->shared_riku?r->power:f->bank==5?12:f->bank>=3?7:4;
     }
     return 0;
+}
+static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){
+    RFighter *source=&roster[1-defender],*target=&roster[defender];
+    if(target->shared_riku && target->actor==victim &&
+       (roster_blocks(target) || target->bank==R_DODGE)) return 0;
+    if(source->shared_riku){
+        if(source->actor!=attacker) return 0;
+        damage=roster_damage(1-defender,attack);
+    }
+    if(damage<=0) return 0;
+    if(target->shared_riku && target->actor==victim) roster_hurt(target);
+    return damage;
 }

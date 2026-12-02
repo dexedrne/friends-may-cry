@@ -4,7 +4,7 @@
 #include "arena_defense.h"
 #include <stdio.h>
 #include <string.h>
-enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE };
+enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE };
 enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
 #include "arena_roster.h"
 static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum","Station Plaza"};
@@ -22,11 +22,12 @@ static struct mp_settings {
     int gauntlet_fighter, riku_look[2];
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
-static int saved_practice_fighter=-1,saved_practice_arena;
+static int saved_practice_fighter=-1,saved_practice_arena,saved_practice_looks[2];
 static void restore_practice_selection(void){
     if(saved_practice_fighter<0) return;
     mp.fighter=saved_practice_fighter;
     mp.arena=saved_practice_arena;
+    memcpy(mp.riku_look,saved_practice_looks,sizeof mp.riku_look);
     saved_practice_fighter=-1;
 }
 static const struct {const char *label,*body[2];} riku_looks[]={
@@ -37,6 +38,14 @@ static const struct {const char *label,*body[2];} riku_looks[]={
 };
 enum { RIKU_LOOKS=sizeof riku_looks/sizeof *riku_looks };
 _Static_assert(RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES<=KAIRI_INVITES,"Riku and Kairi invite ranges overlap");
+static unsigned mp_riku_ready;
+static int mp_riku_look_ready(int look){return look>=0 && look<RIKU_LOOKS && (mp_riku_ready&(1u<<look));}
+static void mp_cycle_network_look(void){
+    for(int i=1;i<=RIKU_LOOKS;i++){
+        int look=(mp.riku_look[0]+i)%RIKU_LOOKS;
+        if(mp_riku_look_ready(look)){mp.riku_look[0]=look;return;}
+    }
+}
 static int riku_appearance_rows(void){return (mp.fighter==MP_RIKU)+(mp.cpu==MP_RIKU);}
 static int riku_appearance_side(int row){return mp.fighter!=MP_RIKU || row==1;}
 static inline void practice_set_gap(float positions[2][3], int dash_range){
@@ -101,11 +110,11 @@ static int mp_decode(void){
     return 1;
 }
 static const char *mp_heading(void){
-    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options","Level 1 Gauntlet","Riku appearance"};
+    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options","Level 1 Gauntlet","Riku appearance","Riku appearance"};
     return titles[mp.screen];
 }
 static int mp_count(void){
-    static const int counts[]={4,4,4,2,2,4,4,2,4,4,2};
+    static const int counts[]={4,4,4,2,2,4,4,2,4,4,2,0,2};
     return mp.screen==MP_APPEARANCE?riku_appearance_rows()+1:counts[mp.screen];
 }
 static void mp_label(int row,char *s,size_t n){
@@ -128,6 +137,10 @@ static void mp_label(int row,char *s,size_t n){
             int side=riku_appearance_side(row);
             snprintf(s,n,"%s  %s",side?"CPU":"Player",riku_looks[mp.riku_look[side]].label);
         }
+        break;
+    case MP_NETWORK_APPEARANCE:
+        if(row) snprintf(s,n,"Host / Join");
+        else snprintf(s,n,"Player  %s",riku_looks[mp.riku_look[0]].label);
         break;
     case MP_OPTIONS:
         if(row==0) snprintf(s,n,"CPU  %s",((const char *[]){"Combo Dummy","Easy","Normal","Hard"})[mp.level]);
@@ -159,7 +172,6 @@ static void mp_label(int row,char *s,size_t n){
     }
 }
 static int mp_kairi_ready,mp_kairi_companion_ready;
-static unsigned mp_riku_ready;
 static int mp_kairi_versus_ready(void){return mp_kairi_ready && mp_kairi_companion_ready && !mp.coop;}
 /* Keep the same roster and eligibility for confirm and both browse directions. */
 static int mp_browse_fighter(int row,int step){
@@ -174,8 +186,9 @@ static int mp_browse_fighter(int row,int step){
         }
     }else if(row==0 && (mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP)){
         fighter=mp.screen==MP_GAUNTLET?&mp.gauntlet_fighter:&mp.fighter;
-        lineup[0]=0; lineup[1]=1; lineup[2]=2; lineup[3]=MP_KAIRI;
-        count=3+(mp.screen==MP_GAUNTLET?mp_kairi_ready:mp_kairi_versus_ready());
+        lineup[0]=0; lineup[1]=1; lineup[2]=2; count=3;
+        if(mp.screen==MP_GAUNTLET?mp_kairi_ready:mp_kairi_versus_ready()) lineup[count++]=MP_KAIRI;
+        if(mp.screen==MP_SETUP && !mp.coop && mp_riku_ready) lineup[count++]=MP_RIKU;
     }else return 0;
     int index=0;
     while(index<count && lineup[index]!=*fighter) index++;
@@ -192,7 +205,9 @@ static enum mp_action mp_select(int row){
         }else if(row==2){
             saved_practice_fighter=mp.fighter;
             saved_practice_arena=mp.arena;
-            if(mp.fighter>=3 && (mp.fighter!=MP_KAIRI || !mp_kairi_versus_ready())) mp.fighter=0;
+            memcpy(saved_practice_looks,mp.riku_look,sizeof mp.riku_look);
+            if(mp.fighter>=3 && !(mp.fighter==MP_KAIRI && mp_kairi_versus_ready()) &&
+               !(mp.fighter==MP_RIKU && !mp.coop && mp_riku_ready)) mp.fighter=0;
             if(mp.arena>=NETWORK_ARENAS) mp.arena=0;
             mp.screen=MP_SETUP;
         }else{
@@ -227,7 +242,19 @@ static enum mp_action mp_select(int row){
     case MP_SETUP:
         if(row==1) mp.arena=(mp.arena+1)%NETWORK_ARENAS;
         if(row==2) mp.screen=MP_RULES;
-        if(row==3) mp.screen=MP_ROLE;
+        if(row==3){
+            if(mp.fighter==MP_RIKU){
+                if(!mp_riku_look_ready(mp.riku_look[0]) && mp_riku_ready){
+                    mp.riku_look[0]=-1;
+                    mp_cycle_network_look();
+                }
+                mp.screen=MP_NETWORK_APPEARANCE;
+            }else mp.screen=MP_ROLE;
+        }
+        break;
+    case MP_NETWORK_APPEARANCE:
+        if(row) mp.screen=MP_ROLE;
+        else mp_cycle_network_look();
         break;
     case MP_RULES:
         if(row==0) mp.rounds=(mp.rounds+1)%3;
@@ -257,7 +284,8 @@ static int mp_back(void){
     case MP_SETUP: restore_practice_selection(); mp.screen=MP_VERSUS; break;
     case MP_PRACTICE: case MP_GAUNTLET: mp.screen=MP_VERSUS; break;
     case MP_RULES: mp.screen=MP_SETUP; break;
-    case MP_ROLE: mp.screen=MP_SETUP; break;
+    case MP_ROLE: mp.screen=mp.fighter==MP_RIKU?MP_NETWORK_APPEARANCE:MP_SETUP; break;
+    case MP_NETWORK_APPEARANCE: mp.screen=MP_SETUP; break;
     case MP_HOST: mp.screen=MP_ROLE; break;
     case MP_JOIN: mp.screen=MP_KEYS; mp.code[15]=0; break;
     case MP_KEYS:
