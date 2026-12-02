@@ -504,6 +504,25 @@ static int guest_blade_owned(uintptr_t blade,uintptr_t owner){
     return arena_memory(row,4,0) && rd32(row)==0x872 &&
            call4(0x4ad270,rd32(blade+0x6a0),0,0,0)==owner;
 }
+uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){
+    if(!pc_arena || practice || mp_joined || mp_departure || mp_outcome || !mp_until ||
+       mp_partner!=2 || !source || source!=guest_blade) return row;
+    uintptr_t owner=rd64(data_at(0x2a239b0));
+    if(owner!=blade_owner || !arena_memory(owner,0x188,0) || rd32(owner+0x184)!=205 ||
+       !guest_blade_owned(source,owner)) return row;
+
+    uintptr_t table=rd64(data_at(0x2ae57b0));
+    if(!arena_memory(table,8,0) || !arena_memory(row,96,0)) return row;
+    uintptr_t offset=row-(table+8);
+    if(offset%48 || offset/48+1>=rd32(table+4) || rd16(row+2)!=431 ||
+       rd16(row+6) || rd8(row+37)!=1) return row;
+
+    /* The guest disc reaches the opponent on the zero-power half of Axel's alternating contact. */
+    uintptr_t alternate=row+48;
+    if(rd16(alternate)==rd16(row) && rd16(alternate+2)==431 &&
+       rd8(alternate+37)==2 && (s16)rd16(alternate+6)>0) return alternate;
+    return row;
+}
 void mp_release_guest_blade(void){
     if(guest_blade_owned(guest_blade,blade_owner) && rd32(guest_blade+0x4dc)==2)
         wr32(guest_blade+0x4dc,blade_old_team);

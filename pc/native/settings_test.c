@@ -9,6 +9,7 @@ static unsigned char menu[80], widgets[4][0x220], *slots[4], room[10], actor[0xd
     level[16];
 static u64 active, ref, layout = 42;
 static u64 arena_host, arena_partner;
+static u64 test_attack_table;
 static u8 keys, running;
 static u32 system_id = 3, title_mode, title_cursor, title_count;
 static u8 mapped, theater, ready, soft_reset;
@@ -149,6 +150,7 @@ unsigned char *rmc_site(unsigned id) {
     case 0xabac5a: return &soft_reset;
     case 0x2a11100: return (void *)&arena_host;
     case 0x2a239b0: return (void *)&arena_partner;
+    case 0x2ae57b0: return (void *)&test_attack_table;
     case 0xb0d54d: return &theater;
     case 0x101f60: return (void *)stub;
     case 0xbef650:
@@ -1944,8 +1946,54 @@ static void test_sora_host_aerial_facing(void){
     mp.fighter=previous_fighter;
 }
 
+static void test_axel_guest_air_link_row(void){
+    unsigned char owner[0x920]={0},blade[0x920]={0},table[8+2*48]={0};
+    u32 blade_type=0x872;
+    int previous_partner=mp_partner;
+    arena_partner=(uintptr_t)owner;
+    uintptr_t source=(uintptr_t)blade;
+    wr64(arena_partner+0x8b8,source+0x7b0);
+    wr32(arena_partner+0x184,205);
+    wr64(source+0x918,(uintptr_t)&blade_type);
+    wr32(source+0x6a0,0x8000abcd);
+    test_attack_table=(uintptr_t)table;
+    wr32(test_attack_table+4,2);
+    uintptr_t row=test_attack_table+8,alternate=row+48;
+    wr16(row+2,431);
+    wr8(row+37,1);
+    wr16(alternate+2,431);
+    wr8(alternate+37,2);
+    wr16(alternate+6,100);
+    pc_arena=1;
+    mp_until=1000;
+    mp_partner=2;
+    mp_update_guest_blade(arena_partner);
+    assert(mp_pc_axel_air_link_row(source,row)==alternate);
+
+    assert(mp_pc_axel_air_link_row(arena_partner,row)==row);
+    assert(mp_pc_axel_air_link_row(source,alternate)==alternate);
+    wr32(arena_partner+0x184,202);
+    assert(mp_pc_axel_air_link_row(source,row)==row);
+    wr32(arena_partner+0x184,205);
+    wr32(test_attack_table+4,1);
+    assert(mp_pc_axel_air_link_row(source,row)==row);
+    wr32(test_attack_table+4,2);
+    practice=1;
+    assert(mp_pc_axel_air_link_row(source,row)==row);
+    practice=0;
+    mp_joined=1;
+    assert(mp_pc_axel_air_link_row(source,row)==row);
+    mp_joined=0;
+
+    mp_release_guest_blade();
+    arena_partner=mp_until=test_attack_table=0;
+    pc_arena=0;
+    mp_partner=previous_partner;
+}
+
 int main(void) {
     test_sora_host_aerial_facing();
+    test_axel_guest_air_link_row();
     char err[128];
     assert(rmc_config_load(NULL, err, sizeof err));
     if (getenv("RMC_EDITION_TEST")) {

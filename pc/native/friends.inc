@@ -306,8 +306,10 @@ static _Thread_local u64 attack_source;
 static Fn4 friends_lookup_original;
 static u64 friends_lookup(u64 a,u64 b,u64 c,u64 d){
     u64 row=friends_lookup_original(a,b,c,d);
-    return attack_source && (uintptr_t)__builtin_return_address(0)==data_at(0x3cf8c6)
-        ? friends_attack(row,attack_source,player()) : row;
+    if(!attack_source || (uintptr_t)__builtin_return_address(0)!=data_at(0x3cf8c6)) return row;
+    if(friends_pack || axel_pack || kairi_combo)
+        row=friends_attack(row,attack_source,player());
+    return mp_pc_axel_air_link_row(attack_source,row);
 }
 static Fn4 friends_release_original,friends_variant_original;
 static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
@@ -316,7 +318,7 @@ static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
 }
 static u64 friends_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
     u64 previous=attack_source;
-    attack_source=(friends_pack || axel_pack || kairi_combo)?source:0;
+    attack_source=source;
     u64 result=friends_ctor_original(attack,source,c,d,e,f);
     attack_source=previous;
     return result;

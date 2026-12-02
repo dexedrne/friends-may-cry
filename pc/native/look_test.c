@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include "look.c"
 int rmc_practice_active(void){return 0;}
+uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){(void)source;return row;}
 
 unsigned char *rmc_base;
 const wchar_t *rmc_folder;
@@ -797,7 +798,20 @@ static void test_bar_header(void) {
     wr32((u64)bar+24,UINT32_MAX);
     assert(!valid_bar((u64)bar,sizeof bar,0));
 }
+static u64 fixture_attack_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
+    assert(attack==1 && source==2 && !c && !d && !e && !f);
+    assert(attack_source==source);
+    return 9;
+}
+static void test_attack_source_without_overlays(void){
+    assert(!friends_pack && !axel_pack && !kairi_combo && !attack_source);
+    friends_ctor_original=fixture_attack_ctor;
+    assert(friends_ctor(1,2,0,0,0,0)==9);
+    assert(!attack_source);
+    friends_ctor_original=NULL;
+}
 int main(int argc,char **argv) {
+    test_attack_source_without_overlays();
     if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
         if(RMC_ROXAS_ONLY && argc==1) test_bar_header();
         memset(ready,1,sizeof ready);
