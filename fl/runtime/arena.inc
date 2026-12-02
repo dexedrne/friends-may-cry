@@ -1416,12 +1416,13 @@ int kh_arena_hud_text(u8 text[KH_MENU_TEXT_SIZE]){
         return KH_ARENA_HUD_NOTICE;
     }
     ComboDummyHud combo=atomic_load(&combo_dummy_hud);
-    if(combo.hits!=COMBO_HUD_HIDDEN && atomic_load(&font_ready)>0)
+    if(arena_combo_dummy() && combo.hits!=COMBO_HUD_HIDDEN && atomic_load(&font_ready)>0)
         return combo_dummy_hud_text(text,combo);
-    ArenaCounterCue counter=arena_pvp_spar()?atomic_load(&arena_counter_hud):(ArenaCounterCue){0};
-    unsigned shadow=practice && !arena_watch && !challenge_stage && (arena_pvp_spar() || kh_arena_shared_riku())?
+    int spar=arena_pvp_spar();
+    ArenaCounterCue counter=spar?atomic_load(&arena_counter_hud):(ArenaCounterCue){0};
+    unsigned shadow=practice && !arena_watch && !challenge_stage && (spar || kh_arena_shared_riku())?
         atomic_load(&shadow_counter_hud):0;
-    unsigned reset=atomic_load(&spar_reset_hud);
+    unsigned reset=spar?atomic_load(&spar_reset_hud):0;
     if(counter.kind==ARENA_COUNTER_REVERSAL && (shadow&3) && !counter.damage) counter.kind=0;
     ArenaClockDisplay clock=atomic_load(&pvp_clock_hud);
     if((!counter.kind && !shadow && !clock.active && !reset) ||
@@ -3379,16 +3380,20 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             atomic_store(&arena_counter_hud,arena_counter[0].cue);
             atomic_store(&pvp_clock_hud,((ArenaClockDisplay){.active=1,.seconds=42}));
             encode_system_text(expected,"0:42");
+            ComboDummyHud previous_combo=atomic_exchange(&combo_dummy_hud,((ComboDummyHud){.hits=3,.damage=18}));
+            unsigned previous_reset=atomic_exchange(&spar_reset_hud,RESET_NOTICE_SAVED);
             for(int watch=0;watch<=1;watch++){
                 practice=arena_watch=watch;
                 if(kh_arena_hud_text(panel)!=KH_ARENA_HUD_NOTICE || strcmp((const char *)panel,(const char *)expected))
-                    kh_fatal(g,"Arena match HUD must show only the clock during a Guard counter, watch=%d",watch);
+                    kh_fatal(g,"Arena match HUD must hide stale Practice feedback and show the clock, watch=%d",watch);
                 atomic_store(&shadow_counter_hud,SHADOW_READY|(SHADOW_LANDED<<2));
                 if(kh_arena_hud_text(panel)!=KH_ARENA_HUD_NOTICE || strcmp((const char *)panel,(const char *)expected))
                     kh_fatal(g,"Arena match HUD must keep Shadow Counter out of the clock text, watch=%d",watch);
                 atomic_store(&shadow_counter_hud,0);
             }
             practice=arena_watch=0;
+            atomic_store(&combo_dummy_hud,previous_combo);
+            atomic_store(&spar_reset_hud,previous_reset);
             atomic_store(&pvp_clock_hud,((ArenaClockDisplay){0}));
             atomic_store(&font_ready,previous_font);
         }
