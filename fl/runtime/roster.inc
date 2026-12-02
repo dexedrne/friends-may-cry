@@ -68,6 +68,7 @@ static int roster_local_attack_buffer(int fighter){
 }
 int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
     if(!roster_local || !kh_mp_arena_active() || mp_result || mp_departure)return 0;
+    if(mp_guest && atomic_load(&guest_controls)) buttons=guest_attack_buttons(buttons);
     float magnitude=hypotf(x,y);
     int dir='.';
     if(magnitude>8000){

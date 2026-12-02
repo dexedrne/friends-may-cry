@@ -3330,6 +3330,55 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     roster_local=0;
     mp_riku_kit_ready=saved_kit;network_shared_riku=saved_peer_kit;
     mp.fighter=previous_fighter;mp_pick=previous_pick;
+    mp_guest=arena_guest_hp_ready=1;
+    atomic_store(&guest_controls,1);
+    for(int custom=0;custom<=1;custom++){
+        roster_local=custom;
+        mp_pick=custom?MP_HOODED_RIKU:1;
+        for(int rt=0;rt<=255;rt+=255){
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+                kh_fatal(g,"Arena guest lost initial Circle, custom %d",custom);
+            kh_input_host_pad_set(0x6000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_action_pending,0)!=(rt?'V':'G'))
+                kh_fatal(g,"Arena guest lost defense over held Circle, custom %d",custom);
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_load(&guest_attack_pending) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest replayed held Circle after defense, custom %d",custom);
+            kh_input_host_pad_set(0x2000,255,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_load(&guest_action_pending) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest turned held Circle into a Light Dash after defense, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+                kh_fatal(g,"Arena guest lost fresh Circle after defense, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x4000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_action_pending,0)!=(rt?'V':'G'))
+                kh_fatal(g,"Arena guest lost defense before fresh Circle, custom %d",custom);
+            kh_input_host_pad_set(0x6000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+                kh_fatal(g,"Arena guest lost a fresh Circle press during defense, custom %d",custom);
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_load(&guest_attack_pending) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest replayed Circle already pressed during defense, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+        }
+    }
+    roster_local=0;
+    mp_pick=previous_pick;
+    fprintf(stderr,"Arena guest input fixture verified held Circle stays released after Guard and Reversal\n");
     mp_guest=arena_guest_hp_ready=0;
     atomic_store(&guest_controls,0);
     kh_input_host_pad_set(0x2000,0,0,0,0,0,0);

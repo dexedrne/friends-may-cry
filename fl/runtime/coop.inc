@@ -118,6 +118,7 @@ static unsigned arena_shadow_hud_status(int side){
 
 static _Atomic int guest_controls,guest_pad,guest_action_pending,guest_attack_pending;
 static _Atomic int guest_jump_held;
+static _Atomic unsigned guest_attack_button_state;
 static _Atomic int guest_heading_support;
 static _Atomic int guest_blizzard_supported;
 enum { ARENA_LOCK_CHORDED=2 };
@@ -141,6 +142,24 @@ static unsigned guest_action_code(int action){
 }
 
 static int guest_defense_press(int action){ return action=='G' || action=='V'; }
+
+static unsigned guest_attack_buttons(unsigned buttons){
+    enum { CIRCLE=0x2000, SQUARE=0x4000, SHORTCUT=0x100, NEED_RELEASE=1 };
+    unsigned previous=atomic_load(&guest_attack_button_state);
+    unsigned held=buttons&(CIRCLE|SQUARE);
+    if(buttons&SHORTCUT) held&=~SQUARE;
+    if(held&CIRCLE){
+        held|=previous&NEED_RELEASE;
+        if(held&SQUARE){
+            /* A new Circle pressed after Square can queue once during defense. */
+            if(previous==SQUARE) atomic_store(&guest_attack_pending,GUEST_ATTACK_TAP);
+            held|=NEED_RELEASE;
+        }
+    }
+    atomic_store(&guest_attack_button_state,held);
+    /* Releasing Square does not turn the same Circle press into another attack. */
+    return held&NEED_RELEASE?buttons&~CIRCLE:buttons;
+}
 
 static void guest_queue_press(int previous,int direction,int arena){
     if(previous==direction) return;
@@ -290,6 +309,7 @@ unsigned kh_coop_guest_pad(KCtx *g,int buttons,u8 *lt,int rt,int x,int y){
     if(roster_local || !atomic_load(&guest_controls)) return 0;
     int arena=kh_mp_arena_active();
     int direction='.';
+    if(arena) buttons=guest_attack_buttons(buttons);
     if(arena && (buttons&0x100)) buttons&=~0xf000;
     if(arena && (buttons&0x4000)) direction=rt>=128?'V':'G';
     else if(buttons&(arena?0x2000:0x1000)){
@@ -714,6 +734,7 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
         memset(&guest_round_clock,0,sizeof guest_round_clock);
         memset(retry,0,sizeof retry);
         atomic_store(&guest_attack_pending,0);
+        atomic_store(&guest_attack_button_state,0);
         arena_guest_air_motion=-1;
         memset(guest_motion_actor,0,sizeof guest_motion_actor);
     }
