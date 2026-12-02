@@ -222,7 +222,7 @@ int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
     if(state==ready) mp_room=mp_places[mp.arena];
     if(!mp_room || room!=(unsigned)mp_room || state<1 || state>4) return 0;
     unsigned limit=mp_hp[mp.hp],tag=mp.hp==LONG_DUEL_HP_INDEX?0:limit<<16;
-    if(tag && !guest_round_hp && host<=0xffff && guest<=0xffff){
+    if(mp.hp<LONG_DUEL_HP_INDEX && !guest_round_hp && host<=0xffff && guest<=0xffff){
         /* Older short-invite hosts send untagged sheets and own the result. */
         mp_outcome=state==1?0:(int)state;
         return 1;
@@ -350,7 +350,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(mp_joined){
         for(int side=0;side<2;side++){
             if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
-            if(guest_round_hp || mp.hp==LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
+            if(guest_round_hp || mp.hp>=LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
             if(attack && rd8(attack+5)==1 && rd8(attack+4)==6) return damage;
             int hp=(int)rd32(victim);
             return hp>damage?damage:hp>1?hp-1:0;

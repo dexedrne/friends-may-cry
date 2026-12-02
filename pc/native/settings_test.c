@@ -393,15 +393,18 @@ static void test_four_rows(void) {
     mp.hp=1;
     assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==2);
     assert(mp_pc_hit(arena_host,(u64)status,0,1,0)==1);
-    for(int rule=0;rule<=LONG_DUEL_HP_INDEX;rule++){
+    for(int rule=0;rule<(int)(sizeof mp_hp/sizeof *mp_hp);rule++){
         mp.hp=rule; int maximum=mp_hp[rule];
         mp_joined=0; mp_until=host_deadline; mp_life[0]=maximum/2; mp_life[1]=0;
         unsigned host=mp_pc_wire_hp(0),guest=mp_pc_wire_hp(1);
         mp_joined=1; mp_until=0; guest_round_hp=0;
         mp_life[0]=mp_life[1]=maximum;
-        if(rule!=LONG_DUEL_HP_INDEX){
+        if(rule<LONG_DUEL_HP_INDEX){
             assert(mp_pc_snapshot(1,mp_room,maximum/2,1) && !guest_round_hp);
             assert(mp_pc_snapshot(2,mp_room,maximum/2,1) && mp_outcome==2 && !guest_round_hp);
+        }else if(rule>LONG_DUEL_HP_INDEX){
+            assert(!mp_pc_snapshot(1,mp_room,maximum/2,1) && !guest_round_hp);
+            assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0);
         }
         assert(!mp_pc_snapshot(1,mp_room,host,guest+maximum+1)); assert(!guest_round_hp);
         assert(mp_pc_snapshot(1,mp_room,host,guest));
@@ -409,6 +412,21 @@ static void test_four_rows(void) {
         mp_pc_guest_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
         assert(sheets[0][0]==(unsigned)maximum/2 && sheets[1][0]==1 && sheets[1][1]==(unsigned)maximum);
         assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0);
+        if(rule>LONG_DUEL_HP_INDEX){
+            assert(mp_pc_snapshot(2,mp_room,host,guest) && mp_outcome==2);
+            mp_joined=0;
+            mp_round=1;
+            mp.rounds=0;
+            mp_next_round();
+            mp_pc_round(100);
+            assert(mp_life[0]==maximum && mp_life[1]==maximum && !mp_outcome && mp_round==1);
+            assert(mp_wins[0]==0 && mp_wins[1]==0);
+            mp_pc_host_gauges((uintptr_t)sheets[0],(uintptr_t)sheets[1]);
+            assert(sheets[0][0]==(unsigned)maximum && sheets[0][1]==(unsigned)maximum &&
+                   sheets[1][0]==(unsigned)maximum && sheets[1][1]==(unsigned)maximum);
+            mp_joined=1;
+            mp_until=0;
+        }
     }
     pc_session=old_session; mp_room=old_room;
     mp_life[0]=360; mp_life[1]=240;
@@ -827,6 +845,37 @@ static void test_four_rows(void) {
     }
     strcpy(mp.code+13,"aff");assert(!mp_decode());
     strcpy(mp.code+13,"b6c");assert(!mp_decode());
+    mp=(typeof(mp)){.screen=MP_RULES,.hp=2};
+    for(int limit=200;limit<=240;limit+=40){
+        mp_select(1);
+        char label[32],expected[32];
+        mp_label(1,label,sizeof label);
+        snprintf(expected,sizeof expected,"HP  %d",limit);
+        assert(!strcmp(label,expected));
+        int hp=mp.hp;
+        const int picks[]={0,1,2,MP_KAIRI,MP_LARXENE,MP_SORA,MP_RIKU};
+        for(unsigned pick=0;pick<sizeof picks/sizeof *picks;pick++)
+            for(int look=0;look<(picks[pick]==MP_RIKU?RIKU_LOOKS:1);look++)
+                for(int arena=0;arena<NETWORK_ARENAS;arena++)
+                    for(int rounds=0;rounds<3;rounds++)
+                        for(int time=0;time<3;time++){
+                            mp=(typeof(mp)){.fighter=picks[pick],.arena=arena,.rounds=rounds,
+                                .hp=hp,.time=time,.riku_look={look,2}};
+                            mp_invite(random);
+                            assert(!strcmp(mp.code+12,"fffd"));
+                            mp.coop=1;mp.fighter=mp.arena=mp.rounds=mp.hp=mp.time=mp.riku_look[0]=-1;
+                            assert(mp_decode() && !mp.coop && mp.fighter==picks[pick]);
+                            assert(mp.arena==arena && mp.rounds==rounds && mp.hp==hp && mp.time==time);
+                            if(picks[pick]==MP_RIKU) assert(mp.riku_look[0]==look && mp.riku_look[1]==2);
+                        }
+        mp.screen=MP_RULES;
+    }
+    mp_select(1);
+    assert(mp.hp==LONG_DUEL_HP_INDEX);
+    strcpy(mp.code+9,"ffffffd");
+    assert(!mp_decode());
+    snprintf(mp.code+9,8,"%03xfffd",MP_RIKU*EXTENDED_HP_RULES);
+    assert(!mp_decode());
     mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
     mp_kairi_ready=1;
     mp_kairi_companion_ready=0;

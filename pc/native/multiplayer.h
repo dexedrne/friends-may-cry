@@ -16,7 +16,9 @@ enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, SORA_INVITES=0xb00, LARXENE_INVIT
        FIGHTER_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', SORA_PICK='z', RIKU_READY=64 };
 _Static_assert(SORA_INVITES+FIGHTER_RULES<=LARXENE_INVITES,"Sora and Larxene invite ranges overlap");
 _Static_assert(LARXENE_INVITES+FIGHTER_RULES<=RIKU_INVITES,"Larxene and Riku invite ranges overlap");
-static const int mp_hp[]={40,80,120,PRACTICE_HP}, mp_seconds[]={30,60,120};
+enum { MP_HP_200=NETWORK_HP_LIMITS, MP_HP_240 };
+static const int mp_hp[]={40,80,120,PRACTICE_HP,200,240}, mp_seconds[]={30,60,120};
+#define EXTENDED_HP_INVITE_SUFFIX "fffd"
 static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
@@ -40,6 +42,8 @@ static const struct {const char *label,*body[2];} riku_looks[]={
 };
 enum { RIKU_LOOKS=sizeof riku_looks/sizeof *riku_looks };
 _Static_assert(RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES<=KAIRI_INVITES,"Riku and Kairi invite ranges overlap");
+enum { EXTENDED_HP_RULES=NETWORK_ARENAS*3*3*2, EXTENDED_HP_RIKU=MP_SORA+1 };
+_Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*EXTENDED_HP_RULES<=0x1000,"extended HP invite settings must fit");
 static unsigned mp_riku_ready;
 static int mp_larxene_ready;
 static int mp_larxene_versus_ready(void){return mp_larxene_ready && !mp.coop;}
@@ -76,6 +80,16 @@ static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigne
 /* The final three hexadecimal digits encode the host's settings in mixed radix. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
+    if(mp.hp>=MP_HP_200){
+        if(!mp.coop){
+            unsigned pick=mp.fighter==MP_RIKU?EXTENDED_HP_RIKU+mp.riku_look[0]:mp.fighter;
+            unsigned rules=(((pick*NETWORK_ARENAS+mp.arena)*3+mp.rounds)*3+mp.time)*2+mp.hp-MP_HP_200;
+            snprintf(mp.code+9,8,"%03x" EXTENDED_HP_INVITE_SUFFIX,rules);
+            mp.screen=MP_HOST;
+            return;
+        }
+        mp.hp=LONG_DUEL_HP_INDEX;
+    }
     unsigned matchup=(mp.fighter*3+mp.arena)*3+mp.rounds;
     /* New invites follow the original 486 codes so older builds reject them. */
     unsigned config=mp.hp==LONG_DUEL_HP_INDEX
@@ -94,6 +108,21 @@ static void mp_invite(const unsigned char bytes[8]){
 static int mp_decode(void){
     unsigned cfg;
     if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
+    if(!strcmp(mp.code+12,EXTENDED_HP_INVITE_SUFFIX)){
+        if(sscanf(mp.code+9,"%3x",&cfg)!=1) return 0;
+        unsigned pick=cfg/EXTENDED_HP_RULES;
+        if(pick>=EXTENDED_HP_RIKU+RIKU_LOOKS ||
+           (pick>=3 && pick<EXTENDED_HP_RIKU && pick!=MP_KAIRI && pick!=MP_LARXENE && pick!=MP_SORA))
+            return 0;
+        mp.coop=0;
+        mp.fighter=pick>=EXTENDED_HP_RIKU?MP_RIKU:(int)pick;
+        if(mp.fighter==MP_RIKU) mp.riku_look[0]=pick-EXTENDED_HP_RIKU;
+        cfg%=EXTENDED_HP_RULES;
+        mp.hp=MP_HP_200+cfg%2; cfg/=2;
+        mp.time=cfg%3; cfg/=3;
+        mp.rounds=cfg%3; mp.arena=cfg/3;
+        return 1;
+    }
     const struct {unsigned base,count;int fighter;} ranges[]={
         {SORA_INVITES,1,MP_SORA}, {LARXENE_INVITES,1,MP_LARXENE}, {RIKU_INVITES,RIKU_LOOKS,MP_RIKU}, {KAIRI_INVITES,1,MP_KAIRI}
     };
@@ -273,7 +302,11 @@ static enum mp_action mp_select(int row){
         break;
     case MP_RULES:
         if(row==0) mp.rounds=(mp.rounds+1)%3;
-        if(row==1) mp.hp=(mp.hp+1)%4;
+        if(row==1){
+            /* Keep the legacy 360 HP index while cycling Versus choices in HP order. */
+            static const int next[]={1,2,MP_HP_200,0,MP_HP_240,LONG_DUEL_HP_INDEX};
+            mp.hp=mp.coop?(mp.hp+1)%NETWORK_HP_LIMITS:next[mp.hp];
+        }
         if(row==2) mp.time=(mp.time+1)%3;
         if(row==3) mp.screen=MP_SETUP;
         break;
