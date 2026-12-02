@@ -46,6 +46,7 @@ static const float station_plaza_starts[2][3]={{-1500,-12,100},{-300,-12,100}};
 enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
+int rmc_player_weapon_allowed(void){return !pc_arena || (practice && !gauntlet_stage);}
 static uintptr_t gauntlet_partner_slot,gauntlet_partner;
 static struct mp_settings pre_gauntlet;
 static void gauntlet_start(int stage,int hp){
@@ -1400,6 +1401,7 @@ int practice_frame(void){
     int reset_now=practice_reset || (reset && !previous);
     if(!mp_until){
         blocked_buttons=0; square=attack_press=0;
+        if(mp.fighter==2) look_practice_weapon();
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
                 memcpy(arena_positions,station_plaza_starts,sizeof station_plaza_starts);

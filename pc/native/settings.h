@@ -3,6 +3,8 @@
 #include <stdint.h>
 extern const wchar_t *rmc_folder;
 int settings_store(const char *section, const char *key, int value);
+int rmc_player_weapon_allowed(void);
+int rmc_practice_active(void);
 void settings_plan(void);
 void cheats_frame(void);
 void cheats_refresh(void);

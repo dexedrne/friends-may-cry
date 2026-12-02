@@ -6,8 +6,15 @@ import re
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("log", type=Path)
 parser.add_argument("--campaign", action="store_true")
+parser.add_argument("--weapon", choices=("keyblade", "chakrams"))
 args = parser.parse_args()
 text = args.log.read_text()
+if args.weapon:
+    if not re.search(r"^kh: route: all \d+ steps done", text, re.M):
+        raise SystemExit("Axel’s weapon replay did not complete")
+    loaded_chakrams = bool(re.search(r"^kh: warn: axel-weapon-bar: W_EX010\w* chakram model [0-9a-f]+$", text, re.M))
+    if loaded_chakrams != (args.weapon == "chakrams"):
+        raise SystemExit(f"Expected Axel’s {args.weapon} model during the replay")
 if args.campaign:
     contacts = {(int(motion), int(attack), int(push)) for motion, attack, push in re.findall(
         r"^campaign Axel hit motion=(\d+) id=(\d+) push=(-?\d+) damage=[1-9]\d* ", text, re.M

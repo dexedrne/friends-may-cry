@@ -13,6 +13,8 @@ A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right C
 
 Xion’s close-range ground string links her opener and two-hit follow-up into the finisher.
 
+Axel uses your saved Keyblade or Chakrams choice in Friends Are Everything, Practice, and Combo Dummy when the optional Axel chakram set is installed. Select the weapon from the Character menu before starting the drill.
+
 After a Light Dash, tap B for Kairi’s opener and tap B twice more to chain her follow-up and finisher.
 
 Tap B to chain Axel’s close opener into the moving ground follow-up and finishers. In the first Level 1 Gauntlet fight, enemy Axel can deal up to 5 damage per hit against your 20 HP.

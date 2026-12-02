@@ -111,6 +111,8 @@ Run the native [Combo Dummy replay](verification/axel-ground-chain.route) with f
 
 Run the [Friends Are Everything replay](verification/axel-campaign-ground.route) with `KHNMC_ROUTE_TRACE=2` and an initialized test profile. It starts a new campaign, selects Axel through SWITCH, and attacks live enemies in Hollow Bastion. Run `python verification/check_axel_ground_chain.py --campaign REPLAY_LOG` to check that each of the three ground attacks dealt damage with the expected attack row. The enemies can interrupt or split the string across targets.
 
+Run either Axel route with `KHNMC_AXEL_WEAPON=chakrams` and an installed Axel look weapon pack. Pass `--weapon chakrams` to the checker to require the chakram model load and a completed route. The Keyblade control uses `KHNMC_AXEL_WEAPON=keyblade` and `--weapon keyblade`.
+
 ## Axel’s Guard against Hard Roxas
 
 The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360 HP and waits for two Roxas attack windups. For the control run, replace both `+1 +3 X` lines with `+1 +3 -` to keep the timing and send neutral input. Both native runs saw the windups on frames 827 and 872. With neutral input, Axel took two 10-damage hits and ended at 340 HP. With Square, Guard started on frames 828 and 873 and Axel kept all 360 HP. The guarded run produced no damage callbacks, so the replay establishes the health outcome without identifying where the engine rejected contact.

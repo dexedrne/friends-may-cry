@@ -338,7 +338,10 @@ static _Atomic int friends_enabled;
 #define WEAPON (kh_option_count-DEBUG_COUNT-STATE_ACTIONS-1)
 static _Atomic int axel_chakrams;     /* the Weapon setting: 0 keyblade (default), 1 chakrams */
 static _Atomic int weapon_dirty;      /* the player's weapons may show the other weapon: rebind them at the next quiet frame */
-int kh_axel_weapon_chakrams(void){ return !(mp_session && !mp.coop) && atomic_load(&axel_chakrams); }
+int kh_axel_weapon_chakrams(void){
+    return atomic_load(&axel_chakrams) &&
+        (!mp_session || mp.coop || (practice && !arena_watch && !challenge_stage));
+}
 /* The look shown in the Character panel is Axel and the set is there: the Weapon row is offered. */
 static int weapon_offered(int look){ return look==KH_LOOK_AXEL && kh_axel_weapon_ready(); }
 static const char *unavailable[sizeof kh_options/sizeof *kh_options];
@@ -2226,7 +2229,12 @@ static int bind_weapon(KCtx *g,u64 resource,const char *stem){
 }
 static int bind_resource(KCtx *g,u64 resource){
     char wstem[33];
-    if(rd64(g,resource+16) && weapon_stem(g,resource,wstem)){ KCtx ctx=*g; return bind_weapon(&ctx,resource,wstem); }
+    if(rd64(g,resource+16) && weapon_stem(g,resource,wstem)){
+        /* Practice binds the player's equipped objects once the field has loaded. */
+        if(practice && mp_session && !mp.coop && kh_axel_weapon_chakrams()) return 1;
+        KCtx ctx=*g;
+        return bind_weapon(&ctx,resource,wstem);
+    }
     if(!last_switch && !kh_scene_pack_active()) return 1;
     u64 row=rd64(g,resource+8),body=rd64(g,resource+16),face=rd64(g,resource+24);
     if(!row || !body) return 1;
@@ -3365,6 +3373,22 @@ int kh_axel_round2_selftest(KCtx *g){
     R2(!weapon_wanted("W_EX010_10"));
     atomic_store(&axel_chakrams,1);
     R2(weapon_wanted("W_EX010_10") && !weapon_wanted("W_EX010_20"));
+    {
+        int saved_session=mp_session,saved_coop=mp.coop,saved_practice=practice;
+        int saved_watch=arena_watch,saved_stage=challenge_stage;
+        mp_session=practice=1;
+        mp.coop=arena_watch=challenge_stage=0;
+        R2(weapon_wanted("W_EX010_10"));
+        arena_watch=1;
+        R2(!weapon_wanted("W_EX010_10"));
+        arena_watch=0;
+        challenge_stage=1;
+        R2(!weapon_wanted("W_EX010_10"));
+        challenge_stage=practice=0;
+        R2(!weapon_wanted("W_EX010_10"));
+        mp_session=saved_session; mp.coop=saved_coop; practice=saved_practice;
+        arena_watch=saved_watch; challenge_stage=saved_stage;
+    }
     kh_look_set(g,KH_LOOK_ROXAS); R2(!weapon_wanted("W_EX010_10"));
     R2(load_marks_weapons()==1);                                                 /* a load with the set: rebind at the next quiet frame */
     {   /* after a load (empty cache) the chakram BAR a restored resource holds is kept, not read again */

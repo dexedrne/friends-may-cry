@@ -1611,6 +1611,17 @@ static void test_station_versus(void){
     }
     puts("Windows Station Plaza Versus fixture passed invites, both seats and rematch spawn");
 }
+static void test_axel_weapon_modes(void){
+    pc_arena=practice=gauntlet_stage=0;
+    assert(rmc_player_weapon_allowed());
+    pc_arena=1;
+    assert(!rmc_player_weapon_allowed());
+    practice=1;
+    assert(rmc_player_weapon_allowed());
+    gauntlet_stage=1;
+    assert(!rmc_player_weapon_allowed());
+}
+
 int main(void) {
     char err[128];
     assert(rmc_config_load(NULL, err, sizeof err));
@@ -1651,6 +1662,7 @@ int main(void) {
     test_hud_order();
     test_critical_round();
     test_station_versus();
+    test_axel_weapon_modes();
     puts("Native settings routes, field and save-point pickers, persistence errors, message control codes and tutorial HP "
          "passed");
     puts("Axel: the Character page's fourth row, its Keyblade / Chakrams switch, the title artwork rule and the name in texts passed");

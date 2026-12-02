@@ -192,8 +192,7 @@ static int weapon_ready, chakrams, weapon_dirty;
 int look_weapon_ready(void) {return weapon_ready;}
 int look_weapon(void) {
 #ifdef _WIN32
-    extern int mp_pc_arena(void);
-    if(mp_pc_arena()) return 0;
+    if(!rmc_player_weapon_allowed()) return 0;
 #endif
     return chakrams;
 }
@@ -501,7 +500,10 @@ static int select_companion(u64 resource,size_t i) {
 static u64 resource_open(u64 r,u64 b,u64 c,u64 d) {
     u64 result=resource_original(r,b,c,d);
     char stem[33];
-    if (weapon_ready && rd64(r+16) && weapon_stem(r,stem)) {select_weapon(r,stem);return result;}
+    if (weapon_ready && rd64(r+16) && weapon_stem(r,stem)) {
+        if (!rmc_practice_active() || !look_weapon()) select_weapon(r,stem);
+        return result;
+    }
     int companion=companion_index(r);
     if (companion>=0) {select_companion(r,(size_t)companion);return result;}
     int index=form_index(r),target=look_current();
@@ -724,6 +726,9 @@ const char *look_weapon_set(int value,int save) {
     if (chakrams!=!!value) {weapon_dirty=1;weapon_retry=0;}
     chakrams=!!value;
     return NULL;
+}
+void look_practice_weapon(void) {
+    if (weapon_ready && look_weapon()) {weapon_dirty=1;weapon_retry=0;}
 }
 
 /* T103: room for a new render instance.  bind_actor / bind_weapon make it with the model's own builder, vfunc +0x40 --
@@ -1166,7 +1171,6 @@ void look_frame(void) {
         }
         last_voice=selected;
     }
-    extern int rmc_practice_active(void);
     int friends=!RMC_ROXAS_ONLY && (campaign_friends() || rmc_int("character","friends_mode")
         || ((current==KAIRI || current==AXEL) && rmc_practice_active()));
     if((axel_pack || (friends && current==AXEL)) && !field_blocked(0))

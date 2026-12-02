@@ -2055,6 +2055,10 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
     if(mp_result) return;
     if(arena_deadline && !arena_intro_frames) ++arena_combat_frames;
     if(!arena_deadline){
+        if(practice && mp.fighter==2 && kh_axel_weapon_chakrams()){
+            atomic_store(&weapon_dirty,1);
+            weapon_retry=0;
+        }
         /* The dummy reserves frame zero for an attempt that has not landed a hit. */
         arena_combat_frames=arena_combo_dummy()?1:0;
         arena_round++;
