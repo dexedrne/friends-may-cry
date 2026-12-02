@@ -218,7 +218,6 @@ static int arena_reversal_held[2];
 typedef struct { float x,z,dx,dz; int rolling; } ArenaEvadePath;
 static ArenaEvadePath arena_evade_path[2];
 static unsigned arena_guest_reversal[2];
-static u64 arena_jump_actor;
 static float arena_jump_y;
 enum { ARENA_GUARD_FRAMES=8, ARENA_KH2_RIKU_GUARD_FRAMES=12, ARENA_GUARD_REARM=24, ARENA_GUARD_RECOIL=12 };
 enum { ARENA_GUARD_ACTIVE=1, ARENA_GUARD_BLOCKED=2 };

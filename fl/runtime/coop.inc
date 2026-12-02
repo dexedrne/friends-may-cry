@@ -124,6 +124,7 @@ static _Atomic int guest_heading_support;
 static _Atomic int guest_blizzard_supported;
 enum { ARENA_LOCK_CHORDED=2 };
 static _Atomic int arena_lock_held,arena_lock_toggle;
+static u64 arena_jump_actor;
 static int arena_guest_air_motion=-1;
 static u64 guest_motion_actor[2];
 
@@ -617,6 +618,11 @@ static void duel_input(KCtx *g,u64 frame,u64 host,u64 actor,u64 sheet,char direc
     kh_call(g,GS_BASE+0x3bda50,target,0,0,0);
     kh_call(g,GS_BASE+0x3bee60,target,host,0,0);
     kh_call(g,GS_BASE+0x1b8070,actor,1,target,0);
+    if(air && mp_peer==2 && !practice && arena_jump_actor==actor && (motion==3 || motion==4)){
+        /* Axel's companion aerial script has its own takeoff. Release the player's jump action first. */
+        KCtx clear=*g;
+        kh_call(&clear,GS_BASE+0x3b4da0,actor,0,0,0);
+    }
     kh_call(g,GS_BASE+0x3cae60,actor+0x390,action,0,0);
     if(blizzard){
         if(rd64(g,actor+0x4a8)!=cast_entry || !rd64(g,actor+0x4b0)) return;
