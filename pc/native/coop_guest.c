@@ -579,7 +579,7 @@ void coop_guest_frame(void) {
     int coop_attack=!arena && focused && ((pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState('F')<0);
     if(focused && field_ready && !mp_pc_result()){
         guest_sample_arena(&pad_state,pad.wButtons,pad.bLeftTrigger,pad.bRightTrigger);
-    }else pad_state=(struct guest_pad){0};
+    }else guest_suspend_buttons(&pad_state);
     if (now-sent < 33) return;
     sent=now;
     uint32_t wire = htonl(++sequence);

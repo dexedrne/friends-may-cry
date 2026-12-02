@@ -10,6 +10,7 @@ On a fighter row, use LB and RB or F1 and F2 to browse in either direction. Retu
 
 **Windows Arena Preview 39** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
 A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right Ctrl + Right Shift for Reversal. Press the modifier first. A quick tap between network updates still counts.
+When returning to the fight or refocusing the game window as a guest, release any held combat buttons before pressing them again.
 
 When hosting Windows Network Versus as Roxas, Xion, Axel, Kairi, or Sora, press Square / X to Guard. Hold R2 / RT and tap Square / X to Reversal. On the host keyboard, use Right Shift for Guard and hold Right Ctrl before pressing Right Shift for Reversal.
 

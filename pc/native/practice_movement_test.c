@@ -137,8 +137,40 @@ static void test_guest_keyboard_taps(void){
     }
 }
 
+static void test_guest_resume_buttons(void){
+    const struct {unsigned buttons,lt,rt; char command;} presses[]={
+        {0x2000,0,0,'F'},{0x2000,255,0,'H'},{0x1000,0,0,'J'},
+        {0x4000,0,0,'G'},{0x4000,0,255,'V'}
+    };
+    for(unsigned i=0;i<sizeof presses/sizeof *presses;i++){
+        struct guest_pad queue={0};
+        unsigned buttons=presses[i].buttons,lt=presses[i].lt,rt=presses[i].rt;
+        guest_sample_arena(&queue,buttons,lt,rt);
+        guest_suspend_buttons(&queue);
+        assert(guest_command(&queue,0,'.')=='.');
+        guest_sample_arena(&queue,buttons,lt,rt);
+        assert(guest_command(&queue,0,'D')=='D');
+        guest_sample_arena(&queue,buttons,0,0);
+        assert(guest_command(&queue,0,'.')=='.');
+        guest_sample_arena(&queue,0,0,0);
+        guest_sample_arena(&queue,buttons,lt,rt);
+        guest_sample_arena(&queue,0,0,0);
+        assert(guest_command(&queue,0,'.')==presses[i].command);
+        assert(guest_command(&queue,0,'.')=='.');
+    }
+    struct guest_pad queue={0};
+    guest_suspend_buttons(&queue);
+    guest_sample_arena(&queue,0x2100,0,0);
+    guest_sample_arena(&queue,0x2000,0,0);
+    assert(guest_command(&queue,0,'.')=='.');
+    guest_sample_arena(&queue,0x3000,0,0);
+    assert(guest_command(&queue,0,'.')=='J');
+    assert(guest_command(&queue,0,'.')=='.');
+}
+
 int main(void){
     test_guest_keyboard_taps();
+    test_guest_resume_buttons();
     unsigned char player[0x700]={0},opponent[0x700]={0};
     uintptr_t a=(uintptr_t)player,b=(uintptr_t)opponent;
     float delta[3]={0,7,0};

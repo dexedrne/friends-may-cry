@@ -33,6 +33,11 @@ static inline void guest_sample_shortcut(struct guest_pad *pad,int jump,int atta
     pad->defense_down=defense;
 }
 
+static inline void guest_suspend_buttons(struct guest_pad *pad){
+    /* The first live sample can release buttons but cannot replay held presses. */
+    *pad=(struct guest_pad){.jump_down=1,.attack_down=1,.defense_down=1};
+}
+
 static inline void guest_sample_arena(struct guest_pad *pad,unsigned buttons,unsigned lt,unsigned rt){
     int jump=buttons&0x1000, attack=buttons&0x2000;
     char defense=arena_defense(buttons,rt);
