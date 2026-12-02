@@ -12,8 +12,9 @@ static const unsigned short mp_places[]={0x0402,0x0502,0x0006,0x0802};
 enum { NETWORK_ARENAS=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
 _Static_assert(sizeof(mp_arenas)/sizeof(*mp_arenas)==PRACTICE_ARENAS,"arena labels must match rooms");
 enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
-enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, LARXENE_INVITES=0xb80, RIKU_INVITES=0xc00, KAIRI_INVITES=0xe00,
+enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, SORA_INVITES=0xb00, LARXENE_INVITES=0xb80, RIKU_INVITES=0xc00, KAIRI_INVITES=0xe00,
        FIGHTER_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', RIKU_READY=64 };
+_Static_assert(SORA_INVITES+FIGHTER_RULES<=LARXENE_INVITES,"Sora and Larxene invite ranges overlap");
 _Static_assert(LARXENE_INVITES+FIGHTER_RULES<=RIKU_INVITES,"Larxene and Riku invite ranges overlap");
 static const int mp_hp[]={40,80,120,PRACTICE_HP}, mp_seconds[]={30,60,120};
 static const char mp_hex[]="0123456789abcdef";
@@ -80,10 +81,12 @@ static void mp_invite(const unsigned char bytes[8]){
     unsigned config=mp.hp==LONG_DUEL_HP_INDEX
         ? LEGACY_INVITES+(matchup*3+mp.time)*2+mp.coop
         : ((matchup*3+mp.hp)*3+mp.time)*2+mp.coop;
-    if(!mp.coop && (mp.fighter==MP_KAIRI || mp.fighter==MP_RIKU || mp.fighter==MP_LARXENE)){
+    unsigned fighter_base=mp.fighter==MP_KAIRI?KAIRI_INVITES:mp.fighter==MP_LARXENE?LARXENE_INVITES:
+                          mp.fighter==MP_SORA?SORA_INVITES:0;
+    if(mp.fighter==MP_RIKU) fighter_base=RIKU_INVITES+mp.riku_look[0]*FIGHTER_RULES;
+    if(!mp.coop && fighter_base){
         unsigned rules=((mp.arena*3+mp.rounds)*NETWORK_HP_LIMITS+mp.hp)*3+mp.time;
-        if(mp.fighter==MP_RIKU) config=RIKU_INVITES+mp.riku_look[0]*FIGHTER_RULES+rules;
-        else config=(mp.fighter==MP_KAIRI?KAIRI_INVITES:LARXENE_INVITES)+rules;
+        config=fighter_base+rules;
     }
     snprintf(mp.code+13,4,"%03x",config);
     mp.screen=MP_HOST;
@@ -91,13 +94,14 @@ static void mp_invite(const unsigned char bytes[8]){
 static int mp_decode(void){
     unsigned cfg;
     if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
-    int kairi=cfg>=KAIRI_INVITES && cfg<KAIRI_INVITES+FIGHTER_RULES;
-    int riku=cfg>=RIKU_INVITES && cfg<RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES;
-    int larxene=cfg>=LARXENE_INVITES && cfg<LARXENE_INVITES+FIGHTER_RULES;
-    if(kairi || riku || larxene){
-        cfg-=kairi?KAIRI_INVITES:riku?RIKU_INVITES:LARXENE_INVITES;
-        mp.coop=0; mp.fighter=kairi?MP_KAIRI:riku?MP_RIKU:MP_LARXENE;
-        if(riku){mp.riku_look[0]=cfg/FIGHTER_RULES;cfg%=FIGHTER_RULES;}
+    const struct {unsigned base,count;int fighter;} ranges[]={
+        {SORA_INVITES,1,MP_SORA}, {LARXENE_INVITES,1,MP_LARXENE}, {RIKU_INVITES,RIKU_LOOKS,MP_RIKU}, {KAIRI_INVITES,1,MP_KAIRI}
+    };
+    for(size_t i=0;i<sizeof ranges/sizeof *ranges;i++){
+        if(cfg<ranges[i].base || cfg>=ranges[i].base+ranges[i].count*FIGHTER_RULES) continue;
+        cfg-=ranges[i].base;
+        mp.coop=0; mp.fighter=ranges[i].fighter;
+        if(mp.fighter==MP_RIKU){mp.riku_look[0]=cfg/FIGHTER_RULES;cfg%=FIGHTER_RULES;}
         mp.time=cfg%3; cfg/=3;
         mp.hp=cfg%NETWORK_HP_LIMITS; cfg/=NETWORK_HP_LIMITS;
         mp.rounds=cfg%3; mp.arena=cfg/3;

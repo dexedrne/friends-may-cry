@@ -1469,6 +1469,7 @@ static const char *arena_prepare_connection(int watch,int guest,int pick,int off
         return "Fighter Arena data missing";
     if(guest && !mp_decode(&mp)) return "Invalid invite";
     if(mp.coop) return "Co-op is paused";
+    if(guest && pick==MP_SORA) return "Sora can host Arena matches";
     if(guest && !mp.coop && !mp_network_fighter(mp.fighter))
         return "Invite uses an older Arena roster";
     if(!mp.coop && (mp.screen==MP_HOST || guest) &&
@@ -1649,7 +1650,7 @@ int kh_mp_depart(KCtx *g){
     memcpy(hp(g,slot+88),hp(g,model+88),8);
     roster_local=0;
     int riku=kh_arena_riku_active();
-    int sora=practice && mp.fighter==MP_SORA;
+    int sora=!mp.coop && mp.fighter==MP_SORA;
     int shared_player=arena_riku_uses_shared(mp.fighter,0);
     int shared_opponent=arena_riku_uses_shared(peer,1);
     if(!mp.coop && (!roster_load(0,sora || (riku && !shared_player)?0:mp.fighter==MP_KAIRI?1:mp.fighter) ||
@@ -2524,6 +2525,19 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     typeof(mp) saved=mp;
     int saved_guest_pick=mp_pick;
+    for(int arena=0;arena<MP_ARENAS;arena++) for(int hp=0;hp<MP_HP_PRESETS;hp++)
+        for(int rules=0;rules<18;rules++){
+            mp=(typeof(mp)){.fighter=MP_SORA,.arena=arena,.hp=hp,.rounds=rules/6,.time=rules/2%3,.critical=rules%2};
+            mp_invite((const unsigned char[8]){0});
+            typeof(mp) guest={0};
+            memcpy(guest.code,mp.code,sizeof guest.code);
+            if(!mp_decode(&guest) || guest.fighter!=MP_SORA || guest.coop || guest.arena!=arena || guest.hp!=hp ||
+               guest.rounds!=mp.rounds || guest.time!=mp.time || guest.critical!=mp.critical)
+                kh_fatal(g,"Arena Sora invite changed the fighter or match rules");
+        }
+    snprintf(mp.code+8,9,"%04x" MP_SORA_INVITE_SUFFIX,MP_SORA_PRESET_RULES*MP_HP_PRESETS);
+    if(mp_decode(&mp)) kh_fatal(g,"Arena accepted an out-of-range Sora invite");
+    mp=saved;
     {
         int was_practice=practice,was_challenge=challenge_stage;
         practice=1;challenge_stage=0;

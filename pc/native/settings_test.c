@@ -776,6 +776,14 @@ static void test_four_rows(void) {
     }
     strcpy(mp.code+13,"b7f");assert(!mp_decode());
     strcpy(mp.code+13,"bec");assert(!mp_decode());
+    for(unsigned rules=0;rules<FIGHTER_RULES;rules++){
+        snprintf(mp.code+13,4,"%03x",0xb00+rules);
+        assert(mp_decode() && mp.fighter==MP_SORA && !mp.coop);
+        mp_invite(random);
+        assert(strtoul(mp.code+13,NULL,16)==0xb00+rules);
+    }
+    strcpy(mp.code+13,"aff");assert(!mp_decode());
+    strcpy(mp.code+13,"b6c");assert(!mp_decode());
     mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
     mp_kairi_ready=1;
     mp_kairi_companion_ready=0;

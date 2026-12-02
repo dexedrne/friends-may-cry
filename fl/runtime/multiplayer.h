@@ -21,9 +21,10 @@ static const char *shared_riku_body(int fighter,int side){
     }
 }
 static int mp_is_boss(int fighter){return fighter>=MP_NETWORK_PLAYABLE && fighter<MP_FIGHTERS;}
-static int mp_network_fighter(int fighter){return (unsigned)fighter<MP_NETWORK_PLAYABLE || fighter==MP_HOODED_RIKU || fighter==MP_LARXENE ||
+static int mp_network_fighter(int fighter){return (unsigned)fighter<MP_NETWORK_PLAYABLE || fighter==MP_HOODED_RIKU || fighter==MP_LARXENE || fighter==MP_SORA ||
                                                 (fighter>=MP_KAIRI && fighter<=MP_RIKU_DARK);}
 static int mp_network_ready(int fighter){
+    if(fighter==MP_SORA) return mp_sora_ready;
     if(fighter==MP_LARXENE) return mp_larxene_ready;
     if(fighter==MP_KAIRI) return mp_kairi_ready && mp_kairi_companion_ready;
     if(fighter==MP_RIKU) return mp_riku_ready && mp_riku_companion_ready;
@@ -52,11 +53,13 @@ enum {
     MP_EXT_SUFFIXES=0x1000-MP_LEGACY_CODES
 };
 _Static_assert(sizeof(mp_places)/sizeof(*mp_places)==MP_ARENAS,"arena names and places must match");
-_Static_assert(MP_HIGH_HP_CODE_BASE+MP_HIGH_HP_CODES<16*MP_EXT_SUFFIXES && 2*MP_HIGH_HP_CODES<=0x10000,
+_Static_assert(MP_HIGH_HP_CODE_BASE+MP_HIGH_HP_CODES<=16*MP_EXT_SUFFIXES-2 && 2*MP_HIGH_HP_CODES<=0x10000,
                "extra arena invite settings must fit");
 enum { MP_HP_40, MP_HP_80, MP_HP_120, MP_HP_200, MP_HP_240, MP_HP_360 };
 static const int mp_hp[]={40,80,120,200,240,360}, mp_seconds[]={30,60,120};
 enum { MP_HP_PRESETS=sizeof mp_hp/sizeof *mp_hp };
+enum { MP_SORA_PRESET_RULES=MP_ARENAS*3*3*2 };
+#define MP_SORA_INVITE_SUFFIX "fffe"
 enum { MP_PRACTICE_NO_TIMER=sizeof mp_seconds/sizeof *mp_seconds };
 enum { MP_COMBO_DUMMY=4, MP_PVP_SPAR, MP_COMBO_GUARD, MP_COMBO_REVERSAL, MP_COMBO_MIXED, MP_EXPERT_SPAR, MP_MASTER_SPAR,
        MP_COMBO_GUARD_TIMED };
@@ -104,7 +107,7 @@ static int mp_player_picks(enum mp_page page,int picks[MP_PLAYER_PICKS]){
     if(duel?mp_network_ready(MP_RIKU_KH2):page==MP_PRACTICE && mp_kh2_riku_ready) picks[count++]=MP_RIKU_KH2;
     if(duel?mp_network_ready(MP_HOODED_RIKU):page==MP_PRACTICE && mp_hooded_riku_ready) picks[count++]=MP_HOODED_RIKU;
     if(duel?mp_network_ready(MP_RIKU_DARK):page==MP_PRACTICE && mp_dark_riku_ready) picks[count++]=MP_RIKU_DARK;
-    if(page==MP_PRACTICE && mp_sora_ready) picks[count++]=MP_SORA;
+    if((page==MP_PRACTICE || page==MP_SETUP) && mp_sora_ready) picks[count++]=MP_SORA;
     if(page==MP_PRACTICE || (duel && mp_network_ready(MP_LARXENE))) picks[count++]=MP_LARXENE;
     return count;
 }
@@ -121,6 +124,12 @@ static int mp_hp_after_hit(int hp,int damage,int once_more){
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
     int critical=mp.critical && !mp.coop;
+    if(!mp.coop && mp.fighter==MP_SORA){
+        unsigned rules=(((mp.arena*3+mp.rounds)*3+mp.time)*2+critical);
+        snprintf(mp.code+8,9,"%04x" MP_SORA_INVITE_SUFFIX,mp.hp*MP_SORA_PRESET_RULES+rules);
+        mp.screen=MP_HOST;
+        return;
+    }
     unsigned duel_rules=(((mp.fighter*MP_ARENAS+mp.arena)*3+mp.rounds)*3+mp.time)*2+critical;
     if(!mp.coop && mp.hp>=MP_HP_240){
         /* The final unused suffix marks rules stored in four more hex digits. */
@@ -152,6 +161,17 @@ static int mp_decode(typeof(mp) *match){
     const char *code=match->code;
     unsigned cfg;
     if(strlen(code)!=16 || strspn(code,mp_hex)!=16 || sscanf(code+13,"%3x",&cfg)!=1) return 0;
+    if(!strcmp(code+12,MP_SORA_INVITE_SUFFIX)){
+        if(sscanf(code+8,"%4x",&cfg)!=1 || cfg>=MP_SORA_PRESET_RULES*MP_HP_PRESETS) return 0;
+        match->fighter=MP_SORA;
+        match->coop=0;
+        match->hp=cfg/MP_SORA_PRESET_RULES;
+        cfg%=MP_SORA_PRESET_RULES;
+        match->critical=cfg%2;cfg/=2;
+        match->time=cfg%3;cfg/=3;
+        match->rounds=cfg%3;match->arena=cfg/3;
+        return 1;
+    }
     int extra=cfg>=MP_LEGACY_CODES;
     unsigned arena_count=extra?MP_ARENAS-MP_LEGACY_ARENAS:MP_LEGACY_ARENAS;
     if(extra) cfg=cfg-MP_LEGACY_CODES+(strchr(mp_hex,code[12])-mp_hex)*MP_EXT_SUFFIXES;
