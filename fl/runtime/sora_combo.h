@@ -16,6 +16,29 @@ static inline const SoraGuestStrike *sora_guest_strike(unsigned motion){
     return 0;
 }
 
+/* The native player can select alternate poses with identical weapon contacts. */
+static inline int sora_strike_phase(unsigned motion,float phase,int recovery){
+    if(motion==776){
+        /* AerF's final two contacts run together with no defensive opening. */
+        static const struct { int first,last; } contacts[]={{10,18},{28,34},{52,62},{80,124}};
+        unsigned count=sizeof contacts/sizeof *contacts;
+        int last=contacts[count-1].last;
+        if(recovery) return phase>last && phase<=last+12;
+        int windup=0;
+        for(unsigned i=0;i<count;i++){
+            if(phase>=contacts[i].first && phase<=contacts[i].last) return 0;
+            if(phase>=contacts[i].first-5 && phase<contacts[i].first) windup=1;
+        }
+        return windup;
+    }
+    if(motion==620) motion=616;
+    if(motion==736) motion=732;
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(!strike) return -1;
+    return recovery ? phase>strike->last_contact && phase<=strike->last_contact+12 :
+        phase>=strike->first_contact-5 && phase<strike->first_contact;
+}
+
 static inline unsigned sora_guest_next_strike(unsigned motion,float phase,int air){
     const SoraGuestStrike *strike=sora_guest_strike(motion);
     if(strike && (motion>=724)==air && phase<strike->end-1)

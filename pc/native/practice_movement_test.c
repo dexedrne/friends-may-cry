@@ -451,7 +451,9 @@ int main(void){
     network_roster=0;
     practice=1;
     const int windups[][4]={
-        {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22}
+        {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22},
+        {MP_SORA,620,18,23},{MP_SORA,724,9,14},{MP_SORA,728,7,12},{MP_SORA,732,11,16},{MP_SORA,736,11,16},
+        {MP_SORA,776,5,10},{MP_SORA,776,23,28},{MP_SORA,776,47,52},{MP_SORA,776,75,80}
     };
     for(size_t i=0;i<sizeof windups/sizeof *windups;i++){
         assert(roster_load(0,windups[i][0]));
@@ -461,6 +463,10 @@ int main(void){
             assert(practice_player_windup(a)==(phase>=windups[i][2] && phase<windups[i][3]));
         }
     }
+    assert(roster_load(0,MP_SORA));
+    wr32(a+0x184,776);
+    roster_set(a+0x19c,105.5f);
+    assert(!practice_player_windup(a));
     assert(roster_load(0,MP_LARXENE));
     roster_set(b+0x670,roster_float(a+0x670)+150);
     roster_step(0,a,b,'F',1500);

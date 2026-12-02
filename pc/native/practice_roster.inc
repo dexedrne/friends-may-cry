@@ -1,4 +1,5 @@
 #include "guest_dash.h"
+#include "../../fl/runtime/sora_combo.h"
 /* KH2 owns motion playback, collision and hit resolution. Score once per input. */
 enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_AIR,R_BANKS };
 typedef struct {short bank,begin,end,attack,power,bone,shape,x,y,z,offset,radius,height;} RContact;
@@ -68,6 +69,10 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
 int practice_player_windup(u64 actor){
     float phase=roster_float(actor+0x19c);
     unsigned motion=rd32(actor+0x184);
+    if(roster_picks[0]==MP_SORA){
+        int cue=sora_strike_phase(motion,phase,0);
+        if(cue>=0) return cue;
+    }
     if(mp_is_boss(roster_picks[0])){
         RFighter *f=&roster[0];
         if(f->actor!=actor || f->hit || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;

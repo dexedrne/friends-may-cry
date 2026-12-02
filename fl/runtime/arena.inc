@@ -443,9 +443,8 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
     if(arena_fighter(!side)==MP_SORA){
-        const SoraGuestStrike *strike=sora_guest_strike(motion);
-        if(strike) return recovery ? phase>strike->last_contact && phase<=strike->last_contact+12 :
-            phase>=strike->first_contact-5 && phase<strike->first_contact;
+        int cue=sora_strike_phase(motion,phase,recovery);
+        if(cue>=0) return cue;
     }
     if(side && motion==604 && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160)))
         return arena_chakram_phase(0,phase,recovery);
@@ -3850,6 +3849,31 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     mp.critical=saved_critical;
     practice=arena_watch=1;
     mp.watch_difficulty=2;
+    {
+        int saved_fighter=mp.fighter;
+        unsigned saved_motion=rd32(g,host+0x184);
+        mp.fighter=MP_SORA;
+        wr32(g,host+0x184,736);
+        roster_set(g,host+0x19c,11);
+        if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU missed Sora's alternate aerial finisher windup");
+        roster_set(g,host+0x19c,32);
+        if(arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU misread Sora's active aerial finisher");
+        roster_set(g,host+0x19c,33);
+        if(!arena_attack_phase(g,host,1,1)) kh_fatal(g,"CPU missed Sora's alternate aerial finisher recovery");
+        wr32(g,host+0x184,776);
+        roster_set(g,host+0x19c,47);
+        if(!arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU mistimed Sora's effect finisher follow-up windup");
+        roster_set(g,host+0x19c,104);
+        if(arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU mistook an active effect finisher for another windup");
+        roster_set(g,host+0x19c,125);
+        if(!arena_attack_phase(g,host,1,1)) kh_fatal(g,"CPU missed Sora's effect finisher recovery");
+        roster_set(g,host+0x19c,0);
+        wr32(g,host+0x184,saved_motion);
+        mp.fighter=saved_fighter;
+    }
     {
         int saved_peer=mp_peer,saved_guest=mp_guest;
         unsigned saved_motion=rd32(g,member+0x184);
