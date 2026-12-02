@@ -147,6 +147,7 @@ static uintptr_t duel_actor,duel_sheet;
 static u32 original_team,last_attack;
 static int queued_attack;
 static int sora_guest_repeated_opener;
+enum { GUEST_JUMP_ACTION=0x14 };
 
 static void release_duel(void){
     mp_release_guest_blade();
@@ -254,7 +255,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     if(key=='J' && arena && !cpu_aerial){
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
-        mp_start_jump(actor,sora?1:0x14,sora?SORA_JUMP_HEIGHT:140.f);
+        mp_start_jump(actor,sora?1:GUEST_JUMP_ACTION,sora?SORA_JUMP_HEIGHT:140.f);
         if(!sora) ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
@@ -290,6 +291,12 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     call4(0x1b8070,actor,1,target,0);
     const char *action="atk_fire";
     if(arena) action=aerial?"atk_combo_a":"atk_combo_g";
+    unsigned motion=rd32(actor+0x184);
+    if(network_guest && aerial && (motion==3 || motion==4) && !strcmp(name,"MP_AXEL_RTN") &&
+       call4(0x4ad270,rd32(actor+0xc),0,0,0)==call4(0x409d20,GUEST_JUMP_ACTION,0,0,0)){
+        /* Axel's companion aerial script takes over from the manual Jump action. */
+        call4(0x3b4da0,actor,0,0,0);
+    }
     call4(0x3cae60,actor+0x390,action,0,0);
     last_attack=host_tick;
 }

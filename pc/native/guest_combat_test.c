@@ -34,6 +34,8 @@ static int guard, reversal, sora, custom_guest;
 static int roster_input_key;
 static int reversal_rearming;
 static unsigned last_motion,jump_action,jumps;
+static unsigned action_at_attack;
+static int axel_jump_fixture;
 static float jump_height;
 static uint16_t room;
 static int host_facing_sampled;
@@ -182,7 +184,10 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags){
 }
 
 static u64 object_row(u64 id,u64 b,u64 c,u64 d){
-    assert(id==1 && !b && !c && !d);
+    assert(!b && !c && !d);
+    if(axel_jump_fixture && id==2) return (uintptr_t)row+72;
+    if(axel_jump_fixture && id==3) return (uintptr_t)row+80;
+    assert(id==1);
     return (uintptr_t)row;
 }
 
@@ -194,7 +199,7 @@ static u64 unused_result(u64 a,u64 b,u64 c,u64 d){
 static void face(uintptr_t actor,float yaw){ assert(actor==(uintptr_t)guest_data && isfinite(yaw)); }
 
 static void move(uintptr_t motion,int slot,float start,float blend){
-    assert(motion==(uintptr_t)guest_data+0x158 && (sora || slot==2) && !start && !blend);
+    assert(motion==(uintptr_t)guest_data+0x158 && (sora || slot==2 || (axel_jump_fixture && slot==3)) && !start && !blend);
     last_motion=(unsigned)slot;
     if(sora) wr32((uintptr_t)guest_data+0x184,last_motion);
 }
@@ -202,6 +207,7 @@ static void move(uintptr_t motion,int slot,float start,float blend){
 static u64 start_action(u64 script,u64 action,u64 c,u64 d){
     assert(script==(uintptr_t)guest_data+0x390 && !c && !d);
     last_action=(const char *)action;
+    action_at_attack=jump_action;
     ++attacks;
     return 0;
 }
@@ -213,7 +219,12 @@ static void jump(uintptr_t actor,float height){
 static u64 jump_state(u64 actor,u64 action,u64 c,u64 d){
     assert(actor==(uintptr_t)guest_data && !c && !d);
     jump_action=(unsigned)action;
+    if(axel_jump_fixture) wr32(actor+0xc,action==0x14?2:3);
     return 0;
+}
+static u64 action_descriptor(u64 action,u64 b,u64 c,u64 d){
+    assert(axel_jump_fixture && action==0x14 && !b && !c && !d);
+    return (uintptr_t)row+72;
 }
 static u64 motion_present(u64 bank,u64 motion,u64 c,u64 d){
     assert(bank==1 && motion==692 && !c && !d);
@@ -236,6 +247,7 @@ unsigned char *rmc_site(unsigned id){
     case 0x3c8cd0: return (void *)move;
     case 0x3cbc30: return (void *)jump;
     case 0x3b4da0: return (void *)jump_state;
+    case 0x409d20: return (void *)action_descriptor;
     case 0x40d7a0: return (void *)motion_present;
     case 0x3bda50: case 0x3bee60: case 0x1b8070: case 0x3ba9a0:
         return (void *)unused_result;
@@ -251,6 +263,31 @@ static void input(char key){
 }
 
 static void phase(float value){ memcpy(guest_data+0x19c,&value,sizeof value); }
+
+static void test_axel_guest_jump_handoff(void){
+    const unsigned initial_attacks=attacks;
+    axel_jump_fixture=1;
+    test_coop_client=sora=guard=reversal=queued_attack=dash_frames=dash_recovery=0;
+    strcpy((char *)row+8,"MP_AXEL_RTN");
+    wr32(field_guest+0x184,0);
+    wr32(field_guest+0x18c,0);
+    wr64(field_guest+0x4a0,1);
+    wr64(field_guest+0x4b0,0);
+    last_attack=host_tick-45;
+    input('J');
+    assert(jump_action==0x14 && last_motion==3 && attacks==initial_attacks);
+    wr32(field_guest+0x184,3);
+    wr32(field_guest+0x18c,0x40);
+    input('F');
+    assert(attacks==initial_attacks+1 && !strcmp(last_action,"atk_combo_a"));
+    assert(action_at_attack==0 && !queued_attack);
+
+    jump_state(field_guest,1,0,0);
+    wr32(field_guest+0x184,4);
+    last_attack=host_tick-45;
+    input('F');
+    assert(attacks==initial_attacks+2 && !strcmp(last_action,"atk_combo_a") && action_at_attack==1);
+}
 
 static void expect_roster_input(const char *packets,int key){
     incoming=packets;
@@ -624,6 +661,7 @@ int main(void){
     test_relay_defense_clock();
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
+    test_axel_guest_jump_handoff();
     puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
     puts("Windows Versus recovered a dropped guest Attack and ignored duplicates, acknowledged taps and old-epoch retries.");
     puts("Windows guest defense ticks once per active relay frame and stops during a pause.");
