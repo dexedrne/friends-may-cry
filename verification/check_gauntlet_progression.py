@@ -3,10 +3,13 @@ import argparse
 from pathlib import Path
 import re
 
+FINALE_PARTNER_HP = 28
+
 
 def check(log, expected, final_step):
     text = log.read_text()
     events = []
+    partner_hp = None
     for line in text.splitlines():
         start = re.fullmatch(
             r"level-one gauntlet (\d+)/3 cpu=(.+) level=(\d+) exp=(\d+) hp=(\d+),(\d+)", line
@@ -20,16 +23,28 @@ def check(log, expected, final_step):
             if (level, exp) != ("1", "0"):
                 raise ValueError(f"{log}: expected level 1 and zero EXP: {line}")
             events.append((stage, foe, player_hp, foe_hp))
+            partner_hp = FINALE_PARTNER_HP if stage == "3" else None
         elif finish:
             round_number, result, player, foe, wins, losses = map(int, finish.groups())
             if round_number != 1:
                 raise ValueError(f"{log}: each Gauntlet stage must start a fresh round: {line}")
             if result == 2 and player > 0 and foe == 0 and (wins, losses) == (1, 0):
+                if partner_hp not in (None, 0):
+                    raise ValueError(f"{log}: finale ended with the second boss at {partner_hp} HP")
                 events.append("win")
             elif result == 3 and player == 0 and foe > 0 and (wins, losses) == (0, 1):
                 events.append("loss")
             else:
                 raise ValueError(f"{log}: result disagrees with HP or score: {line}")
+            partner_hp = None
+        elif line.startswith("arena damage target=2 "):
+            hit = re.fullmatch(r"arena damage target=2 amount=(\d+) remaining=(\d+)", line)
+            if not hit or not partner_hp:
+                raise ValueError(f"{log}: unexpected second-boss damage: {line}")
+            amount, remaining = map(int, hit.groups())
+            if not amount or remaining != max(0, partner_hp - amount):
+                raise ValueError(f"{log}: second-boss HP disagrees with damage: {line}")
+            partner_hp = remaining
         elif re.match(r"^kh: route: step \d+/\d+ line \d+ `@wait title-screen timeout 900` met ", line):
             events.append("title")
     if events != expected:
