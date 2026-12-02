@@ -10,6 +10,8 @@ The host routes a guest's Attack to `atk_combo_g` on the ground and `atk_combo_a
 
 A host dispatch test maintained the native action pointer across 60 frames after a second tap. The first ground attack continued. Clearing the action pointer while the guest was airborne dispatched one aerial follow-up. A neutral sample produced no further attack. A separate Guard sample canceled the pending request.
 
+The Windows host fixture in `make -C pc/native check-settings` calls the companion attack dispatcher directly. It verifies one follow-up after recovery, cancellation by Guard and Reversal, and one buffered attack as Light Dash ends. An Attack that initiates Light Dash from range needs a fresh tap after the approach. The fixture supplies the actor position and action state in place of the game engine.
+
 ## Preview 10 fighter movesets
 
 Preview 10 contains the same 28,658-byte action script in the Roxas, Xion and Axel guest models. The SHA-256 of each model's BAR type 3 member is `d1e1cd8c0a222676f53a6d5093c776d6e4632d44dec93755b22d36ce08c73b58`. In that build all three guests select the same `N_PO010_RTN.mset` motion archive.
@@ -57,6 +59,23 @@ The glove surface moves differently on the two rigs because the same glove verte
 ![Axel’s campaign and Versus grip in all six attacks, rendered from Preview 19](axel-grip-combos.png)
 
 ## Companion attack timing
+
+### Xion’s ground chain in Preview 35
+
+The Preview 35 ZIP has one weapon contact in each companion ground slot. The player’s middle swing has two. The Windows DLL retimes the player’s finisher when it opens `friends.bin`. Preview 34 and 35 package identical copies of these motion banks, including the companion's.
+
+| Role | Motion slot | Attack ID | Active motion frames |
+| --- | ---: | ---: | --- |
+| Campaign, Practice or Versus host | 604 | 126 | 15–23 |
+| Campaign, Practice or Versus host | 612 | 128, 147 | 20–32, 38–47 |
+| Campaign, Practice or Versus host | 620 | 129 | 10–20 after loading (29–39 in the ZIP) |
+| Versus guest | 201 | 158 | 14–20 |
+| Versus guest | 202 | 159 | 12–22 |
+| Versus guest | 203 | 194 | 14–28 |
+
+Test one tap at close range on the guest to exercise `atk_combo_g`. At 240 units or farther, a tap can start Light Dash. Press again after the approach to start the chain. The scripted desktop matchup landed all four player contacts and all three companion contacts across the seat swap. Windows calculates damage from the game's hit result, so measure Windows HP separately.
+
+### Companion aerial attacks
 
 In the Windows Preview 24 OpenKH package, Roxas and Xion use these Keyblade contact windows. Axel uses the corresponding body or chakram contact. Frames are local to each motion, and both ends are inclusive.
 

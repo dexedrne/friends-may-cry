@@ -23,6 +23,14 @@ KH_APP_HOME="$run/home" KH_TMPDIR="$run/tmp" \
     python3 verification/run_arena_combat.py ./fl/khnmc-iospaths
 ```
 
+## Windows DLL and fixtures
+
+For the combined patch fixture, extract `dll/rmc.ini` from the matching OpenKH preview ZIP into the checkout root, preserving the `dll/` path. Build the Friends DLL and run the Windows source fixtures against the supported Steam executable.
+
+```sh
+make -C pc/native EDITION=friends KH_EXE=/path/to/kh2fm.exe all test
+```
+
 ## Standalone rules checks
 
 These checks run from the source preview with a C compiler. The Drive test covers the historical prototypes. The Shadow Counter test covers Arena timing and wire expiry.
@@ -37,7 +45,7 @@ done
 
 ## Xion’s ground opener
 
-Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
+Complete first-launch setup in the test profile before running the Xion routes. They start at the title screen. Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
 
 Play the [close-range Combo Dummy replay](verification/xion-combo-dummy-close.route) and add `--close-combo CLOSE_LOG` to verify the full string. Xion's opener and two hits from motion 612 lead into motion 620 for a single four-hit, 24-damage combo. The finisher uses an earlier collision window in Xion's shared motion bank. The native dummy also ignores campaign follow actions after a hit. The [Light Dash combo replay](verification/xion-combo-dummy-dash.route) starts its dash 370 units away and also lands all four hits for 24 damage. Add `--dash-combo DASH_LOG` to verify that string. To reproduce the gap, change the wait after LT + B from 26 to 32 frames. Xion starts her finisher at the same point in motion 612 in both runs. With the longer wait, attack 147 lands near the end of Roxas’s roll reaction (motion 180). Roxas returns to idle two frames later, 15 frames before the finisher connects. With the 26-frame wait, that hit lands before the roll begins and all four hits count together. The campaign opener replay uses a live field enemy and checks only the first contact.
 

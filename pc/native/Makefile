@@ -118,9 +118,12 @@ $(BUILD)/logo-test: logo_test.c logo.c config.h settings.h | $(BUILD)
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror logo_test.c -o $@
 $(BUILD)/practice-movement-test: practice_movement_test.c practice_roster.inc controller.h guest_pad.h guest_dash.h multiplayer.h arena_roster.h arena_defense.h tweaks_game.h | $(BUILD)
 	$(CC) -std=gnu11 -O2 -fshort-wchar -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -I$(WINE_DEV)/include/wine/windows $< -o $@ -lm
-check-settings: $(BUILD)/settings-test $(BUILD)/logo-test $(BUILD)/practice-movement-test
+$(BUILD)/guest-combat-test: guest_combat_test.c coop_guest.c controller.h guest_pad.h guest_dash.h arena_defense.h arena_snapshot.h tweaks_game.h | $(BUILD)
+	$(CC) -std=gnu11 -O2 -fshort-wchar -ffunction-sections -fdata-sections -Wall -Wextra -Werror -I$(WINE_DEV)/include/wine/windows $< -o $@ -Wl,--gc-sections -lm
+check-settings: $(BUILD)/settings-test $(BUILD)/logo-test $(BUILD)/practice-movement-test $(BUILD)/guest-combat-test
 	python3 tools/check_arena_sites.py
 	$(BUILD)/practice-movement-test
+	$(BUILD)/guest-combat-test
 	$(BUILD)/settings-test
 	$(BUILD)/logo-test
 test: check-settings
