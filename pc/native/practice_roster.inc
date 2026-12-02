@@ -309,11 +309,12 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         f->hurt_until=0;
     }
     int linked=0;
-    if((side==0 || roster_profile_controlled(side)) &&
-       f->bank>=0 && f->bank<3){
+    int ground_combo=f->bank>=0 && f->bank<3;
+    int defense_recovery=f->bank==R_GUARD || (f->bank==R_DODGE && f->reversing);
+    if((side==0 || roster_profile_controlled(side)) && (ground_combo || defense_recovery)){
         if(key=='F' && frame<f->until) f->queued_attack=1;
         else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
-        linked=(f->shared_riku || roster_picks[side]==MP_LARXENE) && f->bank<2 && f->queued_attack && f->hit &&
+        linked=ground_combo && (f->shared_riku || roster_picks[side]==MP_LARXENE) && f->bank<2 && f->queued_attack && f->hit &&
                frame<f->until && frame>f->hit_frame && frame-f->hit_frame<=18;
         if(linked){
             disable_practice_contacts(actor,0);

@@ -254,6 +254,66 @@ static void test_guest_combo_resume(void){
     assert(roster_load(1,0));
 }
 
+static void test_roster_attack_after_defense(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 previous_host=reset_actors[0],previous_guest=reset_actors[1];
+    reset_actors[0]=(uintptr_t)actors[0];
+    reset_actors[1]=(uintptr_t)actors[1];
+    const int fighters[]={MP_RIKU,MP_LARXENE};
+    enum { RECOVER, BLOCK, HIT, CANCEL };
+    const struct { int key,bank,outcome; } defenses[]={
+        {'G',R_GUARD,RECOVER},{'G',R_GUARD,BLOCK},{'V',R_DODGE,RECOVER},
+        {'G',R_GUARD,HIT},{'V',R_DODGE,CANCEL}
+    };
+    practice=0;
+    network_roster=1;
+    assert(roster_load(0,0) && roster_load(1,0));
+    u64 start=2620;
+    for(int side=0;side<2;side++){
+        u64 actor=(uintptr_t)actors[side],opponent=(uintptr_t)actors[!side];
+        roster_set(opponent+0x670,150);
+        roster_set(actor+0x670,0);
+        for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+            for(unsigned j=0;j<sizeof defenses/sizeof *defenses;j++){
+                assert(roster_load(side,fighters[i]));
+                RFighter *fighter=&roster[side];
+                roster_step(side,actor,opponent,defenses[j].key,start);
+                assert(fighter->bank==defenses[j].bank && fighter->until>start+2);
+                assert(fighter->reversing==(defenses[j].key=='V'));
+                u64 recovery=fighter->until;
+                roster_step(side,actor,opponent,'F',start+1);
+                assert(fighter->queued_attack && fighter->bank==defenses[j].bank);
+                if(defenses[j].outcome==BLOCK){
+                    int damage=roster_network_hit(side,opponent,actor,0,4);
+                    recovery=fighter->until;
+                    assert(!damage && fighter->blocked && recovery==start+2);
+                }else if(defenses[j].outcome==HIT){
+                    roster_step(side,actor,opponent,'.',fighter->guard_until);
+                    int damage=roster_network_hit(side,opponent,actor,0,4);
+                    recovery=fighter->hurt_until;
+                    assert(damage==4 && recovery && !fighter->queued_attack);
+                }else if(defenses[j].outcome==CANCEL){
+                    roster_step(side,actor,opponent,'G',start+2);
+                    assert(!fighter->queued_attack);
+                }else{
+                    roster_step(side,actor,opponent,'.',recovery-1);
+                    assert(fighter->bank==defenses[j].bank);
+                }
+                roster_step(side,actor,opponent,'.',recovery);
+                if(defenses[j].outcome==RECOVER || defenses[j].outcome==BLOCK){
+                    assert(fighter->bank==0 && fighter->start==recovery && !fighter->queued_attack);
+                    roster_step(side,actor,opponent,'.',fighter->until);
+                }
+                assert(fighter->bank==R_IDLE);
+                start+=200;
+            }
+        }
+        assert(roster_load(side,0));
+    }
+    reset_actors[0]=previous_host;
+    reset_actors[1]=previous_guest;
+}
+
 static void test_larxene_sparring(void){
     unsigned char actors[2][0x700]={{0}};
     u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
@@ -653,6 +713,7 @@ int main(void){
         assert(roster[side].bank==R_IDLE && !roster[side].dagger_followup);
     }
     test_guest_combo_resume();
+    test_roster_attack_after_defense();
     test_larxene_sparring();
     test_sparring_reversal_recovery();
     network_roster=0;
