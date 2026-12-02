@@ -508,27 +508,27 @@ static void test_four_rows(void) {
     unsigned char cure[16]={0};
     cure[4]=6; cure[5]=1;
     host_defense.actor=arena_host;
-    assert(!mp_host_defense_sample(0x4100,0,0)); /* L1 + Square is a shortcut. */
-    assert(!mp_host_defense_sample(0x4000,0,0));
-    mp_host_defense_sample(0,0,0);
-    assert(!mp_host_defense_sample(0x4000,0,1)); /* An attack or hit reaction owns the actor. */
-    mp_host_defense_sample(0,0,0);
-    assert(mp_host_defense_sample(0x4000,0,0)=='G');
+    assert(!mp_host_defense_sample(0x4100,0,0,1)); /* L1 + Square is a shortcut. */
+    assert(!mp_host_defense_sample(0x4000,0,0,1));
+    mp_host_defense_sample(0,0,0,1);
+    assert(!mp_host_defense_sample(0x4000,0,1,1)); /* An attack or hit reaction owns the actor. */
+    mp_host_defense_sample(0,0,0,1);
+    assert(mp_host_defense_sample(0x4000,0,0,1)=='G');
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==360);
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,4,0)==0);
-    assert(!mp_host_defense_sample(0x4000,0,0));
+    assert(!mp_host_defense_sample(0x4000,0,0,1));
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==12 && mp_life[0]==348);
-    mp_host_defense_sample(0,0,0);
-    assert(!mp_host_defense_sample(0x4000,0,0)); /* Released and pressed during rearm. */
-    for(int frame=0;frame<ARENA_GUARD_REARM;frame++) assert(!mp_host_defense_sample(0x4000,0,0));
+    mp_host_defense_sample(0,0,0,1);
+    assert(!mp_host_defense_sample(0x4000,0,0,1)); /* Released and pressed during rearm. */
+    for(int frame=0;frame<ARENA_GUARD_REARM;frame++) assert(!mp_host_defense_sample(0x4000,0,0,1));
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==12 && mp_life[0]==336);
-    mp_host_defense_sample(0,0,0);
-    assert(mp_host_defense_sample(0x4000,255,0)=='V');
+    mp_host_defense_sample(0,0,0,1);
+    assert(mp_host_defense_sample(0x4000,255,0,1)=='V');
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==336);
-    for(int frame=0;frame<12;frame++) mp_host_defense_sample(0x4000,255,0);
+    for(int frame=0;frame<12;frame++) mp_host_defense_sample(0x4000,255,0,1);
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==12 && mp_life[0]==324);
-    for(int frame=0;frame<12;frame++) mp_host_defense_sample(0,0,0);
-    assert(mp_host_defense_sample(0x4000,0,0)=='G');
+    for(int frame=0;frame<12;frame++) mp_host_defense_sample(0,0,0,1);
+    assert(mp_host_defense_sample(0x4000,0,0,1)=='G');
     float saved_position;
     memcpy(&saved_position,(void *)(arena_partner+0x670),4);
     memcpy((void *)(arena_partner+0x670),(float[]){300.f},4);
@@ -541,8 +541,24 @@ static void test_four_rows(void) {
     mp_round_clock(999,0);
     assert(!host_defense.guard && !host_defense.reversal);
     mp_round_clock(999,1);
-    for(int frame=0;frame<ARENA_GUARD_REARM;frame++) assert(!mp_host_defense_sample(0x4000,0,0));
-    puts("Windows host Guard and Reversal fixture passed contact, input and expiry checks.");
+    assert(!mp_host_defense_sample(0x4000,0,0,1));
+    mp_host_defense_sample(0,0,0,1);
+    assert(!mp_host_defense_sample(0x4000,0,0,1)); /* Rearm survives the pause. */
+    for(int frame=0;frame<ARENA_GUARD_REARM;frame++) assert(!mp_host_defense_sample(0x4000,0,0,1));
+    mp_host_defense_sample(0,0,0,1);
+    mp_round_clock(1000,0);
+    mp_round_clock(1000,1);
+    assert(!mp_host_defense_sample(0x4000,255,0,1)); /* Square was first pressed during the pause. */
+    mp_host_defense_sample(0,0,0,1);
+    assert(mp_host_defense_sample(0x4000,255,0,1)=='V');
+    host_defense.reversal=host_defense.reversal_rearm=0;
+    mp_host_defense_sample(0,0,0,1);
+    assert(!mp_host_defense_sample(0,0,0,0)); /* The unfocused pad sample is neutral. */
+    assert(!mp_host_defense_sample(0x4000,0,0,1));
+    mp_host_defense_sample(0,0,0,1);
+    assert(mp_host_defense_sample(0x4000,0,0,1)=='G');
+    host_defense.guard=host_defense.guard_rearm=0;
+    puts("Windows host Guard and Reversal fixture passed contact, resume, focus and expiry checks.");
     assert(mp_pc_hit(arena_host,(u64)status,(u64)cure,40,0)==0 && mp_life[1]==240);
     assert(mp_pc_hit(arena_partner,(u64)status,(u64)cure,150,0)==120 && mp_life[1]==360);
     assert(mp_pc_hit(arena_partner,(u64)status,(u64)cure,40,0)==0);
@@ -627,14 +643,14 @@ static void test_four_rows(void) {
     mp_reset_host_defense();
     host_defense.actor=arena_host;
     mp_life[0]=PRACTICE_HP;
-    assert(mp_host_defense_sample(0x4000,0,0)=='G');
+    assert(mp_host_defense_sample(0x4000,0,0,1)=='G');
     float defense_delta[3]={10.f,2.f,-10.f};
     assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(defense_delta[0]==0.f && defense_delta[1]==2.f && defense_delta[2]==0.f);
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==PRACTICE_HP);
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,4,0)==0);
-    mp_host_defense_sample(0,0,0);
-    assert(mp_host_defense_sample(0x4000,255,0)=='V');
+    mp_host_defense_sample(0,0,0,1);
+    assert(mp_host_defense_sample(0x4000,255,0,1)=='V');
     float defense_start[3];
     memcpy(defense_start,(void *)(arena_host+0x670),sizeof defense_start);
     host_defense.path=arena_reversal_path(defense_start[0],defense_start[2],0.f);
@@ -642,7 +658,7 @@ static void test_four_rows(void) {
     assert(defense_delta[0]==0.f && defense_delta[1]==2.f && defense_delta[2]==9.f);
     assert(!mp_pc_host_defense_delta(practice_cpu,(uintptr_t)defense_delta));
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==PRACTICE_HP);
-    for(int frame=0;frame<12;frame++) mp_host_defense_sample(0x4000,255,0);
+    for(int frame=0;frame<12;frame++) mp_host_defense_sample(0x4000,255,0,1);
     assert(!mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)>0 && mp_life[0]<PRACTICE_HP);
     mp_reset_host_defense();
@@ -662,9 +678,9 @@ static void test_four_rows(void) {
     float dash_from[3]={0.f,0.f,0.f},dash_to[3]={330.f,0.f,0.f};
     memcpy((void *)(arena_host+0x670),dash_from,sizeof dash_from);
     memcpy((void *)(practice_cpu+0x670),dash_to,sizeof dash_to);
-    assert(mp_host_defense_sample(0x4000,255,0)=='V');
+    assert(mp_host_defense_sample(0x4000,255,0,1)=='V');
     for(int frame=1;frame<=24;frame++){
-        mp_host_defense_sample(0,0,0);
+        mp_host_defense_sample(0,0,0,1);
         if(frame<12) continue;
         host_defense.dash_pending=1;
         assert(mp_stock_dash_begin(arena_host,practice_cpu,0)==(frame==24));

@@ -31,13 +31,13 @@ static void mp_reset_host_defense(void){
     memset(&host_defense,0,sizeof host_defense);
 }
 
-static inline char mp_host_defense_sample(unsigned buttons,unsigned trigger,int locked){
+static inline char mp_host_defense_sample(unsigned buttons,unsigned trigger,int locked,int focused){
     if(host_defense.guard) --host_defense.guard;
     if(host_defense.guard_rearm) --host_defense.guard_rearm;
     if(host_defense.reversal) --host_defense.reversal;
     if(host_defense.reversal_rearm) --host_defense.reversal_rearm;
-    int pressed=(buttons&0x4000) && !host_defense.square_held;
-    host_defense.square_held=(buttons&0x4000)!=0;
+    int pressed=focused && (buttons&0x4000) && !host_defense.square_held;
+    host_defense.square_held=!focused || (buttons&0x4000)!=0;
     if(!pressed || (buttons&0x100) || locked || host_defense.guard || host_defense.reversal) return 0;
     char action=arena_defense(buttons,trigger);
     if(action=='V'){
@@ -423,6 +423,7 @@ void mp_round_clock(unsigned long long now,int ready){
     if(!ready){
         host_defense.guard=host_defense.reversal=0;
         host_defense.dash_frames=host_defense.dash_pending=0;
+        host_defense.square_held=1;
         guard_window=reversal_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
         return;
@@ -1488,7 +1489,7 @@ static void mp_release_stock_defense_pose(uintptr_t actor){
     host_defense.motion=0;
 }
 
-static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD pad){
+static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD pad,int focused){
     if(host_defense.actor!=host){
         mp_reset_host_defense();
         host_defense.actor=host;
@@ -1504,7 +1505,7 @@ static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD 
         ((((motion>=10 && motion<=19) || motion==42) && !(flags&4)) ||
          (flags&0x40) || (u8)call4(0x3ba9a0,host,0,0,0) ||
          (motion>=600 && motion<888 && rd64(host+0x4b0)));
-    char action=mp_host_defense_sample(pad.wButtons,pad.bRightTrigger,locked || host_defense.dash_frames);
+    char action=mp_host_defense_sample(pad.wButtons,pad.bRightTrigger,locked || host_defense.dash_frames,focused);
     if(!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames) mp_release_stock_defense_pose(host);
     if(mp_stock_dash_begin(host,guest,locked || (pad.wButtons&0x4100))) action='H';
     if(!action) return;
@@ -1535,13 +1536,14 @@ void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     if(!network_roster_active() || !host || !guest) return;
     ++frame;
     XINPUT_GAMEPAD pad={0};
-    if(game_window_focused()){pad=read_pad();arena_keyboard(&pad);}
+    int focused=game_window_focused();
+    if(focused){pad=read_pad();arena_keyboard(&pad);}
     else host_defense.dash_pending=0;
     if(roster_network_controlled(0)){
         if(host_defense.actor) mp_reset_host_defense();
         if(roster[0].actor!=host) square=attack_press=0;
         roster_step(0,host,guest,practice_key(pad,&square,&attack_press),frame);
-    }else mp_stock_host_defense(host,guest,pad);
+    }else mp_stock_host_defense(host,guest,pad,focused);
     if(roster_network_controlled(1)) roster_step(1,guest,host,key,frame);
 }
 int practice_mp(void){return practice && (mp.unlimited&2);}
@@ -1666,7 +1668,7 @@ int practice_frame(void){
     if(custom) roster_step(0,host,cpu,practice_key(pad,&square,&attack_press),frame);
     else{
         if(!focused) host_defense.dash_pending=0;
-        mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0});
+        mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0},focused);
     }
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
