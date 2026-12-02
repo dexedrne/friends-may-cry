@@ -3527,27 +3527,51 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_fatal(g,"arena guard block and counter fixture side %d",side);
         if(!side){
             int previous_font=atomic_exchange(&font_ready,1);
+            int previous_hp=mp.hp,previous_level=mp.level,previous_ready=arena_guest_hp_ready;
+            int previous_guest=mp_guest,previous_practice=practice,previous_watch=arena_watch,previous_stage=challenge_stage;
             u8 panel[KH_MENU_TEXT_SIZE],expected[KH_MENU_TEXT_SIZE];
             arena_update_hud(g,219);
-            atomic_store(&arena_counter_hud,arena_counter[0].cue);
-            atomic_store(&pvp_clock_hud,((ArenaClockDisplay){.active=1,.seconds=42}));
-            encode_system_text(expected,"0:42");
+            ArenaCounterCue previous_counter=atomic_exchange(&arena_counter_hud,arena_counter[0].cue);
+            ArenaClockDisplay previous_clock=atomic_load(&pvp_clock_hud);
             ComboDummyHud previous_combo=atomic_exchange(&combo_dummy_hud,((ComboDummyHud){.hits=3,.damage=18}));
             unsigned previous_reset=atomic_exchange(&spar_reset_hud,RESET_NOTICE_SAVED);
-            for(int watch=0;watch<=1;watch++){
-                practice=arena_watch=watch;
+            unsigned previous_shadow=atomic_exchange(&shadow_counter_hud,SHADOW_READY|(SHADOW_LANDED<<2));
+            mp.hp=MP_HP_360;
+            arena_guest_hp_ready=1;
+            const char *modes[]={"Versus host","Versus guest","CPU match","Gauntlet"};
+            for(unsigned mode=0;mode<sizeof modes/sizeof *modes;mode++){
+                mp_guest=mode==1;
+                arena_watch=mode==2;
+                challenge_stage=mode==3;
+                practice=arena_watch || challenge_stage;
+                mp.level=arena_watch?MP_PVP_SPAR:MP_COMBO_DUMMY;
+                ArenaHpBar bar;
+                if(!kh_arena_player_hp(g,&bar) || bar.guest!=mp_guest || bar.hp[0]!=4 || bar.hp[1]!=7 ||
+                   bar.max_hp[0]!=(challenge_stage?20:360) || bar.max_hp[1]!=(challenge_stage?24:360))
+                    kh_fatal(g,"%s HUD lost the live HP gauges",modes[mode]);
+                atomic_store(&pvp_clock_hud,((ArenaClockDisplay){0}));
+                if(kh_arena_hud_text(panel))
+                    kh_fatal(g,"%s HUD must hide stale Practice feedback when the clock is inactive",modes[mode]);
+                atomic_store(&pvp_clock_hud,((ArenaClockDisplay){.active=1,.seconds=42,.round=1,
+                             .total=challenge_stage?CHALLENGE_FIGHTS:1,.ladder=challenge_stage}));
+                encode_system_text(expected,challenge_stage?"Fight 1/3   0:42":"0:42");
                 if(kh_arena_hud_text(panel)!=KH_ARENA_HUD_NOTICE || strcmp((const char *)panel,(const char *)expected))
-                    kh_fatal(g,"Arena match HUD must hide stale Practice feedback and show the clock, watch=%d",watch);
-                atomic_store(&shadow_counter_hud,SHADOW_READY|(SHADOW_LANDED<<2));
-                if(kh_arena_hud_text(panel)!=KH_ARENA_HUD_NOTICE || strcmp((const char *)panel,(const char *)expected))
-                    kh_fatal(g,"Arena match HUD must keep Shadow Counter out of the clock text, watch=%d",watch);
-                atomic_store(&shadow_counter_hud,0);
+                    kh_fatal(g,"%s HUD must hide stale Practice feedback and show the clock",modes[mode]);
             }
-            practice=arena_watch=0;
+            mp_guest=previous_guest;
+            practice=previous_practice;
+            arena_watch=previous_watch;
+            challenge_stage=previous_stage;
+            arena_guest_hp_ready=previous_ready;
+            mp.hp=previous_hp;
+            mp.level=previous_level;
             atomic_store(&combo_dummy_hud,previous_combo);
             atomic_store(&spar_reset_hud,previous_reset);
-            atomic_store(&pvp_clock_hud,((ArenaClockDisplay){0}));
+            atomic_store(&shadow_counter_hud,previous_shadow);
+            atomic_store(&arena_counter_hud,previous_counter);
+            atomic_store(&pvp_clock_hud,previous_clock);
             atomic_store(&font_ready,previous_font);
+            fprintf(stderr,"match HUD fixture verified HP gauges and isolated Practice feedback in Versus, CPU matches and Gauntlet\n");
         }
         arena_guard[side].until=308;
         if(arena_damage(g,attacker,victim,0,3,308)!=3)
