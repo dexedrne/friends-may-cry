@@ -78,9 +78,11 @@ This is a Steam PC preview. Windows gameplay and live multiplayer still need a h
 
 ### Try Network Versus on a LAN
 
-1. On one PC with Python 3, copy `relay.py` from the playtest ZIP or download [relay.py](https://raw.githubusercontent.com/dexedrne/friends-may-cry/main/pc/net/relay.py). Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
+1. On one PC with Python 3, copy `relay.py` from the playtest ZIP, or open [relay.py](pc/net/relay.py) in this source tree and choose **Download raw file**. Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
 2. On **each** PC, close the game and Mods Manager. In PowerShell, set `$env:KHNMC_COOP_RELAY = "192.168.1.40"` using the same address. Launch Mods Manager from that PowerShell window so the game inherits the setting. Build and run the mod.
 3. On the host, open **Arena → Network Versus**, choose a fighter and rules, then **Host / Join → Host arena**. Share the 16-digit invite. The second player chooses a fighter, opens **Join by code**, and enters the invite. Choose **Enter arena** on both PCs.
+
+The current source relay can recover when either player’s UDP port changes during a match. Keep both games running with the same IP addresses and invite. The relay accepts the new port after two seconds without packets from the old one. If an IP address changes, start a new lobby and share its invite.
 
 ### OpenKH 0.1.5
 
