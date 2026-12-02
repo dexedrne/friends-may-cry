@@ -200,6 +200,7 @@ static int network_roster_active(void){
 }
 static unsigned practice_dummy_jump_frame;
 #include "practice_roster.inc"
+static struct roster_input network_host_input;
 #endif
 static unsigned char mp_old_row[96],mp_old_blade_names[64];
 static uintptr_t mp_blade_row;
@@ -295,6 +296,9 @@ void mp_pc_round(unsigned long long now){
     mp_seen_field=1;
     if(!mp_until){
         mp_reset_host_defense();
+#ifdef _WIN32
+        network_host_input=(struct roster_input){0};
+#endif
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
         combat_tick=1;
         once_more_tick[0]=once_more_tick[1]=0;
@@ -424,6 +428,9 @@ void mp_round_clock(unsigned long long now,int ready){
         host_defense.guard=host_defense.reversal=0;
         host_defense.dash_frames=host_defense.dash_pending=0;
         host_defense.square_held=1;
+#ifdef _WIN32
+        if(!practice && mp_until && roster_network_controlled(0)) roster_suspend_input(&network_host_input);
+#endif
         guard_window=reversal_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
         return;
@@ -1532,7 +1539,6 @@ static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD 
 }
 void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     static u64 frame;
-    static int square,attack_press;
     if(!network_roster_active() || !host || !guest) return;
     ++frame;
     XINPUT_GAMEPAD pad={0};
@@ -1541,8 +1547,8 @@ void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     else host_defense.dash_pending=0;
     if(roster_network_controlled(0)){
         if(host_defense.actor) mp_reset_host_defense();
-        if(roster[0].actor!=host) square=attack_press=0;
-        roster_step(0,host,guest,practice_key(pad,&square,&attack_press),frame);
+        if(roster[0].actor!=host) network_host_input.square=network_host_input.attack_press=0;
+        roster_step(0,host,guest,roster_input_key(pad,&network_host_input,focused),frame);
     }else mp_stock_host_defense(host,guest,pad,focused);
     if(roster_network_controlled(1)) roster_step(1,guest,host,key,frame);
 }
@@ -1581,7 +1587,7 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
 }
 int practice_frame(void){
     static unsigned frame,previous,blocked_buttons;
-    static int square,attack_press;
+    static struct roster_input input;
     if(!practice)return 0;
     if(mp_departure || mp_outcome)return 1;
     unsigned long long now=GetTickCount64();
@@ -1617,7 +1623,8 @@ int practice_frame(void){
         }
     }
     if(!mp_until){
-        blocked_buttons=0; square=attack_press=0;
+        blocked_buttons=0;
+        input=(struct roster_input){0};
         if(mp.fighter==2) look_refresh_weapon();
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
@@ -1665,7 +1672,7 @@ int practice_frame(void){
     if(mp_outcome)return 1;
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
-    if(custom) roster_step(0,host,cpu,practice_key(pad,&square,&attack_press),frame);
+    if(custom) roster_step(0,host,cpu,roster_input_key(pad,&input,focused),frame);
     else{
         if(!focused) host_defense.dash_pending=0;
         mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0},focused);

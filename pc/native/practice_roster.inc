@@ -108,6 +108,22 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     else *square=action;
     return action;
 }
+struct roster_input {
+    unsigned blocked;
+    int square,attack_press;
+};
+static void roster_suspend_input(struct roster_input *input){
+    input->blocked=XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y;
+    roster[0].queued_attack=0;
+}
+static int roster_input_key(XINPUT_GAMEPAD pad,struct roster_input *input,int focused){
+    if(!focused){
+        roster_suspend_input(input);
+        return '.';
+    }
+    pad.wButtons=practice_reset_buttons(pad.wButtons,0,&input->blocked);
+    return practice_key(pad,&input->square,&input->attack_press);
+}
 int practice_player_windup(u64 actor){
     float phase=roster_float(actor+0x19c);
     unsigned motion=rd32(actor+0x184);

@@ -180,9 +180,41 @@ static void test_guest_resume_buttons(void){
     assert(guest_command(&queue,0,'.')=='.');
 }
 
+static void test_roster_resume_buttons(void){
+    const struct { unsigned buttons,lt,rt; int key; } presses[]={
+        {0x2000,0,0,'F'}, {0x2000,255,0,'H'}, {0x2000,0,255,'U'},
+        {0x1000,0,0,'J'}, {0x4000,0,0,'G'}, {0x4000,0,255,'V'},
+        {0x8000,0,0,'T'}, {0x8000,0,255,'L'}
+    };
+    for(int focus_loss=0;focus_loss<2;focus_loss++){
+        for(unsigned i=0;i<sizeof presses/sizeof *presses;i++){
+            struct roster_input input={0};
+            XINPUT_GAMEPAD pad={.wButtons=presses[i].buttons,.bLeftTrigger=presses[i].lt,.bRightTrigger=presses[i].rt};
+            roster[0].queued_attack=1;
+            if(focus_loss) assert(roster_input_key(pad,&input,0)=='.');
+            else roster_suspend_input(&input);
+            assert(!roster[0].queued_attack);
+            assert(roster_input_key(pad,&input,1)=='.'); /* First held during the pause. */
+            pad.sThumbLX=16000;
+            assert(roster_input_key(pad,&input,1)=='D');
+            pad.sThumbLX=0;
+            assert(roster_input_key((XINPUT_GAMEPAD){0},&input,1)=='.');
+            assert(roster_input_key(pad,&input,1)==presses[i].key);
+        }
+    }
+    struct roster_input input={0};
+    XINPUT_GAMEPAD pad={.wButtons=0x4000,.sThumbLX=16000};
+    assert(roster_input_key(pad,&input,1)=='E');
+    roster_suspend_input(&input);
+    assert(roster_input_key(pad,&input,1)=='D');
+    pad.wButtons=XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_X;
+    assert(roster_input_key(pad,&input,1)=='J'); /* Released Cross can jump while Square stays held. */
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
+    test_roster_resume_buttons();
     unsigned char player[0x700]={0},opponent[0x700]={0};
     uintptr_t a=(uintptr_t)player,b=(uintptr_t)opponent;
     float delta[3]={0,7,0};
