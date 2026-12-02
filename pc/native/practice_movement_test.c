@@ -23,6 +23,11 @@ static u64 airborne(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;ret
 static u64 reset_actors[2];
 static int capture_reset_facing;
 static float reset_facing[2];
+static int launch_calls,jump_motion;
+void mp_start_jump(uintptr_t actor,int action,float height){
+    assert(actor==reset_actors[1] && action==1 && height==140.f);
+    ++launch_calls;
+}
 static void face(u64 actor,float yaw){
     assert(actor && isfinite(yaw));
     if(capture_reset_facing) reset_facing[actor==reset_actors[1]]=yaw;
@@ -100,8 +105,9 @@ static u64 sync_position(u64 actor,u64 pos,u64 c,u64 d){
 }
 static void play(u64 motion,int bank,float start,float blend){
     assert(motion && !start && !blend);
+    if(launch_calls && motion==reset_actors[1]+0x158) jump_motion=bank;
     if(!bank){assert(reset_steps[actor_index(motion-0x158)]++==2);}
-    else assert(bank>=1024);
+    else assert(bank>=1024 || (launch_calls && bank==3));
 }
 unsigned char *rmc_site(unsigned id){
     if(id==0x3ba9a0)return (void *)airborne;
@@ -639,7 +645,7 @@ int main(void){
     roster_set(a+0x674,0);
     roster_set(b+0x670,490);
     roster_set(b+0x678,100);
-    practice_place_attempt(a,b);
+    practice_place_attempt(a,b,1);
     assert(roster_float(a+0x670)==0 && roster_float(b+0x670)==330 && practice_dummy_anchor[0]==330);
     assert(roster_float(a+0x674)==12 && roster_float(b+0x678)==-75 && practice_dummy_anchor[1]==-75);
     capture_reset_facing=1;
@@ -666,8 +672,33 @@ int main(void){
     practice_toggle_reset_mark(a,b);
     assert(!practice_reset_mark.saved && practice_dummy_anchor[0]==330 && roster_float(b+0x670)==330);
     arena_positions[1][0]=110;
-    practice_place_attempt(a,b);
+    practice_place_attempt(a,b,0);
     assert(roster_float(b+0x670)==110 && practice_dummy_anchor[0]==110);
+    arena_positions[0][1]=20;
+    practice_place_attempt(a,b,1);
+    assert(roster_float(b+0x670)==92 && practice_dummy_anchor[0]==92);
+    assert(roster_float(b+0x674)==20 && arena_positions[1][1]==0);
+    assert(arena_positions[1][0]==110);
+    assert(practice_air_reset_fighter(0) && practice_air_reset_fighter(1) && practice_air_reset_fighter(2));
+    assert(practice_air_reset_fighter(MP_LARXENE));
+    assert(practice_air_reset_fighter(MP_RIKU) && practice_air_reset_fighter(MP_SORA) && practice_air_reset_fighter(MP_KAIRI));
+    assert(!practice_air_reset_fighter(3) && !practice_air_reset_fighter(-1));
+    roster[1].shared_riku=0;
+    practice_launch_dummy(b,100);
+    assert(launch_calls==1 && jump_motion==3);
+    roster[1].shared_riku=1;
+    practice_launch_dummy(b,101);
+    assert(launch_calls==2 && jump_motion==1024+R_JUMP);
+    assert(roster[1].actor==b && roster[1].bank==R_JUMP && roster[1].start==101);
+    mp.level=0;
+    roster_picks[1]=MP_RIKU;
+    roster[1].actor=0;
+    practice_reset_mark.saved=1;
+    capture_reset_facing=1;
+    roster_step(1,b,a,'.',150);
+    capture_reset_facing=0;
+    assert(roster[1].bank==R_IDLE && reset_facing[1]==-0.75f);
+    practice_reset_mark.saved=0;
     wr32(b+0x18c,0x40);
     practice_toggle_reset_mark(a,b);
     assert(!practice_reset_mark.saved);

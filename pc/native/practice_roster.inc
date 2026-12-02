@@ -54,6 +54,12 @@ static int roster_load(int side,int pick){
 }
 static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
 static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
+static int practice_airborne(u64 actor){
+    return (rd32(actor+0x18c)&0x40) || (u8)call4(0x3ba9a0,actor,0,0,0);
+}
+static int practice_air_reset_fighter(int fighter){
+    return (unsigned)fighter<3 || fighter==MP_RIKU || fighter==MP_LARXENE || fighter==MP_KAIRI || fighter==MP_SORA;
+}
 static void practice_toggle_reset_mark(u64 player,u64 dummy){
     if(practice_reset_mark.saved){
         practice_reset_mark.saved=0;
@@ -62,7 +68,7 @@ static void practice_toggle_reset_mark(u64 player,u64 dummy){
     const u64 actors[]={player,dummy};
     for(int side=0;side<2;side++){
         u64 actor=actors[side];
-        if((rd32(actor+0x18c)&0x40) || (u8)call4(0x3ba9a0,actor,0,0,0)) return;
+        if(practice_airborne(actor)) return;
         memcpy(practice_reset_mark.positions[side],(void *)(actor+0x670),12);
         for(int axis=0;axis<3;axis++)
             if(!isfinite(practice_reset_mark.positions[side][axis])) return;
@@ -71,13 +77,21 @@ static void practice_toggle_reset_mark(u64 player,u64 dummy){
     }
     practice_reset_mark.saved=1;
 }
-static void practice_place_attempt(u64 player,u64 dummy){
+static void practice_place_attempt(u64 player,u64 dummy,int air_reset){
+    float air_positions[2][3];
     const float (*positions)[3]=practice_reset_mark.saved?practice_reset_mark.positions:arena_positions;
+    if(air_reset && !practice_reset_mark.saved){
+        memcpy(air_positions,arena_positions,sizeof air_positions);
+        air_positions[1][1]=air_positions[0][1];
+        practice_set_gap(air_positions,92.f);
+        positions=air_positions;
+    }
     memcpy((void *)(player+0x670),positions[0],12);
     memcpy((void *)(dummy+0x670),positions[1],12);
     practice_dummy_anchor[0]=positions[1][0];
     practice_dummy_anchor[1]=positions[1][2];
 }
+void mp_start_jump(uintptr_t actor,int action,float height);
 static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
@@ -195,6 +209,15 @@ static void roster_motion(RFighter *f,int bank,u64 frame){
     f->bank=bank; f->start=frame;f->hit=0;f->blocked=0;f->dagger_followup=0;
     f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
                     (bank==R_IDLE || bank==R_RUN)?0:f->duration[bank]);
+}
+static void practice_launch_dummy(u64 dummy,u64 frame){
+    mp_start_jump(dummy,1,140.f);
+    RFighter *f=&roster[1];
+    if(f->shared_riku){
+        f->actor=dummy;
+        f->hurt_until=0;
+        roster_motion(f,R_JUMP,frame);
+    }else ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(dummy+0x158,3,0.f,0.f);
 }
 static int roster_blocks(RFighter *f){
     if(f->bank!=R_GUARD || f->step_frame>=f->guard_until) return 0;
@@ -314,7 +337,9 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
                 f->reversal_path=arena_reversal_path(roster_float(actor+0x670),roster_float(actor+0x678),yaw);
                 f->next_reversal=frame+ARENA_REVERSAL_REARM;
             }
-            roster_face(actor,other);roster_motion(f,bank,frame);
+            if(side!=1 || !practice || mp.level || bank!=R_IDLE || !practice_reset_mark.saved)
+                roster_face(actor,other);
+            roster_motion(f,bank,frame);
             f->dagger_followup=linked && roster_picks[side]==MP_LARXENE;
             if(f->reversing) f->until=frame+ARENA_REVERSAL_FRAMES;
         }

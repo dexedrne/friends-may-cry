@@ -891,9 +891,9 @@ static void test_four_rows(void) {
     assert(practice_cpu_input(3,-240,111,0,45,1)=='A');
     assert(practice_cpu_input(3,0,0,520,45,0)=='W');
     assert(practice_cpu_input(3,0,0,1201,45,1)=='W');
-    practice_set_gap(positions,0);
+    practice_set_gap(positions,150.f);
     assert(positions[1][0]==100.f && positions[1][2]==140.f && positions[1][1]==9.f);
-    practice_set_gap(positions,1);
+    practice_set_gap(positions,520.f);
     assert(fabsf(positions[1][0]-322.f)<0.001f && fabsf(positions[1][2]-436.f)<0.001f);
     assert(mp_back() && mp_back() && mp.screen==MP_VERSUS);
     select_row(1);

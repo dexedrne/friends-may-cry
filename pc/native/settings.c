@@ -198,6 +198,7 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 static int network_roster_active(void){
     return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !round_paused_at && !mp_outcome;
 }
+static unsigned practice_dummy_jump_frame;
 #include "practice_roster.inc"
 #endif
 static unsigned char mp_old_row[96],mp_old_blade_names[64];
@@ -613,6 +614,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         practice_dummy_pinned=0;
 #ifdef _WIN32
         roster[1].actor=0;
+        practice_dummy_jump_frame=0;
 #endif
     }
     if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=arena_hp_after_hit(mp_life[i],damage,once_more);
@@ -1472,6 +1474,7 @@ static void mp_cleanup(void){
     pc_session=mp_seen_field=pc_arena=mp_outcome=mp_notice=mp_departure=0;
 #ifdef _WIN32
     practice_reset_mark.saved=0;
+    practice_dummy_jump_frame=0;
     extern void coop_menu_close(void);
     coop_menu_close();
 #endif
@@ -1601,9 +1604,15 @@ int practice_frame(void){
         if(custom) reset=pad.wButtons&0x80;
     }
     int reset_now=practice_reset || (reset && !previous);
-    if(reset_now && !practice_reset && mp_until && !mp.level && pad.bLeftTrigger>=128){
-        if(focused) practice_toggle_reset_mark(host,cpu);
-        reset_now=0;
+    int air_reset=0;
+    if(reset_now && !practice_reset && mp_until && !mp.level){
+        if(pad.bLeftTrigger>=128){
+            if(focused) practice_toggle_reset_mark(host,cpu);
+            reset_now=0;
+        }else if((pad.wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER) &&
+                 practice_air_reset_fighter(mp.fighter) && practice_air_reset_fighter(mp.cpu)){
+            air_reset=reset_now=focused;
+        }
     }
     if(!mp_until){
         blocked_buttons=0; square=attack_press=0;
@@ -1615,18 +1624,19 @@ int practice_frame(void){
                 memcpy(arena_positions[0],(void *)(host+0x670),12);
                 memcpy(arena_positions[1],(void *)(cpu+0x670),12);
             }
-            if(!mp.level) practice_set_gap(arena_positions,mp.practice_gap);
+            if(!mp.level) practice_set_gap(arena_positions,mp.practice_gap?520.f:150.f);
         }
     }
     if(reset_now || (!mp_until && (!mp.level || mp_places[mp.arena]==0x0802))){
-        practice_place_attempt(host,cpu);
+        practice_place_attempt(host,cpu,air_reset);
         if(!practice_reset_mark.saved && mp_places[mp.arena]==0x0802){
             roster_face(host,cpu);
             roster_face(cpu,host);
         }
     }
     if(reset_now){
-        practice_dummy_pinned=!mp.level;
+        practice_dummy_pinned=!mp.level && (!air_reset || practice_reset_mark.saved);
+        practice_dummy_jump_frame=air_reset && mp_is_boss(mp.cpu)?frame:0;
         if(mp_until){
             mp_life[0]=mp_life[1]=PRACTICE_HP;
             if(mp.level && mp.practice_time) mp_until=now+1000ULL*mp_seconds[mp.practice_time-1];
@@ -1662,11 +1672,21 @@ int practice_frame(void){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
         roster_set(cpu+0x670,practice_dummy_anchor[0]);
         roster_set(cpu+0x678,practice_dummy_anchor[1]);
+    }
+    /* Give the engine a frame to enter the jump action before checking for landing. */
+    int dummy_landed=practice_dummy_jump_frame && frame-practice_dummy_jump_frame>1 && !practice_airborne(cpu);
+    if(dummy_landed){
+        practice_dummy_jump_frame=0;
+        roster[1].actor=0;
+    }
+    if(!mp.level && !practice_dummy_jump_frame && (practice_dummy_pinned || dummy_landed)){
         roster_step(1,cpu,host,'.',frame);
+        if(!practice_dummy_pinned) roster[1].actor=0;
     }
     if(mp.level && roster[1].shared_riku)
         roster_step(1,cpu,host,riku_spar_input(mp.level,cpu,host,frame),frame);
     if(!mp_is_boss(mp.cpu)) practice_companion(host,cpu,mp.level,new_attempt);
+    if(air_reset) practice_launch_dummy(cpu,frame);
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
     arena_gauge(sheet,mp_life[0],PRACTICE_HP);
     arena_gauge(other,mp_life[1],PRACTICE_HP);

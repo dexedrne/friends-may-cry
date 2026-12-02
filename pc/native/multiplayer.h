@@ -75,12 +75,12 @@ static inline int mp_riku_practice_models_ready(void){
     return (mp.fighter!=MP_RIKU || mp_riku_practice_look_ready(0)) &&
            (mp.cpu!=MP_RIKU || mp_riku_practice_look_ready(1));
 }
-static inline void practice_set_gap(float positions[2][3], int dash_range){
+static inline void practice_set_gap(float positions[2][3],float gap){
     float *player=positions[0], *dummy=positions[1];
     float dx=dummy[0]-player[0], dz=dummy[2]-player[2];
     float length=hypotf(dx,dz);
     if(length==0) return;
-    float scale=(dash_range?520.f:150.f)/length;
+    float scale=gap/length;
     dummy[0]=player[0]+dx*scale;
     dummy[2]=player[2]+dz*scale;
 }

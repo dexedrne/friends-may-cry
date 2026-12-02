@@ -151,7 +151,7 @@ static void duel_team(uintptr_t actor){
     }
     wr32(actor+0x4dc,2);
 }
-static void guest_jump(uintptr_t actor,int action,float height){
+void mp_start_jump(uintptr_t actor,int action,float height){
     ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,height);
     call4(0x3b4da0,actor,action,0,0);
 }
@@ -177,7 +177,7 @@ static void sora_guest_input(uintptr_t host,uintptr_t actor,int attack){
     float dx=to[0]-from[0],dz=to[2]-from[2];
     if(isfinite(dx) && isfinite(dz) && (dx || dz))
         ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
-    if(air) guest_jump(actor,1,SORA_AIR_STRIKE_LIFT);
+    if(air) mp_start_jump(actor,1,SORA_AIR_STRIKE_LIFT);
     ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,next,0.f,0.f);
     sora_guest_repeated_opener=link.repeated_opener;
     queued_attack=0;
@@ -235,7 +235,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     if(key=='J' && arena && !cpu_aerial){
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
-        guest_jump(actor,sora?1:0x14,sora?SORA_JUMP_HEIGHT:140.f);
+        mp_start_jump(actor,sora?1:0x14,sora?SORA_JUMP_HEIGHT:140.f);
         if(!sora) ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
