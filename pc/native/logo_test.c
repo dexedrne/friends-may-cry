@@ -145,12 +145,18 @@ static void write_screens(const char *path, int bad)
 }
 int main(int argc,char **argv)
 {
-    if(getenv("RMC_EDITION_TEST")){
+    if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
         resident_friends=1;
         packs[3]=1;
         assert(title_screen()==(RMC_ROXAS_ONLY?0:3));
         for(int i=0;i<4;i++) assert(title_screen_select(i)==(!RMC_ROXAS_ONLY || i==0));
-        puts("Resident four-screen artwork and title selection passed");
+        if(RMC_ROXAS_ONLY){
+            assert(title_screen_cycle()==0);
+            hide=0; logo_plan(); assert(!credit_hooks);
+            hide=1; logo_plan(); assert(credit_hooks==1);
+            test_credit();
+            puts("Roxas-only title selection and credits passed");
+        }else puts("Resident four-screen artwork and title selection passed");
         return 0;
     }
 

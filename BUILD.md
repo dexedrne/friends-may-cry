@@ -29,7 +29,10 @@ For the combined patch fixture, extract `dll/rmc.ini` from the matching OpenKH p
 
 ```sh
 make -C pc/native EDITION=friends KH_EXE=/path/to/kh2fm.exe all test
+make -C pc/native EDITION=roxas KH_EXE=/path/to/kh2fm.exe all test
 ```
+
+Both editions run the shared Windows combat fixtures. The menu, title, and look fixtures check the features available in the selected edition.
 
 In a Windows Combo Dummy build from current source, hold **LT** and press **R3** while both fighters are grounded to save their positions and facing. Press **R3** by itself to reset to that mark. Hold **LT** and press **R3** again to clear the mark and return to the chosen start gap on the next reset. Leaving Combo Dummy clears the mark.
 

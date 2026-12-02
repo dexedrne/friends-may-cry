@@ -1231,6 +1231,51 @@ static void test_four_rows(void) {
     puts("RC4 CHEATS/GUIDE routes, swapped save-list actions/hints, title/select/back sound IDs 8/2/3 and stock Home actions passed");
     mapped=0;
 }
+static void roxas_menu_path(void) {
+    active = active_list = (u64)menu;
+    wr64(active + 0x28, (u64)slots);
+    orig_build = native_build;
+    orig_open = native_open;
+    int prior_hd_install = hd_installed;
+    hd_installed = 1;
+    unsigned char expected[32];
+    menu_encode(expected, "Roxas costume");
+    for (int native_rows = 2; native_rows <= 3; ++native_rows) {
+        original_rows = native_rows;
+        assert(open_menu(1, 0, 0, 0) == 7 && page == STOCK && !standalone);
+        assert(built_rows == 4 - native_rows && select_row(native_rows - 1) == native_rows - 1);
+        u64 costume_widget = (u64)widgets[native_rows] + 0x1f8;
+        assert(!strcmp((char *)rd64(costume_widget), (char *)expected));
+        assert(select_row(native_rows) == -1 && page == ROXAS_COSTUME && rd16(active + 4) == 3);
+        appearance = 0;
+        requested = -1;
+        point = 0;
+        feedback = NULL;
+        assert(select_row(1) == -1 && requested == -1 && appearance == 0 &&
+               feedback && !strcmp(feedback, "Left save point"));
+        point = 1;
+        assert(select_row(1) == -1 && requested == 4 && appearance == 4);
+        assert(select_row(-2) == -1 && page == STOCK && rd64(costume_widget) == saved[native_rows]);
+    }
+    opening = 1;
+    assert(open_menu(1, 0, 0, 0) == 7 && standalone && page == HOME);
+    assert(select_row(0) == -1 && page == ROXAS_COSTUME);
+    point = 0;
+    requested = -1;
+    appearance = 0;
+    assert(select_row(1) == -1 && requested == 4 && appearance == 4);
+    assert(select_row(0) == -1 && requested == 0 && appearance == 0);
+    assert(select_row(2) == -1 && page == HOME);
+    assert(select_row(1) == -1 && page == CHEATS);
+    int initial_drive = rmc_int("cheats", "cheat_infinite_drive");
+    fail_write = 1;
+    assert(select_row(2) == -1 && feedback && rmc_int("cheats", "cheat_infinite_drive") == initial_drive);
+    fail_write = 0;
+    assert(select_row(2) == -1 && !feedback && rmc_int("cheats", "cheat_infinite_drive") == !initial_drive);
+    rmc_config_publish("cheats", "cheat_infinite_drive", initial_drive);
+    hd_installed = prior_hd_install;
+    puts("Roxas costume and return paths passed with both save-menu layouts and in standalone Settings");
+}
 static void menu_path(void) {
     active = (u64)menu;
     wr64(active + 0x28, (u64)slots);
@@ -1493,6 +1538,7 @@ static void test_tutorial(void) {
     wr16((u64)enemy, 135);
     wr16((u64)enemy + 4, 151);
     wr16((u64)level, 11);
+    rmc_config_publish("gameplay", "tutorial_fight", 0);
     assert(tutorial((u64)args, 0, 0, 0) == 42 && rd32((u64)status) == 2);
     rmc_config_publish("gameplay", "tutorial_fight", 1);
     assert(tutorial((u64)args, 0, 0, 0) == 42 && rd32((u64)status) == 17 && rd32((u64)status + 4) == 17);
@@ -1812,6 +1858,7 @@ int main(void) {
             assert(rd16(active+4)==1);
             enter(GAMEPLAY,0);
             assert(rd16(active+4)==3);
+            roxas_menu_path();
         } else {
             assert(page==NETWORK);
             select_row(2);
@@ -1827,7 +1874,10 @@ int main(void) {
     }
     test_gauntlet(0);
     test_gauntlet(1);
-    menu_path();
+    if(RMC_ROXAS_ONLY){
+        roxas_menu_path();
+        test_four_rows();
+    }else menu_path();
     test_names();
     test_tutorial();
     test_camp_draw();
@@ -1835,7 +1885,9 @@ int main(void) {
     test_critical_round();
     test_station_versus();
     test_axel_weapon_modes();
-    puts("Native settings routes, field and save-point pickers, persistence errors, message control codes and tutorial HP "
-         "passed");
-    puts("Axel: the Character page's fourth row, its Keyblade / Chakrams switch, the title artwork rule and the name in texts passed");
+    if(RMC_ROXAS_ONLY) puts("Roxas settings routes, shared combat, message control codes and tutorial HP passed");
+    else {
+        puts("Native settings routes, field and save-point pickers, persistence errors, message control codes and tutorial HP passed");
+        puts("Axel: the Character page's fourth row, its Keyblade / Chakrams switch, the title artwork rule and the name in texts passed");
+    }
 }

@@ -284,6 +284,18 @@ static void test_blades(void) {
     wr64((u64)field_actor+0xd60,(u64)instances[0]);
     wr32((u64)field_actor+8,0x80000002);wr16((u64)blade_entry+0x4e,1);
     wr64(data_at(0x2ae5a38),(u64)blade_table);
+    if(RMC_ROXAS_ONLY){
+        for(int start=1;start<=3;start++){
+            saved_look=start;
+            wr16(hand,41);
+            look_reset(); look_blades_new(); grants=0;
+            look_frame(); look_frame();
+            assert(look_current()==0 && rd16(hand)==41 && !grants && !bag[33]);
+            assert(look_request(start,0) && look_current()==0 && rd16(hand)==41);
+        }
+        puts("Roxas-only Keyblade remains equipped after loading unavailable Friends appearances");
+        return;
+    }
     for(int start=1;start<=3;start++) {
         saved_look=start; look_reset(); look_blades_new(); grants=0;
         look_frame(); look_frame();
@@ -776,8 +788,18 @@ static void test_heap_gate(void) {
     look_reset();finishing=gauge_pending=0;test_allocator=0;built=0;destroyed=0;
     for (int i=0;i<4;i++) wr64((u64)models[i],(u64)vtable);
 }
+static void test_bar_header(void) {
+    u8 bar[64]={0};
+    memcpy(bar,"BAR\1",4);wr32((u64)bar+4,2);
+    wr16((u64)bar+16,4);wr32((u64)bar+24,48);wr32((u64)bar+28,8);
+    wr16((u64)bar+32,7);wr32((u64)bar+40,56);wr32((u64)bar+44,8);
+    assert(valid_bar((u64)bar,sizeof bar,0) && !valid_bar((u64)bar,sizeof bar,1));
+    wr32((u64)bar+24,UINT32_MAX);
+    assert(!valid_bar((u64)bar,sizeof bar,0));
+}
 int main(int argc,char **argv) {
-    if(getenv("RMC_EDITION_TEST")){
+    if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
+        if(RMC_ROXAS_ONLY && argc==1) test_bar_header();
         memset(ready,1,sizeof ready);
         for(int i=0;i<LOOKS;i++){
             saved_look=i;
@@ -805,13 +827,7 @@ int main(int argc,char **argv) {
         puts("all installed model, face, DDS and SCD pack headers passed");
         puts(inspect_pack(3) ? "the installed Axel pack's headers passed" : "no complete Axel pack installed: the look is not offered");
     }
-    u8 bar[64]={0};
-    memcpy(bar,"BAR\1",4);wr32((u64)bar+4,2);
-    wr16((u64)bar+16,4);wr32((u64)bar+24,48);wr32((u64)bar+28,8);
-    wr16((u64)bar+32,7);wr32((u64)bar+40,56);wr32((u64)bar+44,8);
-    assert(valid_bar((u64)bar,sizeof bar,0) && !valid_bar((u64)bar,sizeof bar,1));
-    wr32((u64)bar+24,UINT32_MAX);
-    assert(!valid_bar((u64)bar,sizeof bar,0));
+    test_bar_header();
     look_plan();
     note_off=1;
     test_heap_gate();
