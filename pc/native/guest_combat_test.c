@@ -136,10 +136,22 @@ int main(void){
     input('F');
     assert(attacks==4 && !strcmp(last_action,"atk_combo_g"));
 
+    for(int i=0;i<60;i++) input('.');
+    memcpy(guest_data+0x670,&start_distance,sizeof start_distance);
+    memcpy(guest_data+0x674,(float[]){-80.f},sizeof(float));
+    wr32(guest+0x18c,0x40);
+    input('F');
+    assert(!dash_frames && attacks==5 && !strcmp(last_action,"atk_combo_a"));
+    input('H');
+    assert(dash_frames==GUEST_DASH_FRAMES && attacks==5 && !queued_attack);
+    wr32(guest+0x18c,0);
+    memcpy(guest_data+0x674,(float[]){0.f},sizeof(float));
+    memcpy(guest_data+0x670,&stop_distance,sizeof stop_distance);
+
     strcpy((char *)row+8,"MP_KAIRI_RTN");
     for(int i=0;i<45;i++) input('.');
     input('F');
-    assert(attacks==5 && !strcmp(last_action,"atk_combo_g"));
+    assert(attacks==6 && !strcmp(last_action,"atk_combo_g"));
     sora=1;
     strcpy((char *)row+8,"AR_SORA");
     wr64(guest+0x4a0,0);
@@ -178,7 +190,7 @@ int main(void){
     assert(jump_action==1 && jump_height==310.f && jumps==1 && last_motion==0);
     wr32(guest+0x18c,0x40);
     input('F');
-    assert(last_motion==724 && jump_action==1 && jump_height==16.f && jumps==2 && attacks==5);
+    assert(last_motion==724 && jump_action==1 && jump_height==16.f && jumps==2 && attacks==6);
     phase(22);
     input('.');
     input('F');
@@ -231,6 +243,16 @@ int main(void){
     memcpy(guest_data+0x670,&stop_distance,sizeof stop_distance);
     practice_companion(host,guest,2,0);
     assert(held=='F' && rd32(guest+0x184)==612);
+
+    sora=0;
+    strcpy((char *)row+8,"N_PO010_RTN");
+    wr64(guest+0x4a0,1);
+    wr32(guest+0x184,0);
+    memcpy(host_data+0x674,(float[]){-120.f},sizeof(float));
+    last_attack=host_tick-120;
+    practice_companion(host,guest,3,1);
+    assert(held=='J' && attacks==7 && !strcmp(last_action,"atk_combo_a") && !dash_frames);
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
+    puts("Guest aerial Attack, explicit Light Dash, and the Hard Practice aerial response passed.");
     return 0;
 }
