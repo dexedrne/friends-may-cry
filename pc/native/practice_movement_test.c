@@ -555,6 +555,20 @@ int main(void){
     assert(!roster_blocks(&roster[0]));
     roster_step(0,a,b,'G',1924);
     assert(roster_blocks(&roster[0]));
+    roster_set(a+0x670,0);
+    roster_set(b+0x670,330);
+    roster_set(a+0x674,0);
+    roster_set(b+0x674,0);
+    roster_set(a+0x678,0);
+    roster_set(b+0x678,0);
+    roster_step(0,a,b,'V',2000);
+    assert(roster[0].reversing);
+    roster_step(0,a,b,'H',2012);
+    assert(!roster[0].dash_until);
+    roster_step(0,a,b,'H',2023);
+    assert(!roster[0].dash_until);
+    roster_step(0,a,b,'H',2024);
+    assert(roster[0].dash_until>2024);
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
         wr32((uintptr_t)attacks[i]+8,0x100);

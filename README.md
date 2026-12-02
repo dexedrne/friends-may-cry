@@ -15,7 +15,7 @@ When hosting Windows Network Versus as Roxas, Xion, Axel, Kairi, or Sora, press 
 
 These fighters use the same Guard and Reversal controls in Windows Practice and Combo Dummy. On the first Steam XInput pad, hold L2 / LT and tap Circle / B for Light Dash in those modes or when hosting Versus. Release Circle, then press it again to attack. In the Versus guest seat, a plain airborne Attack starts the aerial combo at range.
 
-After a Reversal starts, Guard becomes available again at frame 24 in either Versus seat and in Practice, as long as the fighter can act. The Guard timer stops while Versus waits for the relay.
+After a Reversal starts, Guard and Light Dash become available again at frame 24 in either Versus seat and in Practice, as long as the fighter can act. The recovery timer stops while Versus waits for the relay.
 
 Xion’s close-range ground string links her opener and two-hit follow-up into the finisher.
 

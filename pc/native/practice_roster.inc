@@ -238,7 +238,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
             f->queued_attack=0;
         }
     }
-    int start_dash=key=='H' && frame>=f->until && frame>=f->next_dash;
+    int start_dash=key=='H' && frame>=f->until && frame>=f->next_dash && frame>=f->next_reversal;
     if(key=='F' || key=='G' || key=='V' || key=='E' || key=='J') f->dash_until=0;
     if(start_dash || frame<f->dash_until){
         float from[3],to[3];

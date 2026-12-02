@@ -551,10 +551,13 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0 && mp_life[1]==240);
     for(int frame=0;frame<12;frame++) mp_guest_guard_tick();
     assert(!mp_guest_reversal(1));
+    assert(!mp_guest_reversal_ready());
     assert(!mp_guest_guard(1));
     for(int frame=12;frame<23;frame++) mp_guest_guard_tick();
     assert(!mp_guest_guard(1));
+    assert(!mp_guest_reversal_ready());
     mp_guest_guard_tick();
+    assert(mp_guest_reversal_ready());
     assert(mp_guest_guard(1));
     for(int frame=1;frame<8;frame++) mp_guest_guard_tick();
     assert(mp_pc_hit(arena_host,(u64)status,0,30,0)==0 && mp_life[1]==240);
@@ -648,6 +651,16 @@ static void test_four_rows(void) {
     float dash_from[3]={0.f,0.f,0.f},dash_to[3]={330.f,0.f,0.f};
     memcpy((void *)(arena_host+0x670),dash_from,sizeof dash_from);
     memcpy((void *)(practice_cpu+0x670),dash_to,sizeof dash_to);
+    assert(mp_host_defense_sample(0x4000,255,0)=='V');
+    for(int frame=1;frame<=24;frame++){
+        mp_host_defense_sample(0,0,0);
+        if(frame<12) continue;
+        host_defense.dash_pending=1;
+        assert(mp_stock_dash_begin(arena_host,practice_cpu,0)==(frame==24));
+        assert(!host_defense.dash_pending);
+    }
+    mp_reset_host_defense();
+    host_defense.actor=arena_host;
     assert(mp_stock_dash_filter(0x2500,1)==0x2500); /* L1 shortcut */
     assert(mp_stock_dash_filter(0x2100,1)==0x2100); /* No press on L1 release */
     assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));

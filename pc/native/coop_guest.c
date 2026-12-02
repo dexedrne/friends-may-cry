@@ -41,7 +41,7 @@ int mp_pc_snapshot(unsigned,unsigned,unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_guest_guard_tick(void);
 void mp_release_guest_blade(void),mp_update_guest_blade(uintptr_t);
-int mp_guest_guard(int press),mp_guest_reversal(int press);
+int mp_guest_guard(int press),mp_guest_reversal(int press),mp_guest_reversal_ready(void);
 static struct arena_reversal_path reversal_path;
 void mp_round_clock(unsigned long long,int),mp_pc_lobby(int);
 void mp_pc_combat_tick(uintptr_t,uintptr_t);
@@ -240,7 +240,10 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         return;
     }
     int manual_dash=arena && key=='H';
-    if(manual_dash) queued_attack=0;
+    if(manual_dash){
+        queued_attack=0;
+        if(!mp_guest_reversal_ready()) return;
+    }
     if(sora && !manual_dash){
         /* Practice chooses its attack again each frame from the current spacing. */
         sora_guest_input(host,actor,network_guest?queued_attack:key=='F');

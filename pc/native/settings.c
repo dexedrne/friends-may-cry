@@ -59,6 +59,7 @@ int mp_guest_reversal(int press){
     }
     return reversal_window;
 }
+int mp_guest_reversal_ready(void){return !reversal_rearm;}
 void mp_guest_guard_tick(void){
     if(guard_window) --guard_window;
     if(guard_rearm) --guard_rearm;
@@ -137,7 +138,7 @@ static int mp_stock_dash_step(uintptr_t actor,uintptr_t target,float *x,float *z
 static inline int mp_stock_dash_begin(uintptr_t actor,uintptr_t target,int locked){
     int requested=host_defense.dash_pending;
     host_defense.dash_pending=0;
-    if(!requested || !target || locked || host_defense.guard || host_defense.reversal || host_defense.dash_rearm) return 0;
+    if(!requested || !target || locked || host_defense.guard || host_defense.reversal_rearm || host_defense.dash_rearm) return 0;
     float x,z;
     if(!mp_stock_dash_step(actor,target,&x,&z)) return 0;
     host_defense.dash_frames=GUEST_DASH_FRAMES;

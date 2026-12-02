@@ -24,6 +24,7 @@ int friends_network_mode;
 static unsigned attacks;
 static const char *last_action;
 static int guard, reversal, sora;
+static int reversal_rearming;
 static unsigned last_motion,jump_action,jumps;
 static float jump_height;
 static uint16_t room;
@@ -39,6 +40,7 @@ int mp_guest_guard(int press){
     return guard;
 }
 int mp_guest_reversal(int press){ if(press) reversal=1; return reversal; }
+int mp_guest_reversal_ready(void){ return !reversal_rearming; }
 void mp_guest_guard_tick(void){ ++defense_ticks; }
 int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
 
@@ -240,6 +242,10 @@ int main(void){
 
     float start_distance=330.f, stop_distance=110.f;
     memcpy(guest_data+0x670,&start_distance,sizeof start_distance);
+    reversal_rearming=1;
+    input('H');
+    assert(!dash_frames && !queued_attack);
+    reversal_rearming=0;
     input('H');
     assert(dash_frames==GUEST_DASH_FRAMES && !queued_attack);
     input('F');
@@ -252,8 +258,10 @@ int main(void){
 
     for(int i=0;i<60;i++) input('.');
     memcpy(guest_data+0x670,&start_distance,sizeof start_distance);
+    reversal_rearming=1;
     input('F');
     assert(dash_frames==GUEST_DASH_FRAMES && !queued_attack);
+    reversal_rearming=0;
     memcpy(guest_data+0x670,&stop_distance,sizeof stop_distance);
     for(int i=0;i<60;i++) input('.');
     assert(attacks==3);
