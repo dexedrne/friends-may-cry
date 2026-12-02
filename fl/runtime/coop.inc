@@ -140,12 +140,17 @@ static unsigned guest_action_code(int action){
     return key?GUEST_ACTION_FIRST+(unsigned)(key-guest_quick_actions):0;
 }
 
+static int guest_defense_press(int action){ return action=='G' || action=='V'; }
+
 static void guest_queue_press(int previous,int direction,int arena){
     if(previous==direction) return;
     if(arena && direction=='F') atomic_store(&guest_attack_pending,GUEST_ATTACK_TAP);
     else if(direction=='M') atomic_store(&guest_attack_pending,GUEST_BLIZZARD_TAP);
     else if(arena && direction=='U') atomic_store(&guest_attack_pending,GUEST_HOODED_SPECIAL_TAP);
-    else if(guest_action_code(direction)) atomic_store(&guest_action_pending,direction);
+    else if(guest_action_code(direction)){
+        if(arena && guest_defense_press(direction)) atomic_store(&guest_attack_pending,0);
+        atomic_store(&guest_action_pending,direction);
+    }
 }
 
 /* SetCameraFocus uses the camera director's actor slot at +0x50. */
@@ -1004,6 +1009,7 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
         int action=controlling?atomic_exchange(&guest_action_pending,0):0;
         int attack=controlling?atomic_exchange(&guest_attack_pending,0):0;
         if(retry_supported && controlling){
+            if(guest_defense_press(action)) retry[1].packet[30]=0;
             /* An Attack tap and a defensive input can retry independently. */
             unsigned presses[]={guest_action_code(action),attack};
             for(unsigned i=0;i<sizeof presses/sizeof *presses;i++){
@@ -1049,7 +1055,7 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
 }
 
 static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
-    static u32 net_ack,result_tick,action_seq,attack_seq;
+    static u32 net_ack,result_tick,action_seq,attack_seq,buffer_seq,defense_seq;
     static u16 sent_guest_mp;
     static u64 last_ack_frame,last_snapshot_at;
     if(mp_result>=ARENA_PEER_LOST || arena_result_peer_end) return 0;
@@ -1059,7 +1065,7 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
     if(net_member!=member || net_host!=host || net_place!=place){
         net_member=member; net_host=host; net_place=place;
         net_motion_support=0;
-        net_epoch++; net_seq=net_ack=result_tick=action_seq=attack_seq=0; coop_actor=0;
+        net_epoch++; net_seq=net_ack=result_tick=action_seq=attack_seq=buffer_seq=defense_seq=0; coop_actor=0;
         arena_peer_ack_at=0;
         last_ack_frame=frame;
         last_snapshot_at=0;
@@ -1139,11 +1145,12 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
         if(attack){
             if(arena && !before_recovery && !arena_guest_attack_needs_release && arena_deadline &&
                !arena_intro_frames && !mp_result && !arena_pause_at && mp_network_fighter(mp_peer) &&
-               mp_network_fighter(mp.fighter) && seq>attack_seq){
+               mp_network_fighter(mp.fighter) && seq>attack_seq && seq>defense_seq){
                 attack_seq=seq;
                 u64 observed=frame-age;
                 /* The held packet follows its tap in sequence, even when separate presses share an ack. */
                 if(age<ARENA_ATTACK_BUFFER_FRAMES && seq>duel_held_attack_seq){
+                    buffer_seq=seq;
                     duel_attack_until=observed+ARENA_ATTACK_BUFFER_FRAMES;
                     duel_buffered_attack=attack;
                     if(coop_trace) fprintf(stderr,"arena quick guest input=%c seq=%u frame=%llu\n",
@@ -1158,10 +1165,17 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
         if(quick){
             if(age<GUEST_ACTION_MAX_AGE && arena && !before_recovery && !arena_intro_frames && !mp_result &&
                !arena_pause_at && !(quick=='H' && arena_guest_attack_needs_release) && mp_network_fighter(mp_peer) &&
-               mp_network_fighter(mp.fighter) && seq>action_seq){
-                action_seq=seq;
-                action=quick;
-                if(coop_trace) fprintf(stderr,"arena quick guest input=%c seq=%u frame=%llu\n",action,seq,(unsigned long long)frame);
+               mp_network_fighter(mp.fighter)){
+                /* A reordered defense can retire an earlier attack without replaying its action. */
+                if(guest_defense_press(quick) && seq>defense_seq){
+                    defense_seq=seq;
+                    if(buffer_seq<defense_seq) duel_attack_until=0;
+                }
+                if(seq>action_seq){
+                    action_seq=seq;
+                    action=quick;
+                    if(coop_trace) fprintf(stderr,"arena quick guest input=%c seq=%u frame=%llu\n",action,seq,(unsigned long long)frame);
+                }
             }
             continue;
         }
@@ -1183,6 +1197,7 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
             else if(input!='E' && !scripted) action=input;
         }
     }
+    if(net_seq<defense_seq && (direction=='F' || direction=='H' || direction=='U')) direction='.';
     if(arena_peer_timed_out(g)) return 0;
     if(arena_result_ready_enabled() && arena_result_votes==3) mp_restart=1;
     int previous_link=atomic_load(&arena_reconnecting);
@@ -1196,7 +1211,7 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
     if(arena_member_recovered_at==frame) action=direction=0;
     if(restarting && !mp_restart){
         /* Old attack inputs cannot carry over to the opening of the next round. */
-        net_epoch++; net_seq=net_ack=result_tick=action_seq=attack_seq=0;
+        net_epoch++; net_seq=net_ack=result_tick=action_seq=attack_seq=buffer_seq=defense_seq=0;
         arena_result_votes=0;
         arena_peer_ack_at=0;
         last_ack_frame=frame;
@@ -1726,5 +1741,65 @@ int kh_coop_selftest(KCtx *g){
     mp.hp=previous_hp;
     mp_session=mp_guest=arena_guest_hp_ready=mp_remote_room=0;
     fprintf(stderr,"Arena guest portrait fixture verified newest hurt cues, timing and healing\n");
+
+    if(socketpair(AF_UNIX,SOCK_DGRAM,0,wire)) kh_fatal(g,"Arena guest action order fixture socket");
+    coop_fd=wire[0];
+    mp_session=1;
+    mp.coop=net_guest=mp_departure=0;
+    mp.fighter=1;
+    mp_peer=2;
+    arena_hp[0]=arena_hp[1]=360;
+    arena_deadline=UINT64_MAX;
+    net_host=net_member=0;
+    u64 host=members,member=members+0xe00;
+    u64 ground=ga_calloc(1,16),id_table=GS_BASE+0x2b0d720;
+    if(!ground) kh_fatal(g,"Arena guest action order fixture ground entry");
+    wr64(g,id_table,ground&~(GA_WIN-1));
+    wr32(g,id_table+512,0x80000000u);
+    u32 ground_id=0x80000000u|(u32)(ground&(GA_WIN-1));
+    wr32(g,host+12,ground_id);
+    wr32(g,member+12,ground_id);
+    net_poll(g,2400,host,member,place);
+    const struct { u32 seq; u8 input; int buffered,direction; } inputs[]={
+        {1,GUEST_ATTACK_TAP,1,0},
+        {3,GUEST_ACTION_FIRST,0,0},
+        {2,GUEST_ATTACK_TAP,0,0},
+        {4,GUEST_ATTACK_TAP,1,0},
+        {6,GUEST_ATTACK_TAP,1,0},
+        {5,GUEST_ACTION_FIRST+1,1,0},
+        {8,GUEST_ACTION_FIRST+1,0,0},
+        {7,'F',0,'.'},
+        {9,'F',0,'F'},
+        {10,GUEST_ATTACK_TAP,1,0},
+        {12,GUEST_ACTION_FIRST+2,1,0},
+        {11,GUEST_ACTION_FIRST,0,0}
+    };
+    for(unsigned i=0;i<sizeof inputs/sizeof *inputs;i++){
+        u32 frame=2401+i;
+        char packet[31];
+        memcpy(packet,net_header,18);
+        packet[0]='G'; packet[1]='1';
+        put32(packet+18,net_epoch);
+        put32(packet+22,inputs[i].seq);
+        put32(packet+26,frame-1);
+        packet[30]=(char)inputs[i].input;
+        if(send(wire[1],packet,sizeof packet,0)!=sizeof packet) kh_fatal(g,"Arena action order fixture packet");
+        int direction=net_poll(g,frame,host,member,place);
+        if((duel_attack_until>frame)!=inputs[i].buffered || direction!=inputs[i].direction)
+            kh_fatal(g,"Arena guest defense and Attack ordering failed at step %u (buffered=%d direction=%d)",
+                     i,duel_attack_until>frame,direction);
+    }
+    for(const char *key="GV";*key;key++){
+        guest_queue_press('.', 'F', 1);
+        guest_queue_press('F', *key, 1);
+        if(atomic_load(&guest_attack_pending) || atomic_exchange(&guest_action_pending,0)!=*key)
+            kh_fatal(g,"Arena guest queued an unsent Attack before newer defense %c",*key);
+        guest_queue_press(*key, 'F', 1);
+        if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+            kh_fatal(g,"Arena guest lost a new Attack after defense %c",*key);
+    }
+    close(wire[0]); close(wire[1]);
+    coop_fd=previous_fd;
+    fprintf(stderr,"Arena guest action fixture verified defense cancels older Attack taps and preserves newer ones\n");
     return 0;
 }
