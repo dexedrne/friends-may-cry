@@ -90,6 +90,11 @@ static inline int practice_action(unsigned buttons,int direction,unsigned rt){
     if(defense) return defense=='G' && direction!='.'?'E':defense;
     return buttons&0x8000?(rt>=128?'L':'T'):buttons&0x2000?(rt>=128?'U':'F'):buttons&0x1000?'J':direction;
 }
+static inline int practice_reset_pressed(unsigned button,int focused,unsigned *held){
+    int pressed=focused && button && !*held;
+    *held=!focused || button;
+    return pressed;
+}
 static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigned *blocked){
     /* Face buttons and bumpers must be released before starting a new attempt. */
     if(reset) *blocked=buttons&0xf300;

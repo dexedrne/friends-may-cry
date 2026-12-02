@@ -1588,7 +1588,7 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
     if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
 }
 int practice_frame(void){
-    static unsigned frame,previous,blocked_buttons;
+    static unsigned frame,reset_held,blocked_buttons;
     static struct roster_input input;
     if(!practice)return 0;
     if(mp_departure || mp_outcome)return 1;
@@ -1614,15 +1614,16 @@ int practice_frame(void){
         arena_keyboard(&pad);
         if(custom) reset=pad.wButtons&0x80;
     }
-    int reset_now=practice_reset || (reset && !previous);
+    int reset_pressed=practice_reset_pressed(reset,focused,&reset_held);
+    int reset_now=practice_reset || reset_pressed;
     int air_reset=0;
     if(reset_now && !practice_reset && mp_until && !mp.level){
         if(pad.bLeftTrigger>=128){
-            if(focused) practice_toggle_reset_mark(host,cpu);
+            practice_toggle_reset_mark(host,cpu);
             reset_now=0;
         }else if((pad.wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER) &&
                  practice_air_reset_fighter(mp.fighter) && practice_air_reset_fighter(mp.cpu)){
-            air_reset=reset_now=focused;
+            air_reset=1;
         }
     }
     if(!mp_until){
@@ -1670,7 +1671,6 @@ int practice_frame(void){
         for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
     }
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
-    previous=reset;
     mp_round_clock(now,1);
     if(mp_outcome)return 1;
     wr32(cpu+0x4dc,2);

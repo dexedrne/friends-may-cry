@@ -287,7 +287,8 @@ int practice_horizontal(u64 actor,u64 delta){
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(!mp_is_boss(roster_picks[side]))return;
     RFighter *f=&roster[side];
-    if(f->actor!=actor){f->actor=actor;f->hit_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    int new_actor=f->actor!=actor;
+    if(new_actor){f->actor=actor;f->hit_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
     if((f->shared_riku || roster_picks[side]==MP_LARXENE) && (f->bank<0 || f->bank>=3)) f->combo=0;
     f->move_x=f->move_z=0;
     f->step_frame=frame;
@@ -361,7 +362,10 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
                 f->reversal_path=arena_reversal_path(roster_float(actor+0x670),roster_float(actor+0x678),yaw);
                 f->next_reversal=frame+ARENA_REVERSAL_REARM;
             }
-            if(side!=1 || !practice || mp.level || bank!=R_IDLE || !practice_reset_mark.saved)
+            /* Preserve the reset heading when first putting the custom player in idle. */
+            int hold_mark_yaw=practice && !mp.level && bank==R_IDLE && practice_reset_mark.saved &&
+                              (side==1 || new_actor);
+            if(!hold_mark_yaw)
                 roster_face(actor,other);
             roster_motion(f,bank,frame);
             f->dagger_followup=linked && roster_picks[side]==MP_LARXENE;

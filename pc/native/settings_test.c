@@ -775,6 +775,16 @@ static void test_four_rows(void) {
     assert(practice_reset_buttons(0x3000,0,&blocked)==0x1000);
     assert(practice_reset_buttons(0,0,&blocked)==0);
     assert(practice_reset_buttons(0x2000,0,&blocked)==0x2000);
+    unsigned reset_held=0;
+    assert(!practice_reset_pressed(0x80,0,&reset_held)); /* R3 in the background. */
+    assert(!practice_reset_pressed(0x80,1,&reset_held)); /* Refocus while R3 is held. */
+    assert(!practice_reset_pressed(0,1,&reset_held));
+    assert(practice_reset_pressed(0x80,1,&reset_held));
+    assert(!practice_reset_pressed(0x80,1,&reset_held));
+    assert(!practice_reset_pressed(0,0,&reset_held)); /* Focus lost before keyboard sample. */
+    assert(!practice_reset_pressed(0x80,1,&reset_held)); /* R held on the first focused sample. */
+    assert(!practice_reset_pressed(0,1,&reset_held));
+    assert(practice_reset_pressed(0x80,1,&reset_held));
     mp.level=1;
     mp.practice_time=1;
     mp_until=0;
