@@ -1930,6 +1930,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         practice_reset_notice.kind=RESET_NOTICE_LAND;
         practice_reset_notice.until=frame+90;
     }
+    int saved_reset=0;
     if(!arena_deadline || mp_restart || practice_reset){
         int reset_round=practice_reset && !arena_combo_dummy();
         int reset_combat=practice_reset || mp_restart;
@@ -1956,7 +1957,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         memset(arena_stagger_until,0,sizeof arena_stagger_until);
         int air_reset=practice_reset==PRACTICE_AIR_RESET;
         int swap=practice_reset==PRACTICE_SWAP;
-        int saved_reset=!swap && practice_reset_saved && (arena_combo_dummy() || arena_pvp_spar());
+        saved_reset=!swap && practice_reset_saved && (arena_combo_dummy() || arena_pvp_spar());
         float *player_start=arena_round_spawns[0];
         float *member_start=arena_round_spawns[1];
         if(swap){
@@ -2272,8 +2273,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         }
     }
     if(member && roster_picks[1]>=3)wr32(g,member+0x4dc,2);
-    roster_step(g,0,host,member,local_key,frame);
-    if(!arena_native_boss_cpu()) roster_step(g,1,member,host,frame-remote_at<=8?remote_key:'.',frame);
+    roster_step(g,0,host,member,local_key,frame,saved_reset);
+    if(!arena_native_boss_cpu()) roster_step(g,1,member,host,frame-remote_at<=8?remote_key:'.',frame,saved_reset);
     if(!(recovered&2) && kh_arena_guest_steering(g,member) && !arena_attack_locked(1,frame) &&
        frame+ARENA_REVERSAL_FRAMES>=arena_evade_end[1] && frame>=arena_hurt_until[1] && !duel_airborne(g,member)){
         int heading=coop_actor==member && coop_place==net_place?guest_move_heading((u8)coop_direction):-1;
@@ -2595,6 +2596,29 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     typeof(mp) saved=mp;
     int saved_guest_pick=mp_pick;
+    {
+        RFighter saved_roster=roster[0];
+        int saved_pick=roster_picks[0];
+        u64 actors=ga_calloc(3,0xe00),other=actors+0xe00;
+        roster[0]=(RFighter){0};
+        roster_picks[0]=MP_LARXENE;
+        wr64(g,actors+0x168,actors+2*0xe00);
+        roster_set(g,other+0x670,150.f);
+        roster_face_direction(g,actors,0.5f);
+        roster_step(g,0,actors,other,'.',1,1);
+        if(roster[0].bank!=R_IDLE || fabsf(roster_float(g,actors+0x68c)-0.5f)>0.001f)
+            kh_fatal(g,"Arena saved reset lost the custom fighter's facing");
+        roster_step(g,0,actors,other,'W',2,0);
+        if(roster[0].bank!=R_RUN || fabsf(roster_float(g,actors+0x68c))>0.001f)
+            kh_fatal(g,"Arena saved reset blocked a turn after movement");
+        roster_step(g,0,actors,other,'.',3,0);
+        if(roster[0].bank!=R_IDLE || fabsf(roster_float(g,actors+0x68c)-atan2f(1.f,0.f))>0.001f)
+            kh_fatal(g,"Arena saved reset changed normal idle facing");
+        fprintf(stderr,"Arena saved reset facing and subsequent movement passed\n");
+        roster[0]=saved_roster;
+        roster_picks[0]=saved_pick;
+        ga_free(actors);
+    }
     for(int arena=0;arena<MP_ARENAS;arena++) for(int hp=0;hp<MP_HP_PRESETS;hp++)
         for(int rules=0;rules<18;rules++){
             mp=(typeof(mp)){.fighter=MP_SORA,.arena=arena,.hp=hp,.rounds=rules/6,.time=rules/2%3,.critical=rules%2};

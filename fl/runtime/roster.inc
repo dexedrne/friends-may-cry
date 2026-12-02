@@ -163,7 +163,7 @@ void f_3c88c0(KCtx *g){
     }
     orig_f_3c88c0(g);
 }
-static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
+static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame,int saved_reset){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->floor=roster_float(g,actor+0x674);f->bank=-1;f->until=0;f->recovering=0;}
@@ -234,7 +234,7 @@ static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
         if(roster_attack_bank(bank) || bank<R_IDLE || bank!=f->bank){
             if(bank==5)f->next_limit=frame+480;
             if(bank==R_JUMP)f->floor=roster_float(g,actor+0x674);
-            if(bank!=R_RUN) roster_face(g,actor,other);
+            if(bank!=R_RUN && (bank!=R_IDLE || !saved_reset)) roster_face(g,actor,other);
             if(f->shared_riku && bank==R_JUMP) arena_start_jump(g,actor,ACTION_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
             roster_motion(g,f,bank,frame);
             if(f->shared_riku && bank==R_JUMP) f->until=frame+4;
