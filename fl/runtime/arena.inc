@@ -268,6 +268,20 @@ static int arena_host_hit_recovery(KCtx *g,u64 actor,unsigned motion){
            (duel_hit_motion(motion) || motion==ARENA_HOST_AUTOGUARD_MOTION) && !(rd32(g,actor+0x18c)&4);
 }
 
+static float arena_cpu_ground_range(int side,int counter){
+    if(arena_cpu_difficulty(side)!=MP_MASTER_SPAR) return 165;
+    return counter && arena_fighter(side)==2?85:135;
+}
+
+static int arena_watch_counter_in_range(KCtx *g,u64 actor,u64 opponent){
+    if(!opponent) return 0;
+    float dx=roster_float(g,opponent+0x670)-roster_float(g,actor+0x670);
+    float dy=roster_float(g,opponent+0x674)-roster_float(g,actor+0x674);
+    float dz=roster_float(g,opponent+0x678)-roster_float(g,actor+0x678);
+    float range=arena_cpu_ground_range(0,1);
+    return dx*dx+dz*dz<=range*range && dy>=-90 && dy<=110;
+}
+
 unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
     if(!kh_mp_arena_active() || roster_local || mp_departure) return buttons;
     if(mp_guest) return buttons&~0x7000;
@@ -314,8 +328,10 @@ unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
         static unsigned queued_motion;
         static float queued_phase;
         static u64 queued_retry;
+        /* A buffered CPU counter can outlive the spacing that made it viable. */
         if(arena_watch && (atomic_load(&native_local_attack_until) || atomic_load(&native_local_attack_pulse_until)) &&
-           (frame>=counter->until || counter->cue.damage || cpu->buffered_counter!=counter->opened_at)){
+           (frame>=counter->until || counter->cue.damage || cpu->buffered_counter!=counter->opened_at ||
+            !arena_watch_counter_in_range(g,actor,net_member))){
             atomic_store(&native_local_attack_until,0);
             atomic_store(&native_local_attack_pulse_until,0);
         }
@@ -523,7 +539,6 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     if(side?arena_guest_hit_recovery(g,actor):arena_host_hit_recovery(g,actor,own_motion)) return '.';
     int expert=arena_expert_or_higher(side);
     int master=arena_cpu_difficulty(side)==MP_MASTER_SPAR;
-    float ground_range=master?135:165;
     int sora_guest=side && arena_fighter(side)==MP_SORA;
     int jump_height=sora_guest?SORA_JUMP_HEIGHT:ARENA_NATIVE_JUMP_HEIGHT;
     int technique_ready=frame>=arena_evade_end[side];
@@ -547,7 +562,7 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int early_counter=(counter_now && !scripted) || scripted_punish;
     if(!technique_ready && !early_counter) return '.';
     /* Step into chakram range before spending a grounded counter opening. */
-    if(master && counter_now && arena_fighter(side)==2 && !jump_counter) ground_range=85;
+    float ground_range=arena_cpu_ground_range(side,counter_now && !jump_counter);
     /* Master keeps its counter opening if it can defend against the next wind-up. */
     int punish=expert && counter_now && distance<=ground_range;
     if((master || !punish) && technique_ready && !airborne && in_air_attack_reach && distance<230 &&
@@ -3285,6 +3300,31 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     }
     wr32(g,host+0x184,0);
     fprintf(stderr,"Arena input fixture verified Attack buffering for all four native aerial strikes\n");
+    {
+        int previous_watch=arena_watch;
+        ArenaCpu previous_cpu=arena_cpu_ai[0];
+        ArenaCounter previous_counter=arena_counter[0];
+        float member_x=roster_float(g,member+0x670);
+        float host_x=roster_float(g,host+0x670);
+        u64 frame=kh_game_frames();
+        arena_watch=1;
+        arena_cpu_ai[0]=(ArenaCpu){.last_counter=frame+1};
+        arena_counter[0]=(ArenaCounter){.opened_at=frame+1,.until=frame+60,.cue={.kind=ARENA_COUNTER_REVERSAL}};
+        roster_set(g,member+0x670,host_x+110);
+        wr32(g,host+0x184,604);
+        kh_arena_native_pad(g,0x2000,&lt,0);
+        if(atomic_load(&native_local_attack_until)!=frame+60)
+            kh_fatal(g,"Watch CPU failed to buffer a counter within range");
+        roster_set(g,member+0x670,host_x+440);
+        kh_arena_native_pad(g,0,&lt,0);
+        if(atomic_load(&native_local_attack_until) || atomic_load(&native_local_attack_pulse_until))
+            kh_fatal(g,"Watch CPU kept retrying a counter after its target moved out of range");
+        roster_set(g,member+0x670,member_x);
+        wr32(g,host+0x184,0);
+        arena_watch=previous_watch;
+        arena_cpu_ai[0]=previous_cpu;
+        arena_counter[0]=previous_counter;
+    }
     atomic_store(&guest_controls,1);
     if(kh_coop_guest_pad(g,0x4000,&lt,0,0,0)!=0x7000 || atomic_exchange(&guest_action_pending,0)!='G' ||
        kh_coop_guest_pad(g,0x4100,&lt,255,0,0)!=0x7000 || atomic_load(&guest_action_pending) ||
