@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "guide.h"
 #include "multiplayer.h"
+#include "guest_dash.h"
 #include "../../fl/runtime/arena_damage.h"
 #ifdef _WIN32
 #include <stdlib.h>
@@ -18,8 +19,10 @@ static unsigned long long combat_tick,once_more_tick[2];
 static int guest_round_hp;
 static unsigned guard_window,guard_rearm,reversal_window,reversal_rearm;
 static struct {
-    uintptr_t actor;
+    uintptr_t actor,dash_target;
     unsigned guard, guard_rearm, reversal, reversal_rearm, motion;
+    unsigned dash_frames,dash_rearm;
+    int circle_held,dash_circle,dash_pending;
     int square_held;
     struct arena_reversal_path path;
 } host_defense;
@@ -82,14 +85,81 @@ static int mp_stock_defense_active(uintptr_t actor){
     return actor && actor==host_defense.actor && pc_arena && !mp_joined && !mp_departure &&
            !mp_outcome && !round_paused_at && mp_until && !gauntlet_stage;
 }
+
+/* Steam's XInput decoder records physical controls before applying its pad mapping. */
+static u64 mp_stock_dash_filter(u64 buttons,int active){
+    enum { RAW_LT=0x100, RAW_LB=0x400, RAW_CIRCLE=0x2000, RAW_SQUARE=0x8000 };
+    if(!active){
+        host_defense.dash_frames=host_defense.dash_pending=0;
+        host_defense.circle_held=(buttons&RAW_CIRCLE)!=0;
+        if(!host_defense.circle_held) host_defense.dash_circle=0;
+        return buttons;
+    }
+    if(!(buttons&RAW_CIRCLE)){
+        host_defense.circle_held=host_defense.dash_circle=0;
+        return buttons;
+    }
+    if(!host_defense.circle_held){
+        host_defense.dash_circle=(buttons&(RAW_LT|RAW_LB|RAW_SQUARE))==RAW_LT;
+        if(host_defense.dash_circle) host_defense.dash_pending=1;
+        else{
+            host_defense.dash_pending=0;
+            if(!(buttons&RAW_LB)) host_defense.dash_frames=0;
+        }
+        host_defense.circle_held=1;
+    }
+    return host_defense.dash_circle?buttons&~(u64)(RAW_CIRCLE|RAW_LT):buttons;
+}
+
+static Fn4 orig_stock_pad_decode;
+static u64 stock_pad_decode(u64 source,u64 output,u64 mapping,u64 d){
+    /* Keep other pads, other backends and menu reads on the original decoder path. */
+    if((uintptr_t)__builtin_return_address(0)!=data_at(0x134faf) || source!=data_at(0x8bb2c0))
+        return orig_stock_pad_decode(source,output,mapping,d);
+    int active=mp_stock_defense_active(rd64(data_at(0x2a11100))) &&
+        !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) && rd16(data_at(0x717008))==mp_places[mp.arena];
+    u64 buttons=rd64(source);
+    u64 filtered=mp_stock_dash_filter(buttons,active);
+    if(filtered==buttons) return orig_stock_pad_decode(source,output,mapping,d);
+    wr64(source,filtered);
+    u64 result=orig_stock_pad_decode(source,output,mapping,d);
+    wr64(source,buttons);
+    return result;
+}
+
+static int mp_stock_dash_step(uintptr_t actor,uintptr_t target,float *x,float *z){
+    float from[3],to[3];
+    memcpy(from,(void *)(actor+0x670),sizeof from);
+    memcpy(to,(void *)(target+0x670),sizeof to);
+    return guest_dash_step(from,to,0,GUEST_DASH_STEP,x,z);
+}
+
+static inline int mp_stock_dash_begin(uintptr_t actor,uintptr_t target,int locked){
+    int requested=host_defense.dash_pending;
+    host_defense.dash_pending=0;
+    if(!requested || !target || locked || host_defense.guard || host_defense.reversal || host_defense.dash_rearm) return 0;
+    float x,z;
+    if(!mp_stock_dash_step(actor,target,&x,&z)) return 0;
+    host_defense.dash_frames=GUEST_DASH_FRAMES;
+    host_defense.dash_rearm=GUEST_DASH_RECOVERY;
+    host_defense.dash_target=target;
+    return 1;
+}
+
 int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){
     if(!delta || !mp_stock_defense_active(actor) || actor!=rd64(data_at(0x2a11100)) ||
-       (!host_defense.guard && !host_defense.reversal)) return 0;
+       (!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames)) return 0;
     float x=0,z=0;
     if(host_defense.reversal){
         float position[3];
         memcpy(position,(void *)(actor+0x670),sizeof position);
         arena_reversal_delta(host_defense.path,position[0],position[2],13-host_defense.reversal,&x,&z);
+    }else if(host_defense.dash_frames){
+        uintptr_t target=practice?practice_cpu:rd64(data_at(0x2a239b0));
+        if(!target || target!=host_defense.dash_target || !mp_stock_dash_step(actor,target,&x,&z)){
+            host_defense.dash_frames=0;
+            return 0;
+        }
     }
     memcpy((void *)delta,&x,sizeof x);
     memcpy((void *)(delta+8),&z,sizeof z);
@@ -347,6 +417,7 @@ void mp_round_clock(unsigned long long now,int ready){
     if(!pc_arena || mp_joined || mp_outcome) return;
     if(!ready){
         host_defense.guard=host_defense.reversal=0;
+        host_defense.dash_frames=host_defense.dash_pending=0;
         guard_window=reversal_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
         return;
@@ -1410,18 +1481,22 @@ static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD 
         host_defense.actor=host;
     }
     unsigned motion=rd32(host+0x184),flags=rd32(host+0x18c);
+    if(host_defense.dash_frames) --host_defense.dash_frames;
+    if(host_defense.dash_rearm) --host_defense.dash_rearm;
     if(host_defense.motion && motion!=host_defense.motion &&
-       ((motion>=10 && motion<=19 && !(flags&4)) || (flags&0x40)))
-        host_defense.guard=host_defense.reversal=0;
-    int locked=(pad.wButtons&0x4000) && !host_defense.square_held &&
+       ((motion>=10 && motion<=19 && !(flags&4)) || (flags&0x40))){
+        host_defense.guard=host_defense.reversal=host_defense.dash_frames=0;
+    }
+    int locked=(host_defense.dash_pending || ((pad.wButtons&0x4000) && !host_defense.square_held)) &&
         ((((motion>=10 && motion<=19) || motion==42) && !(flags&4)) ||
          (flags&0x40) || (u8)call4(0x3ba9a0,host,0,0,0) ||
          (motion>=600 && motion<888 && rd64(host+0x4b0)));
-    char action=mp_host_defense_sample(pad.wButtons,pad.bRightTrigger,locked);
-    if(!host_defense.guard && !host_defense.reversal) mp_release_stock_defense_pose(host);
+    char action=mp_host_defense_sample(pad.wButtons,pad.bRightTrigger,locked || host_defense.dash_frames);
+    if(!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames) mp_release_stock_defense_pose(host);
+    if(mp_stock_dash_begin(host,guest,locked || (pad.wButtons&0x4100))) action='H';
     if(!action) return;
     roster_face(host,guest);
-    unsigned slot=mp.fighter==0?0:692;
+    unsigned slot=action=='H'?8:mp.fighter==0?0:692;
     if(action=='V'){
         float x=roster_float(host+0x670),z=roster_float(host+0x678);
         float dx=x-roster_float(guest+0x670),dz=z-roster_float(guest+0x678);
@@ -1439,6 +1514,7 @@ static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD 
         ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(host+0x158,slot,0.f,0.f);
         host_defense.motion=slot;
     }else if(action=='V') host_defense.reversal=0;
+    else if(action=='H') host_defense.dash_frames=0;
 }
 void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     static u64 frame;
@@ -1447,6 +1523,7 @@ void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     ++frame;
     XINPUT_GAMEPAD pad={0};
     if(game_window_focused()){pad=read_pad();arena_keyboard(&pad);}
+    else host_defense.dash_pending=0;
     if(roster_network_controlled(0)){
         if(host_defense.actor) mp_reset_host_defense();
         if(roster[0].actor!=host) square=attack_press=0;
@@ -1546,8 +1623,14 @@ int practice_frame(void){
     }
     int new_attempt=!mp_until || reset_now;
     if(new_attempt){
+        int circle_held=host_defense.circle_held,dash_circle=host_defense.dash_circle;
         mp_release_stock_defense_pose(host);
         mp_reset_host_defense();
+        if(reset_now && !custom && circle_held){
+            host_defense.actor=host;
+            host_defense.circle_held=circle_held;
+            host_defense.dash_circle=dash_circle;
+        }
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
         for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
     }
@@ -1558,7 +1641,10 @@ int practice_frame(void){
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
     if(custom) roster_step(0,host,cpu,practice_key(pad,&square,&attack_press),frame);
-    else mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0});
+    else{
+        if(!focused) host_defense.dash_pending=0;
+        mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0});
+    }
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
         roster_set(cpu+0x670,arena_positions[1][0]);
@@ -1629,5 +1715,6 @@ void settings_plan(void) {
     rmc_hook(0x2b35a0, title, (void **)&orig_title);
     rmc_hook(0x3ad9a0, message, (void **)&orig_message);
     rmc_hook(0x105e10, tick, (void **)&orig_tick);
+    rmc_hook(0x133e00, stock_pad_decode, (void **)&orig_stock_pad_decode);
     rmc_hook(0x431a70, tutorial, (void **)&orig_tutorial);
 }

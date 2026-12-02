@@ -640,7 +640,43 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)>0 && mp_life[0]<PRACTICE_HP);
     mp_reset_host_defense();
     mp_life[0]=PRACTICE_HP;
+    host_defense.actor=arena_host;
+    float dash_from[3]={0.f,0.f,0.f},dash_to[3]={330.f,0.f,0.f};
+    memcpy((void *)(arena_host+0x670),dash_from,sizeof dash_from);
+    memcpy((void *)(practice_cpu+0x670),dash_to,sizeof dash_to);
+    assert(mp_stock_dash_filter(0x2500,1)==0x2500); /* L1 shortcut */
+    assert(mp_stock_dash_filter(0x2100,1)==0x2100); /* No press on L1 release */
+    assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));
+    assert(mp_stock_dash_filter(0,1)==0);
+    assert(mp_stock_dash_filter(0x2100,1)==0);
+    assert(mp_stock_dash_filter(0,1)==0);
+    assert(mp_stock_dash_filter(0x2000,1)==0x2000);
+    assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));
+    assert(mp_stock_dash_filter(0,1)==0);
+    assert(mp_stock_dash_filter(0x2100,1)==0);
+    assert(mp_stock_dash_begin(arena_host,practice_cpu,0));
+    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(defense_delta[0]==45.f && defense_delta[1]==2.f && defense_delta[2]==0.f);
+    practice=0;
+    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==45.f);
+    practice=1;
+    memcpy((void *)(arena_host+0x670),(float[]){215.f,0.f,0.f},sizeof dash_from);
+    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==5.f);
+    memcpy((void *)(arena_host+0x670),(float[]){220.f,0.f,0.f},sizeof dash_from);
+    assert(!mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(mp_stock_dash_filter(0x2000,1)==0); /* A held Circle is still consumed. */
+    assert(mp_stock_dash_filter(0,1)==0);
+    assert(mp_stock_dash_filter(0x2000,1)==0x2000);
+    assert(mp_stock_dash_filter(0,1)==0);
+    assert(mp_stock_dash_filter(0x2100,1)==0);
+    assert(mp_stock_dash_filter(0,0)==0); /* The menu observed the release. */
+    assert(mp_stock_dash_filter(0x2000,1)==0x2000);
+    assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));
+    memcpy((void *)(arena_host+0x670),dash_from,sizeof dash_from);
+    memcpy((void *)(practice_cpu+0x670),(float[]){100.f,0.f,0.f},sizeof dash_to);
+    mp_reset_host_defense();
     puts("Windows stock Practice Guard and Reversal fixture passed movement, contact and expiry checks.");
+    puts("Stock Windows Light Dash consumed the chord, stopped at range, and passed a fresh Attack through.");
     assert(mp_guest_guard(1));
     assert(mp_pc_hit(arena_host,(u64)status,0,12,0)==0 && mp_life[1]==360);
     mp_guest_guard_tick();
