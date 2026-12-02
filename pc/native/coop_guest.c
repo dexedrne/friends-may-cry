@@ -136,7 +136,8 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
     if(!row){ queued_attack=0; return; }
     const char *name=(const char *)(row+8);
-    if(mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN")):strcmp(name,"N_PO010_BTL")) return;
+    if(mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN") &&
+                      strcmp(name,"MP_KAIRI_RTN")):strcmp(name,"N_PO010_BTL")) return;
     if(!duel_actor){
         duel_actor=actor; duel_sheet=rd64(actor+0x5c0); original_team=rd32(actor+0x4dc);
         last_attack=host_tick-45;
@@ -249,7 +250,7 @@ static void host_frame(SOCKET link,const char *header){
         unsigned char p[32];
         int n=recv(link,(char *)p,sizeof p,0);
         if(n==SOCKET_ERROR) break;
-        if(mp_pc_arena() && n==31 && !memcmp(p,"G1",2) && !memcmp(p+2,header+2,16)) mp_pc_lobby((int)p[30]-'0');
+        if(mp_pc_arena() && n==31 && !memcmp(p,"G1",2) && !memcmp(p+2,header+2,16)) mp_pc_lobby(p[30]);
         if(!guest || n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
@@ -485,6 +486,6 @@ void coop_guest_frame(void) {
     struct guest_pad after_send=pad_state;
     command[30]=guest_command(&after_send,coop_attack,direction);
     if(arena && room && !field_ready) command[30]='?';
-    if(mp_pc_arena() && !mp_pc_room()) command[30]='0'+mp_pc_pick();
+    if(mp_pc_arena() && !mp_pc_room()) command[30]=mp_pc_pick();
     if(send(link,command,sizeof command,0)==sizeof command) pad_state=after_send;
 }

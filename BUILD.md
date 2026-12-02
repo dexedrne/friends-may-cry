@@ -31,6 +31,14 @@ For the combined patch fixture, extract `dll/rmc.ini` from the matching OpenKH p
 make -C pc/native EDITION=friends KH_EXE=/path/to/kh2fm.exe all test
 ```
 
+To add Kairi to the Windows Versus roster in an OpenKH build, stage her native companion model, motion and voice alongside the Windows player look.
+
+```sh
+python pc/tools/stage_kairi_versus.py PREVIEW.zip /path/to/native/rmc /path/to/stage
+```
+
+Merge the staged files into the full ZIP, including the updated `mod.yml`, and use the updated DLL. The Versus picker needs both the player look and the companion model, motion and effects archives. Use the same build on both PCs for Kairi matches. The host plays on the player rig, and the guest uses the companion rig.
+
 ## Standalone rules checks
 
 These checks run from the source preview with a C compiler. The Drive test covers the historical prototypes. The Shadow Counter test covers Arena timing and wire expiry.

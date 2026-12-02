@@ -106,6 +106,11 @@ int main(void){
     assert(attacks==3);
     input('F');
     assert(attacks==4 && !strcmp(last_action,"atk_combo_g"));
+
+    strcpy((char *)row+8,"MP_KAIRI_RTN");
+    for(int i=0;i<45;i++) input('.');
+    input('F');
+    assert(attacks==5 && !strcmp(last_action,"atk_combo_g"));
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     return 0;
 }

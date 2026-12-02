@@ -12,6 +12,8 @@ static const unsigned short mp_places[]={0x0402,0x0502,0x0006,0x0802};
 enum { NETWORK_ARENAS=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
 _Static_assert(sizeof(mp_arenas)/sizeof(*mp_arenas)==PRACTICE_ARENAS,"arena labels must match rooms");
 enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
+enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, KAIRI_INVITES=0xe00,
+       KAIRI_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k' };
 static const int mp_hp[]={40,80,120,PRACTICE_HP}, mp_seconds[]={30,60,120};
 static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
@@ -64,12 +66,23 @@ static void mp_invite(const unsigned char bytes[8]){
     unsigned config=mp.hp==LONG_DUEL_HP_INDEX
         ? LEGACY_INVITES+(matchup*3+mp.time)*2+mp.coop
         : ((matchup*3+mp.hp)*3+mp.time)*2+mp.coop;
+    if(mp.fighter==MP_KAIRI && !mp.coop)
+        config=KAIRI_INVITES+((mp.arena*3+mp.rounds)*NETWORK_HP_LIMITS+mp.hp)*3+mp.time;
     snprintf(mp.code+13,4,"%03x",config);
     mp.screen=MP_HOST;
 }
 static int mp_decode(void){
     unsigned cfg;
-    if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1 || cfg>=LEGACY_INVITES+162) return 0;
+    if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
+    if(cfg>=KAIRI_INVITES && cfg<KAIRI_INVITES+KAIRI_RULES){
+        cfg-=KAIRI_INVITES;
+        mp.coop=0; mp.fighter=MP_KAIRI;
+        mp.time=cfg%3; cfg/=3;
+        mp.hp=cfg%NETWORK_HP_LIMITS; cfg/=NETWORK_HP_LIMITS;
+        mp.rounds=cfg%3; mp.arena=cfg/3;
+        return 1;
+    }
+    if(cfg>=LEGACY_INVITES+162) return 0;
     int long_duel=cfg>=LEGACY_INVITES;
     if(long_duel) cfg-=LEGACY_INVITES;
     mp.coop=cfg%2; cfg/=2;
@@ -138,7 +151,8 @@ static void mp_label(int row,char *s,size_t n){
     case MP_DIGIT: snprintf(s,n,"%c",mp_hex[4*mp.bank+row]); break;
     }
 }
-static int mp_kairi_ready;
+static int mp_kairi_ready,mp_kairi_companion_ready;
+static int mp_kairi_versus_ready(void){return mp_kairi_ready && mp_kairi_companion_ready && !mp.coop;}
 /* Keep the same roster and eligibility for confirm and both browse directions. */
 static int mp_browse_fighter(int row,int step){
     int *fighter, count;
@@ -153,7 +167,7 @@ static int mp_browse_fighter(int row,int step){
     }else if(row==0 && (mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP)){
         fighter=mp.screen==MP_GAUNTLET?&mp.gauntlet_fighter:&mp.fighter;
         lineup[0]=0; lineup[1]=1; lineup[2]=2; lineup[3]=MP_KAIRI;
-        count=3+(mp.screen==MP_GAUNTLET && mp_kairi_ready);
+        count=3+(mp.screen==MP_GAUNTLET?mp_kairi_ready:mp_kairi_versus_ready());
     }else return 0;
     int index=0;
     while(index<count && lineup[index]!=*fighter) index++;
@@ -170,7 +184,7 @@ static enum mp_action mp_select(int row){
         }else if(row==2){
             saved_practice_fighter=mp.fighter;
             saved_practice_arena=mp.arena;
-            if(mp.fighter>=3) mp.fighter=0;
+            if(mp.fighter>=3 && (mp.fighter!=MP_KAIRI || !mp_kairi_versus_ready())) mp.fighter=0;
             if(mp.arena>=NETWORK_ARENAS) mp.arena=0;
             mp.screen=MP_SETUP;
         }else{

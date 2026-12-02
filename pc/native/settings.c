@@ -86,10 +86,18 @@ static void mp_restore_blade_names(void){
 }
 static void mp_cleanup(void);
 int mp_pc_arena(void){return pc_arena;}
-int mp_pc_pick(void){return mp_local;}
+int mp_pc_pick(void){return mp_local==MP_KAIRI?KAIRI_PICK:'0'+mp_local;}
 int mp_pc_result(void){return mp_outcome;}
 int mp_pc_room(void){return mp_room;}
-void mp_pc_lobby(int fighter){if(mp_partner<0 && fighter>=0 && fighter<3) mp_partner=fighter;}
+void mp_pc_lobby(int pick){
+    if(mp_partner>=0) return;
+    if(pick>='0' && pick<='2') mp_partner=pick-'0';
+    else if(pick==KAIRI_PICK && mp_kairi_versus_ready()) mp_partner=MP_KAIRI;
+}
+static void mp_kairi_guest_bank(uintptr_t actor_row){
+    snprintf((char *)(actor_row+8),32,"MP_KAIRI_RTN");
+    snprintf((char *)(actor_row+40),32,"MP_KAIRI_RTN.mset");
+}
 int mp_pc_partner(void){return mp_partner;}
 static void mp_next_round(void){
     if(practice)practice_reset=1;
@@ -371,6 +379,24 @@ FILE *open_packed(const char *);
 int coop_menu_start(const char *,int,int);
 #endif
 #include "look.h"
+
+static void mp_refresh_kairi(void){
+    mp_kairi_ready=look_available(5);
+    mp_kairi_companion_ready=0;
+#ifdef _WIN32
+    const char *const assets[]={"obj/MP_KAIRI_RTN.mdlx","obj/MP_KAIRI_RTN.mset","obj/MP_KAIRI_RTN.a.us"};
+    if(!mp_kairi_ready) return;
+    for(size_t i=0;i<sizeof assets/sizeof *assets;i++){
+        FILE *pack=open_packed(assets[i]);
+        if(!pack) return;
+        char magic[4];
+        int ok=fread(magic,1,sizeof magic,pack)==sizeof magic && !memcmp(magic,"BAR\1",4);
+        fclose(pack);
+        if(!ok) return;
+    }
+    mp_kairi_companion_ready=1;
+#endif
+}
 
 unsigned menu_buttons(void);
 void menu_pad_text(char *text, size_t cap, int row);
@@ -737,7 +763,7 @@ static int select_row(int row) {
         if(row<0){if(!mp_back()) return -2;}
         else if(row>=mp_count()) return -1;
         else{
-            mp_kairi_ready=look_available(5);
+            mp_refresh_kairi();
             enum mp_page from=mp.screen;
             enum mp_action action=mp_select(row);
 #ifdef _WIN32
@@ -752,6 +778,8 @@ static int select_row(int row) {
                 struct mp_settings before_join=mp;
                 mp_local=mp.fighter;
                 if(guest && !mp_decode()) feedback="Invalid invite";
+                else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&
+                        !mp_kairi_versus_ready()) feedback="Missing Kairi Versus data";
                 else{
                     if(guest || !mp.coop){
                         FILE *f=open_packed("arena-start.bin");
@@ -875,7 +903,7 @@ static u64 input(u64 list, u64 b, u64 c, u64 d) {
     right_held=right;
     if(page==MULTIPLAYER && !mp_outcome && (press!=forward) && row==-1){
         int cursor=(int)call4(0x2f7fb0,active_list,0,0,0);
-        mp_kairi_ready=look_available(5);
+        mp_refresh_kairi();
         if(mp_browse_fighter(cursor,forward?1:-1)){
             feedback=NULL;
             enter(MULTIPLAYER,cursor);
@@ -1090,6 +1118,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             }
             if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
             if(axel_guest) mp_axel_guest_banks(row,blade_row);
+            if(!mp.coop && !practice && partner==MP_KAIRI) mp_kairi_guest_bank(row);
 
             if(mp.coop && !mp_joined){
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);

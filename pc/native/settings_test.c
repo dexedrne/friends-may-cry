@@ -730,6 +730,43 @@ static void test_four_rows(void) {
     }
     strcpy(mp.code+13,"288");assert(!mp_decode());
     strcpy(mp.code+13,"fff");assert(!mp_decode());
+    for(unsigned code=KAIRI_INVITES;code<KAIRI_INVITES+KAIRI_RULES;code++){
+        snprintf(mp.code+13,4,"%03x",code);
+        assert(mp_decode() && mp.fighter==MP_KAIRI && !mp.coop && mp.arena<NETWORK_ARENAS);
+        mp_invite(random);
+        assert(strtoul(mp.code+13,NULL,16)==code);
+    }
+    snprintf(mp.code+13,4,"%03x",KAIRI_INVITES+KAIRI_RULES);
+    assert(!mp_decode());
+    mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
+    mp_kairi_ready=1;
+    mp_kairi_companion_ready=0;
+    assert(mp_browse_fighter(0,1) && mp.fighter==0);
+    mp_partner=-1;
+    mp_pc_lobby(KAIRI_PICK);
+    assert(mp_partner==-1);
+    mp_kairi_companion_ready=1;
+    assert(mp_browse_fighter(0,-1) && mp.fighter==MP_KAIRI);
+    mp_local=MP_KAIRI;
+    assert(mp_pc_pick()==KAIRI_PICK);
+    mp_pc_lobby(KAIRI_PICK);
+    assert(mp_partner==MP_KAIRI);
+    mp_pc_lobby('2');
+    assert(mp_partner==MP_KAIRI);
+    {
+        int previous_session=pc_session,previous_arena=pc_arena,previous_joined=mp_joined,previous_room=mp_room;
+        pc_session=pc_arena=mp_joined=1;
+        mp_room=0;
+        assert(!mp_pc_snapshot(16+2,0,0,0) && !mp_room);
+        assert(!mp_pc_snapshot(16+MP_KAIRI,0,0,0) && mp_room==mp_places[mp.arena]);
+        pc_session=previous_session; pc_arena=previous_arena; mp_joined=previous_joined; mp_room=previous_room;
+    }
+    unsigned char kairi_row[96]={0};
+    mp_kairi_guest_bank((uintptr_t)kairi_row);
+    assert(!strcmp((char *)kairi_row+8,"MP_KAIRI_RTN"));
+    assert(!strcmp((char *)kairi_row+40,"MP_KAIRI_RTN.mset"));
+    mp_partner=-1;
+    mp_local=mp_kairi_ready=mp_kairi_companion_ready=0;
     mp=(typeof(mp)){0};
     puts("Arena title opens Practice, Combo Dummy and Network Versus directly; rules and invite encoding passed");
     ready=title_count=4;
