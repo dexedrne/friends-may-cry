@@ -381,6 +381,9 @@ unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
             if(!strike && (buttons&0x2000) && !arena_watch &&
                arena_lock_record && net_member && arena_lock_target==net_member)
                 roster_face(g,actor,net_member);
+            else if(mp.fighter==MP_SORA && motion==724 && (buttons&0x2000) &&
+                    (pressed || queued_motion==motion))
+                sora_face_locked_air_link(g,actor,1);
         }
     }
     if(guard) buttons&=~0x100u;
@@ -3218,6 +3221,22 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     {
         int old_fighter=mp.fighter;
         mp.fighter=MP_SORA;
+        wr32(g,host+0x184,724);
+        roster_set(g,host+0x68c,-atan2f(80,0));
+        roster_set(g,host+0x19c,22);
+        kh_arena_native_pad(g,0x2000,&lt,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora while the aerial opener could still hit");
+        arena_clear_local_attack();
+        roster_set(g,host+0x19c,23);
+        kh_arena_native_pad(g,0,&lt,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora after the opener without an Attack input");
+        kh_arena_native_pad(g,0x2000,&lt,0);
+        if(fabsf(roster_float(g,host+0x68c)-atan2f(80,0))>0.001f)
+            kh_fatal(g,"Arena sent Sora's aerial follow-up before facing the locked opponent");
+        kh_arena_native_pad(g,0,&lt,0);
+        arena_clear_local_attack();
         wr32(g,host+0x184,728);
         roster_set(g,host+0x68c,-atan2f(80,0));
         roster_set(g,host+0x19c,12);
