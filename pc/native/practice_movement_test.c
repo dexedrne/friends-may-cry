@@ -10,6 +10,8 @@ static short keys[256];
 #include "guest_pad.h"
 #undef GetAsyncKeyState
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure,network_roster;
+static unsigned roster_guest_hits;
+void coop_roster_guest_hit(void){ ++roster_guest_hits; }
 static int network_roster_active(void){return network_roster;}
 FILE *open_packed(const char *name){
     if(!strcmp(name,"roster/B_EX400.bin")) return fopen("../larxene-practice/roster/B_EX400.bin","rb");
@@ -284,7 +286,9 @@ static void test_roster_attack_after_defense(void){
                 roster_step(side,actor,opponent,'F',start+1);
                 assert(fighter->queued_attack && fighter->bank==defenses[j].bank);
                 if(defenses[j].outcome==BLOCK){
+                    unsigned previous_hits=roster_guest_hits;
                     int damage=roster_network_hit(side,opponent,actor,0,4);
+                    assert(roster_guest_hits==previous_hits);
                     recovery=fighter->until;
                     assert(!damage && fighter->blocked && recovery==start+2);
                 }else if(defenses[j].outcome==HIT){
@@ -349,8 +353,10 @@ static void test_roster_attack_after_dash(void){
                 if(finishes[j].hit){
                     roster_step(side,actor,opponent,'.',3802);
                     assert(fighter->queued_attack && fighter->bank==R_RUN);
+                    unsigned previous_hits=roster_guest_hits;
                     int damage=roster_network_hit(side,opponent,actor,0,4);
                     assert(damage==4 && !fighter->queued_attack && !fighter->dash_until);
+                    assert(roster_guest_hits==previous_hits+(unsigned)side);
                     dash_end=fighter->hurt_until;
                 }
                 roster_step(side,actor,opponent,defense,dash_end);

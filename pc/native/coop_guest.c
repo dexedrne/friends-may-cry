@@ -30,6 +30,23 @@ static uintptr_t driven_actor;
 static char held;
 static uint32_t host_tick,held_tick;
 static uint16_t driven_room;
+static uint32_t roster_snapshot_tick,roster_guest_hit_snapshot;
+static char roster_actions[8];
+static unsigned roster_action_count;
+
+static void discard_roster_attacks(int discard_dash){
+    unsigned retained=0;
+    for(unsigned i=0;i<roster_action_count;i++){
+        char key=roster_actions[i];
+        if(key!='F' && (!discard_dash || key!='H')) roster_actions[retained++]=key;
+    }
+    roster_action_count=retained;
+}
+
+void coop_roster_guest_hit(void){
+    roster_guest_hit_snapshot=roster_snapshot_tick;
+    discard_roster_attacks(0);
+}
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
 int mp_pc_lobby_state(void),mp_pc_custom_guest(void),mp_pc_sora_guest(void);
@@ -286,8 +303,6 @@ void coop_network_plan(void){
 static void host_frame(SOCKET link,const char *header){
     static u32 epoch,ack;
     static uintptr_t main_actor;
-    static char roster_actions[8];
-    static unsigned roster_action_count;
     host_tick++;
     int arena=mp_pc_arena();
     if(!arena) mp_guest_guard_tick();
@@ -304,6 +319,7 @@ static void host_frame(SOCKET link,const char *header){
        host_tick-held_tick>6)) release_duel();
     if(main_actor!=host || driven_actor!=guest || room!=driven_room){
         epoch++; ack=0; held=0; queued_attack=roster_action_count=0; driven_room=room; main_actor=host; driven_actor=guest;
+        roster_snapshot_tick=roster_guest_hit_snapshot=0;
     }
     ULONGLONG now=GetTickCount64();
     enum { PACKETS_PER_FRAME=32 };
@@ -318,7 +334,8 @@ static void host_frame(SOCKET link,const char *header){
         if(arena) mp_pc_lobby(p[30]);
         if(!guest) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
-        if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
+        u32 snapshot_age=host_tick-ntohl(rd32((uintptr_t)p+26));
+        if(e!=epoch || seq<=ack || snapshot_age>60 ||
            !p[30] || !strchr(arena?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             if(p[30]=='?'){
@@ -328,15 +345,10 @@ static void host_frame(SOCKET link,const char *header){
                 queued_attack=dash_frames=0;
             }else if(mp_pc_custom_guest()){
                 char key=p[30];
-                if(key=='G' || key=='V'){
-                    /* Defense supersedes attacks that are still waiting for dispatch. */
-                    unsigned retained=0;
-                    for(unsigned j=0;j<roster_action_count;j++){
-                        char pending=roster_actions[j];
-                        if(pending!='F' && pending!='H') roster_actions[retained++]=pending;
-                    }
-                    roster_action_count=retained;
-                }
+                if(key=='G' || key=='V') discard_roster_attacks(1);
+                /* A retry can arrive for the first time after the hit that interrupted it. */
+                if(key=='F' && roster_guest_hit_snapshot &&
+                   snapshot_age>=host_tick-roster_guest_hit_snapshot) key='.';
                 if(roster_action_count<sizeof roster_actions && strchr("FHJGV",key))
                     roster_actions[roster_action_count++]=key;
             }else if(arena) companion_actions[companion_action_count++]=p[30];
@@ -376,6 +388,7 @@ static void host_frame(SOCKET link,const char *header){
     }
     if(guest && duel && ack) mp_pc_host_gauges(rd64(host+0x5c0),rd64(guest+0x5c0));
     if(host_tick%3==0){
+        roster_snapshot_tick=host_tick;
         unsigned char p[POSE_SNAPSHOT_SIZE]={0};
         uintptr_t base=(uintptr_t)p;
         memcpy(p,header,18); p[0]='H';

@@ -449,6 +449,7 @@ static int roster_damage(int side,u64 attack){
     }
     return 0;
 }
+void coop_roster_guest_hit(void);
 static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){
     RFighter *source=&roster[1-defender],*target=&roster[defender];
     if(roster_profile_controlled(defender) && target->actor==victim &&
@@ -458,6 +459,9 @@ static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,in
         damage=roster_damage(1-defender,attack);
     }
     if(damage<=0) return 0;
-    if(roster_profile_controlled(defender) && target->actor==victim) roster_hurt(target);
+    if(roster_profile_controlled(defender) && target->actor==victim){
+        roster_hurt(target);
+        if(defender) coop_roster_guest_hit();
+    }
     return damage;
 }
