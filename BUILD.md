@@ -119,9 +119,9 @@ To check Axel’s HUD, use the same Hard Practice setup and leave Axel idle afte
 
 ## Master CPU matchup replay
 
-For native Network Versus, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` after a single 360-HP, 120-second round without healing. It checks both seats’ winner, score and final HP against the host’s damage records and flags a timeout before 7,200 frames. The separate socket fixture in `verification/run_arena_combat.py` exercises 256 and 255 HP on each side, an incomplete result reporting a knockout, and the subsequent valid result.
+For native Network Versus, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` after a single round. The default settings are 360 HP and 120 seconds. The checker compares both seats’ winner, score and final HP against the host’s damage, Potion and Cure records and flags an early timeout. The separate socket fixture in `verification/run_arena_combat.py` exercises 256 and 255 HP on each side, an incomplete result reporting a knockout, and the subsequent valid result.
 
-For Critical + Once More, pass `--critical` and the selected menu HP with `--hp-preset`. For example, `--critical --hp-preset 40 --round-seconds 30` expects both fighters to open at 20 HP and checks that the first lethal hit leaves 1 HP. A later lethal hit from 1 HP can either be protected or end the round according to the combat log.
+For Critical + Once More, pass `--critical` and the selected menu HP with `--hp-preset`. For example, `--critical --hp-preset 40 --round-seconds 30` gives each fighter a maximum of 20 HP. Lethal damage from above 1 HP leaves the fighter at 1 HP, including after healing. A lethal hit from 1 HP can either be protected or end the round according to the combat log.
 
 The [Kairi host route](verification/kairi-sora-versus-host.route) and [Sora guest route](verification/kairi-sora-versus-guest.route) start after joining a native Station Plaza match at 360 HP with a 30-second clock. Sora’s aerial string uses motions 724, 728, 724 and 776. Check the host’s combat log for the opener, link and repeated opener (attacks 201, 199 and 201), the effect finisher’s contacts, and the Guard block on Kairi’s follow-up. Run the result checker with `--round-seconds 30 --require-exchange` to verify both seats’ final HP and score.
 

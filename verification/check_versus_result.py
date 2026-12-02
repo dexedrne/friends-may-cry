@@ -1,4 +1,4 @@
-"""Check a single native Versus replay without healing."""
+"""Check the health and result of a single native Versus round."""
 from pathlib import Path
 import argparse
 import re
@@ -12,24 +12,34 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
     if not (start and end and received and f"arena guest round ready hp={opening_hp},{opening_hp}" in guest):
         raise ValueError("missing round start, opening guest HP, or final result")
     hp = [opening_hp, opening_hp]
-    for target, amount, left in re.findall(r"^arena damage target=([01]) amount=(\d+) remaining=(\d+)$",
-                                           host[start.end():end.start()], re.M):
-        side = int(target)
-        before, remaining = hp[side], int(left)
-        expected = max(0, before - int(amount))
-        # Critical leaves a fighter at 1 HP on the first lethal blow. The ledger
-        # records whether Once More also protected a later hit from 1 HP.
+    damaged = set()
+    events = (r"^arena (?:damage target=(?P<damage_target>[01]) amount=(\d+) remaining=(\d+)"
+              r"|item restored side=([01]) amount=(\d+) hp=(\d+)"
+              r"|Cure side=([01]) restored=(\d+) hp=(\d+) frame=\d+)$")
+    for event in re.finditer(events, host[start.end():end.start()], re.M):
+        side, amount, remaining = (int(value) for value in event.groups() if value is not None)
+        before = hp[side]
+        if event["damage_target"] is None:
+            if not (before > 0 and amount > 0 and before + amount == remaining <= opening_hp):
+                raise ValueError(f"healing disagrees with HP for side {side}")
+            hp[side] = remaining
+            continue
+        if amount:
+            damaged.add(side)
+        expected = max(0, before - amount)
+        # Critical protects lethal damage from above 1 HP, including after healing.
+        # The ledger records whether Once More protected a hit from 1 HP.
         if critical and not expected and (before > 1 or before == 1 and remaining == 1):
             expected = 1
         if expected != remaining:
             raise ValueError(f"damage disagrees with HP for side {side}")
         hp[side] = remaining
-    if require_exchange and max(hp) == opening_hp:
+    if require_exchange and damaged != {0, 1}:
         raise ValueError("expected both fighters to take damage during the same round")
     winner = 2 if hp[0] > hp[1] else 3 if hp[1] > hp[0] else 4
     expected = (winner, *hp, int(winner == 2), int(winner == 3))
     if tuple(map(int, end.groups()[:5])) != expected or tuple(map(int, received.groups())) != expected:
-        raise ValueError("final HP, winner or score disagrees between seats or with recorded damage")
+        raise ValueError("final HP, winner or score disagrees between seats or with recorded health changes")
     elapsed = int(end[6]) - int(start[1])
     if min(hp) and elapsed < round_seconds * 60:
         raise ValueError(f"{round_seconds}-second round ended early with both fighters alive after {elapsed} frames")
