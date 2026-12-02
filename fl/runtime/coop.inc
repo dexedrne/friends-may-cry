@@ -1468,9 +1468,28 @@ static void coop_poll(KCtx *g,u64 frame){
              (frame-coop_last_frame>6 && (!coop_move_until || kh_host_ns()>=coop_move_until))) coop_actor=0;
 }
 
+static float roster_float(KCtx *,u64);
+
+static void sora_face_locked_air_link(KCtx *g,u64 actor){
+    if(!actor || actor!=net_host || !net_member || mp.fighter!=MP_SORA ||
+       !kh_mp_arena_active() || practice || mp_guest || mp_result || mp_departure ||
+       arena_intro_frames || atomic_load(&arena_reconnecting) ||
+       !arena_lock_record || arena_lock_target!=net_member) return;
+    unsigned motion=rd32(g,actor+0x184);
+    if(motion<724 || (motion!=736 && !sora_guest_strike(motion))) return;
+    float phase=roster_float(g,actor+0x19c);
+    if(!(phase>=0 && phase<=1)) return;
+    float yaw=roster_float(g,actor+0x68c);
+    float dx=roster_float(g,net_member+0x670)-roster_float(g,actor+0x670);
+    float dz=roster_float(g,net_member+0x678)-roster_float(g,actor+0x678);
+    /* The opener can pass through the locked opponent before the next swing. */
+    if(dx*sinf(yaw)+dz*cosf(yaw)<0) roster_face(g,actor,net_member);
+}
+
 void orig_f_3b7ca0(KCtx *);
 void f_3b7ca0(KCtx *g){
     u64 actor=A0(g);
+    sora_face_locked_air_link(g,actor);
     orig_f_3b7ca0(g);
     int mirrored_kh2_followup=actor && actor==guest_motion_actor[0] && !mp_result && !mp_departure &&
                               kh_arena_kh2_riku_active() && rd32(g,actor+0x184)==KH2_RIKU_FOLLOWUP_MOTION;

@@ -3215,6 +3215,28 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     kh_arena_native_pad(g,0x2000,&lt,0);
     if(fabsf(roster_float(g,host+0x68c)-atan2f(80,0))>0.001f)
         kh_fatal(g,"arena locked attack did not face the opponent");
+    {
+        int old_fighter=mp.fighter;
+        mp.fighter=MP_SORA;
+        wr32(g,host+0x184,728);
+        roster_set(g,host+0x68c,-atan2f(80,0));
+        roster_set(g,host+0x19c,12);
+        kh_call(g,GS_BASE+0x3b7ca0,host,delta,0,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora in the middle of a locked aerial link");
+        roster_set(g,host+0x19c,0);
+        kh_call(g,GS_BASE+0x3b7ca0,host,delta,0,0);
+        if(fabsf(roster_float(g,host+0x68c)-atan2f(80,0))>0.001f)
+            kh_fatal(g,"Arena Sora started a locked aerial link facing away");
+        arena_lock_record=0;
+        roster_set(g,host+0x68c,-atan2f(80,0));
+        kh_call(g,GS_BASE+0x3b7ca0,host,delta,0,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora without a lock-on target");
+        wr32(g,host+0x184,0);
+        mp.fighter=old_fighter;
+        fprintf(stderr,"Arena Sora aerial fixture verified locked link facing and preserved unlocked and mid-motion facing\n");
+    }
     arena_lock_record=arena_lock_target=0;
     roster_set(g,member+0x670,0);
     roster_set(g,host+0x68c,0);
