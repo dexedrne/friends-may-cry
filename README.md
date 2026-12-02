@@ -21,7 +21,7 @@ In Practice, Riku steps into his first two ground swings. Tap Attack again durin
 
 B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still to Guard for eight frames, or twelve with Riku. Hard CPU Riku can counter a successful block on the next frame if you are within reach. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
 
-Sora can host or join in Network Versus, and can be selected as the player in Practice and Combo Dummy. Use Preview 39 and rebuild in OpenKH on both PCs. The build takes his base-form body, motions, and effects from your English game extraction. Tap Attack for each link of his ground or aerial combo.
+Sora can host or join in Network Versus. In Practice and Combo Dummy, choose him as the player or opponent. Kairi is also available as an opponent with her companion kit. Use Preview 39 and rebuild in OpenKH on both PCs. The build takes Sora’s base-form body, motions, and effects from your English game extraction. Tap Attack for each link. His Arena melee scoring uses the power authored for each swing.
 
 Larxene can host or join in Network Versus using her Practice dagger chain, Guard, and Reversal. Larxene requires Preview 38 or later on both PCs.
 

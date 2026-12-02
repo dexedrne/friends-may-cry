@@ -35,7 +35,7 @@ make -C pc/native EDITION=friends KH_EXE=/path/to/kh2fm.exe all test
 
 The Windows Preview 39 ZIP includes the Sora asset entries. When building from source against an older ZIP, build the current Friends DLL and add [the Sora overlay](pc/sora-practice/mod.yml) as a local OpenKH mod alongside Friends May Cry. OpenKH builds `obj/AR_SORA.mdlx`, `obj/AR_SORA.mset`, and `obj/AR_SORA.a.us` from the stock `P_EX100` files in your local KH2 extraction. In a native build, place those three aliases under `Documents/rmc/obj/`.
 
-Open **Arena → Practice** or **Combo Dummy** and choose Sora on the player row. In **Network Versus**, both players need the same preview and all three aliases before hosting or joining. Sora uses his base-form moveset in either seat. The current source also lets you select Sora on the Practice CPU row and in either seat of the native **Watch CPU Match**. On Windows, Practice offers Kairi as a CPU once her companion kit is installed.
+Open **Arena → Practice** or **Combo Dummy** and choose Sora on the player row. In **Network Versus**, both players need the same preview and all three aliases before hosting or joining. Sora uses his base-form moveset in either seat. Preview 39 also offers Sora and Kairi on the Windows Practice CPU row. Kairi’s opponent requires her companion kit. The native source offers Sora as the Practice CPU and in either seat of **Watch CPU Match**.
 
 To add Kairi to the Windows Versus roster in an OpenKH build, stage her native companion model, motion and voice alongside the Windows player look.
 
