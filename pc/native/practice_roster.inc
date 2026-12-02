@@ -311,18 +311,19 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     int linked=0;
     int ground_combo=f->bank>=0 && f->bank<3;
     int defense_recovery=f->bank==R_GUARD || (f->bank==R_DODGE && f->reversing);
-    if((side==0 || roster_profile_controlled(side)) && (ground_combo || defense_recovery)){
-        if(key=='F' && frame<f->until) f->queued_attack=1;
+    int buffer_attack=side==0 || roster_profile_controlled(side);
+    int dashing=frame<f->dash_until;
+    if(buffer_attack){
+        if(key=='F' && (dashing || ((ground_combo || defense_recovery) && frame<f->until))){
+            f->queued_attack=1;
+            if(dashing) key='.';
+        }
         else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
         linked=ground_combo && (f->shared_riku || roster_picks[side]==MP_LARXENE) && f->bank<2 && f->queued_attack && f->hit &&
                frame<f->until && frame>f->hit_frame && frame-f->hit_frame<=18;
         if(linked){
             disable_practice_contacts(actor,0);
             f->until=frame;
-        }
-        if(f->queued_attack && frame>=f->until){
-            key='F';
-            f->queued_attack=0;
         }
     }
     int start_dash=key=='H' && frame>=f->until && frame>=f->next_dash && frame>=f->next_reversal;
@@ -341,6 +342,10 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
             return;
         }
         f->dash_until=0;
+    }
+    if(buffer_attack && f->queued_attack && frame>=f->until){
+        key='F';
+        f->queued_attack=0;
     }
     if(f->jump_end && frame>=f->jump_end){
         roster_set(actor+0x674,f->floor);
