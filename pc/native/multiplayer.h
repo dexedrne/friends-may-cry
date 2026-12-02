@@ -9,17 +9,18 @@ enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
 #include "arena_roster.h"
 static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum","Station Plaza"};
 static const unsigned short mp_places[]={0x0402,0x0502,0x0006,0x0802};
-enum { NETWORK_ARENAS=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
+enum { LEGACY_NETWORK_ARENAS=3, STATION_PLAZA=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
 _Static_assert(sizeof(mp_arenas)/sizeof(*mp_arenas)==PRACTICE_ARENAS,"arena labels must match rooms");
 enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
 enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, SORA_INVITES=0xb00, LARXENE_INVITES=0xb80, RIKU_INVITES=0xc00, KAIRI_INVITES=0xe00,
-       FIGHTER_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', SORA_PICK='z', RIKU_READY=64 };
+       FIGHTER_RULES=LEGACY_NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', SORA_PICK='z', RIKU_READY=64 };
 _Static_assert(SORA_INVITES+FIGHTER_RULES<=LARXENE_INVITES,"Sora and Larxene invite ranges overlap");
 _Static_assert(LARXENE_INVITES+FIGHTER_RULES<=RIKU_INVITES,"Larxene and Riku invite ranges overlap");
 enum { MP_HP_200=NETWORK_HP_LIMITS, MP_HP_240 };
 static const int mp_hp[]={40,80,120,PRACTICE_HP,200,240}, mp_seconds[]={30,60,120};
 #define EXTENDED_HP_INVITE_SUFFIX "fffd"
 #define CRITICAL_INVITE_SUFFIX "fffc"
+#define STATION_INVITE_SUFFIX "fffb"
 enum { HP_PRESETS=sizeof mp_hp/sizeof *mp_hp };
 static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
@@ -44,9 +45,11 @@ static const struct {const char *label,*body[2];} riku_looks[]={
 };
 enum { RIKU_LOOKS=sizeof riku_looks/sizeof *riku_looks };
 _Static_assert(RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES<=KAIRI_INVITES,"Riku and Kairi invite ranges overlap");
-enum { INVITE_RULES=NETWORK_ARENAS*3*3, EXTENDED_HP_RULES=INVITE_RULES*2, EXTENDED_HP_RIKU=MP_SORA+1 };
+enum { STATION_INVITE_RULES=3*3, INVITE_RULES=LEGACY_NETWORK_ARENAS*STATION_INVITE_RULES,
+       EXTENDED_HP_RULES=INVITE_RULES*2, EXTENDED_HP_RIKU=MP_SORA+1 };
 _Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*EXTENDED_HP_RULES<=0x1000,"extended HP invite settings must fit");
 _Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*INVITE_RULES*HP_PRESETS<=0x10000,"Critical invite settings must fit");
+_Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*STATION_INVITE_RULES*HP_PRESETS*2<=0x1000,"Station Plaza invite settings must fit");
 static int mp_max_hp(void){return mp_hp[mp.hp]/(mp.critical && !mp.coop?2:1);}
 static unsigned mp_riku_ready;
 static int mp_larxene_ready;
@@ -84,10 +87,13 @@ static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigne
 /* The final three hexadecimal digits encode the host's settings in mixed radix. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
-    if(!mp.coop && (mp.critical || mp.hp>=MP_HP_200)){
+    int station=mp.arena==STATION_PLAZA;
+    if(!mp.coop && (station || mp.critical || mp.hp>=MP_HP_200)){
         unsigned pick=mp.fighter==MP_RIKU?EXTENDED_HP_RIKU+mp.riku_look[0]:mp.fighter;
-        unsigned rules=((pick*NETWORK_ARENAS+mp.arena)*3+mp.rounds)*3+mp.time;
-        if(mp.critical) snprintf(mp.code+8,9,"%04x" CRITICAL_INVITE_SUFFIX,rules*HP_PRESETS+mp.hp);
+        unsigned matchup=station?pick:pick*LEGACY_NETWORK_ARENAS+mp.arena;
+        unsigned rules=(matchup*3+mp.rounds)*3+mp.time;
+        if(station) snprintf(mp.code+9,8,"%03x" STATION_INVITE_SUFFIX,(rules*HP_PRESETS+mp.hp)*2+mp.critical);
+        else if(mp.critical) snprintf(mp.code+8,9,"%04x" CRITICAL_INVITE_SUFFIX,rules*HP_PRESETS+mp.hp);
         else snprintf(mp.code+9,8,"%03x" EXTENDED_HP_INVITE_SUFFIX,rules*2+mp.hp-MP_HP_200);
         mp.screen=MP_HOST;
         return;
@@ -112,11 +118,14 @@ static int mp_decode(void){
     unsigned cfg;
     if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
     int critical=!strcmp(mp.code+12,CRITICAL_INVITE_SUFFIX);
-    if(critical || !strcmp(mp.code+12,EXTENDED_HP_INVITE_SUFFIX)){
+    int station=!strcmp(mp.code+12,STATION_INVITE_SUFFIX);
+    if(station || critical || !strcmp(mp.code+12,EXTENDED_HP_INVITE_SUFFIX)){
         if((critical?sscanf(mp.code+8,"%4x",&cfg):sscanf(mp.code+9,"%3x",&cfg))!=1) return 0;
-        int hp=critical?cfg%HP_PRESETS:MP_HP_200+cfg%2;
-        cfg/=critical?HP_PRESETS:2;
-        unsigned pick=cfg/INVITE_RULES;
+        if(station){critical=cfg%2; cfg/=2;}
+        int hp=station || critical?cfg%HP_PRESETS:MP_HP_200+cfg%2;
+        cfg/=station || critical?HP_PRESETS:2;
+        unsigned rules=station?STATION_INVITE_RULES:INVITE_RULES;
+        unsigned pick=cfg/rules;
         if(pick>=EXTENDED_HP_RIKU+RIKU_LOOKS ||
            (pick>=3 && pick<EXTENDED_HP_RIKU && pick!=MP_KAIRI && pick!=MP_LARXENE && pick!=MP_SORA))
             return 0;
@@ -125,9 +134,9 @@ static int mp_decode(void){
         mp.hp=hp;
         mp.fighter=pick>=EXTENDED_HP_RIKU?MP_RIKU:(int)pick;
         if(mp.fighter==MP_RIKU) mp.riku_look[0]=pick-EXTENDED_HP_RIKU;
-        cfg%=INVITE_RULES;
+        cfg%=rules;
         mp.time=cfg%3; cfg/=3;
-        mp.rounds=cfg%3; mp.arena=cfg/3;
+        mp.rounds=cfg%3; mp.arena=station?STATION_PLAZA:cfg/3;
         return 1;
     }
     const struct {unsigned base,count;int fighter;} ranges[]={
@@ -264,7 +273,7 @@ static enum mp_action mp_select(int row){
                !(mp.fighter==MP_RIKU && !mp.coop && mp_riku_ready) &&
                !(mp.fighter==MP_SORA && mp_sora_versus_ready()) &&
                !(mp.fighter==MP_LARXENE && mp_larxene_versus_ready())) mp.fighter=0;
-            if(mp.arena>=NETWORK_ARENAS) mp.arena=0;
+            if(mp.coop && mp.arena>=LEGACY_NETWORK_ARENAS) mp.arena=0;
             mp.screen=MP_SETUP;
         }else{
             if(row==1) mp.level=0;
@@ -296,7 +305,7 @@ static enum mp_action mp_select(int row){
         if(row==3) return MP_CONNECT;
         break;
     case MP_SETUP:
-        if(row==1) mp.arena=(mp.arena+1)%NETWORK_ARENAS;
+        if(row==1) mp.arena=(mp.arena+1)%(mp.coop?LEGACY_NETWORK_ARENAS:PRACTICE_ARENAS);
         if(row==2) mp.screen=MP_RULES;
         if(row==3){
             if(mp.fighter==MP_RIKU){

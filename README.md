@@ -77,6 +77,7 @@ The ZIP contains every file path from Roxas May Cry 1.2.9 and 1.3.0, with a comb
 - Arena is a title-screen entry. Practice opens with a Normal CPU by default. Combo Dummy opens with a passive opponent.
 - Network Versus defaults to 360 HP and 120 seconds. The host supplies both health bars. The Windows Rules menu offers 40, 80, 120, 200, 240, and 360 HP. For the new 200- and 240-HP presets, use this Windows Preview 39 build on both PCs. Network play requires a configured relay.
 - Open **Rules → Critical / Done** to turn on **Critical + Once More**. It halves starting and maximum HP. Lethal damage from above 1 HP leaves you at 1 HP, and the combo can keep you there until you regain control. Both PCs need this build for Critical matches.
+- Select **Station Plaza** on the Network Versus arena row. Both PCs need this Preview 39 build for Station Plaza invites.
 - Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
 - Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
 - In **Combo Dummy → Options / Start**, choose **Close** or **Dash Range** on the **Start gap** row. The dummy holds its starting position until the first damaging hit, when the game takes over its motion for launches and knockback. **R3** restores the chosen spacing.

@@ -42,6 +42,7 @@ static int practice,practice_reset,practice_dummy_pinned;
 int rmc_practice_active(void){return practice;}
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
+static const float station_plaza_starts[2][3]={{-1500,-12,100},{-300,-12,100}};
 enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
@@ -179,6 +180,17 @@ void mp_pc_round(unsigned long long now){
             mp_life[0]=mp_life[1]=PRACTICE_HP;
             practice_dummy_pinned=!mp.level;
         }else{
+            if(mp.arena==STATION_PLAZA){
+                uintptr_t host=rd64(data_at(0x2a11100)),guest=rd64(data_at(0x2a239b0));
+                if(host && guest && host!=guest){
+                    memcpy((void *)(host+0x670),station_plaza_starts[0],sizeof station_plaza_starts[0]);
+                    memcpy((void *)(guest+0x670),station_plaza_starts[1],sizeof station_plaza_starts[1]);
+#ifdef _WIN32
+                    roster_face(host,guest);
+                    roster_face(guest,host);
+#endif
+                }
+            }
             mp_until=now+1000ULL*mp_seconds[mp.time];
             mp_life[0]=mp_life[1]=mp_max_hp();
         }
@@ -1390,8 +1402,7 @@ int practice_frame(void){
         blocked_buttons=0; square=attack_press=0;
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
-                static const float plaza[2][3]={{-1500,-12,100},{-300,-12,100}};
-                memcpy(arena_positions,plaza,sizeof plaza);
+                memcpy(arena_positions,station_plaza_starts,sizeof station_plaza_starts);
             }else{
                 memcpy(arena_positions[0],(void *)(host+0x670),12);
                 memcpy(arena_positions[1],(void *)(cpu+0x670),12);

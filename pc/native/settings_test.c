@@ -775,14 +775,14 @@ static void test_four_rows(void) {
     for(int i=0;i<3;i++) select_row(2);
     assert(mp.arena==3 && mp_back());
     mp.fighter=MP_RIKU;
-    assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.fighter==0 && mp.arena==0);
+    assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.fighter==0 && mp.arena==STATION_PLAZA);
     select_row(0); select_row(1);
     assert(mp_back() && mp.fighter==MP_RIKU && mp.arena==3);
     select_row(2); select_row(0); select_row(1);
     mp_cleanup();
     assert(mp.fighter==MP_RIKU && mp.arena==3);
     mp.screen=MP_VERSUS;
-    assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.arena==0);
+    assert(select_row(2)==-1 && mp.screen==MP_SETUP && mp.arena==STATION_PLAZA);
     select_row(2);select_row(0);select_row(1);select_row(2);
     unsigned char random[8]={0};
     mp_invite(random);
@@ -806,14 +806,14 @@ static void test_four_rows(void) {
     strcpy(mp.code+13,"fff");assert(!mp_decode());
     for(unsigned code=KAIRI_INVITES;code<KAIRI_INVITES+FIGHTER_RULES;code++){
         snprintf(mp.code+13,4,"%03x",code);
-        assert(mp_decode() && mp.fighter==MP_KAIRI && !mp.coop && mp.arena<NETWORK_ARENAS);
+        assert(mp_decode() && mp.fighter==MP_KAIRI && !mp.coop && mp.arena<LEGACY_NETWORK_ARENAS);
         mp_invite(random);
         assert(strtoul(mp.code+13,NULL,16)==code);
     }
     snprintf(mp.code+13,4,"%03x",KAIRI_INVITES+FIGHTER_RULES);
     assert(!mp_decode());
     for(int look=0;look<4;look++)
-        for(int arena=0;arena<NETWORK_ARENAS;arena++)
+        for(int arena=0;arena<LEGACY_NETWORK_ARENAS;arena++)
             for(int rounds=0;rounds<3;rounds++)
                 for(int hp=0;hp<NETWORK_HP_LIMITS;hp++)
                     for(int time=0;time<3;time++){
@@ -856,7 +856,7 @@ static void test_four_rows(void) {
         const int picks[]={0,1,2,MP_KAIRI,MP_LARXENE,MP_SORA,MP_RIKU};
         for(unsigned pick=0;pick<sizeof picks/sizeof *picks;pick++)
             for(int look=0;look<(picks[pick]==MP_RIKU?RIKU_LOOKS:1);look++)
-                for(int arena=0;arena<NETWORK_ARENAS;arena++)
+                for(int arena=0;arena<LEGACY_NETWORK_ARENAS;arena++)
                     for(int rounds=0;rounds<3;rounds++)
                         for(int time=0;time<3;time++){
                             mp=(typeof(mp)){.fighter=picks[pick],.arena=arena,.rounds=rounds,
@@ -1554,6 +1554,63 @@ static void test_critical_round(void){
     assert(mp_outcome==4 && mp_life[0]==180 && mp_life[1]==180 && !mp_wins[0] && !mp_wins[1]);
     puts("Windows Critical round fixture passed both seats, healing, recovery, KO, timeout and rematch");
 }
+static void test_station_versus(void){
+    mp=(typeof(mp)){.screen=MP_SETUP,.arena=2};
+    mp_select(1);
+    char label[32];
+    mp_label(1,label,sizeof label);
+    assert(!strcmp(label,"Station Plaza"));
+    int station=mp.arena;
+    mp_select(1);
+    assert(mp.arena==0);
+    const unsigned char nonce[8]={0x12,0x34,0x56,0x78,0x9a,0xbc,0xde,0xf0};
+    const int fighters[]={0,1,2,MP_KAIRI,MP_LARXENE,MP_SORA,MP_RIKU};
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++)
+        for(int look=0;look<(fighters[i]==MP_RIKU?RIKU_LOOKS:1);look++)
+            for(int hp=0;hp<HP_PRESETS;hp++)
+                for(int critical=0;critical<2;critical++)
+                    for(int rounds=0;rounds<3;rounds++)
+                        for(int time=0;time<3;time++){
+                            mp=(typeof(mp)){.arena=station,.fighter=fighters[i],.riku_look={look,2},
+                                .hp=hp,.critical=critical,.rounds=rounds,.time=time};
+                            mp_invite(nonce);
+                            assert(!strncmp(mp.code,"123456789",9) && !strcmp(mp.code+12,"fffb"));
+                            mp.arena=mp.fighter=mp.hp=mp.critical=mp.rounds=mp.time=mp.riku_look[0]=-1;
+                            assert(mp_decode() && !mp.coop && mp.arena==station && mp.fighter==fighters[i]);
+                            assert(mp.hp==hp && mp.critical==critical && mp.rounds==rounds && mp.time==time);
+                            if(fighters[i]==MP_RIKU) assert(mp.riku_look[0]==look && mp.riku_look[1]==2);
+                        }
+    strcpy(mp.code+9,"ffffffb");
+    assert(!mp_decode());
+    unsigned char actors[2][0x680]={{0}};
+    arena_host=(uintptr_t)actors[0]; arena_partner=(uintptr_t)actors[1];
+    float start[2][3];
+    const float expected[2][3]={{-1500,-12,100},{-300,-12,100}};
+    for(int host=1;host<=2;host++){
+        mp=(typeof(mp)){.arena=station,.fighter=host,.hp=LONG_DUEL_HP_INDEX,.time=2};
+        practice=gauntlet_stage=mp_departure=mp_joined=0;
+        pc_session=pc_arena=1;
+        mp_round=1;
+        mp_next_round();
+        mp_round_clock(100,1);
+        assert(mp_life[0]==360 && mp_life[1]==360 && mp_until==120100);
+        for(int side=0;side<2;side++) memcpy(start[side],actors[side]+0x670,sizeof start[side]);
+        assert(!memcmp(start,expected,sizeof start));
+        wr32(arena_host+0x670,0);
+        mp_round_clock(101,1);
+        assert(!rd32(arena_host+0x670));
+        mp_next_round();
+        mp_round_clock(102,1);
+        memcpy(start[0],actors[0]+0x670,sizeof start[0]);
+        assert(!memcmp(start[0],expected[0],sizeof start[0]));
+        mp_joined=1; mp_room=0; mp_local=3-host;
+        assert(!mp_pc_snapshot(16+host,0,0,0) && !mp_room);
+        assert(!mp_pc_snapshot(16+mp_local,0,0,0) && mp_room==0x0802);
+        assert(!mp_pc_snapshot(1,0x0402,360,360));
+        assert(mp_pc_snapshot(1,0x0802,360,360));
+    }
+    puts("Windows Station Plaza Versus fixture passed invites, both seats and rematch spawn");
+}
 int main(void) {
     char err[128];
     assert(rmc_config_load(NULL, err, sizeof err));
@@ -1593,6 +1650,7 @@ int main(void) {
     test_camp_draw();
     test_hud_order();
     test_critical_round();
+    test_station_versus();
     puts("Native settings routes, field and save-point pickers, persistence errors, message control codes and tutorial HP "
          "passed");
     puts("Axel: the Character page's fourth row, its Keyblade / Chakrams switch, the title artwork rule and the name in texts passed");
