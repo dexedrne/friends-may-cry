@@ -4,6 +4,7 @@ enum { FRIEND_BODY=128, FRIEND_WEAPON=2611968, FRIEND_ACTIONS=2882304,
        FRIEND_ATTACKS=2897536, FRIEND_SIZE=3027760 };
 #include "kairi_combo_data.h"
 #include "../../fl/runtime/kairi_combo_timing.h"
+#include "../../fl/runtime/xion_combo_timing.h"
 static u64 friends_pack,kairi_combo;
 static _Atomic u64 kairi_opener_row;
 static int kairi_unavailable,kairi_full_combo;
@@ -60,10 +61,10 @@ static int friends_load(int track){
         u64 trigger=finisher+rd32(finisher+40);
         if(rd16(trigger+4)==29 && rd16(trigger+6)==39 && rd16(trigger+10)==129 &&
            rd16(trigger+14)==25 && rd16(trigger+16)==39){
-            wr16(trigger+4,10);
-            wr16(trigger+6,20);
-            wr16(trigger+14,10);
-            wr16(trigger+16,20);
+            wr16(trigger+4,XION_FINISHER_FIRST);
+            wr16(trigger+6,XION_FINISHER_LAST);
+            wr16(trigger+14,XION_FINISHER_FIRST);
+            wr16(trigger+16,XION_FINISHER_LAST);
         }
     }
     for(int i=0;i<(axel?5:2);i++){
@@ -145,6 +146,13 @@ static int kairi_owned(u64 bar){
 }
 int look_kairi_full_combo_owned(u64 bank){
     return kairi_full_combo && kairi_combo && bank==kairi_bar(0);
+}
+int look_xion_combo_bound(u64 actor){
+    if(!friends_pack || !readable(actor,0xd70)) return 0;
+    if(rd64(actor+0x158)!=friends_pack+FRIEND_BODY || rd64(actor+0x160)) return 0;
+    u64 weapon=rd64(actor+0xd60);
+    return readable(weapon,0xc10) && rd64(weapon+0xbf8)==actor &&
+        rd64(weapon+0x158)==friends_pack+FRIEND_WEAPON && !rd64(weapon+0x160);
 }
 static void kairi_frame(u64 actor,int enabled){
     if((!enabled && !kairi_combo) || !(readable(actor,0xd70))) return;

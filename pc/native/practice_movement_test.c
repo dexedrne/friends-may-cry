@@ -18,6 +18,9 @@ FILE *open_packed(const char *name){
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 int look_axel_motion_owned(uint64_t bank){return bank==0x1234;}
 int look_kairi_full_combo_owned(uint64_t bank){return bank==0x4321;}
+int look_xion_combo_bound(uint64_t actor){
+    return *(const uint64_t *)(uintptr_t)(actor+0x158)==0x5678;
+}
 #include "practice_roster.inc"
 
 static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
@@ -688,6 +691,22 @@ int main(void){
         }
     }
     wr64(a+0x160,0);
+    assert(roster_load(0,1));
+    u64 saved_bank=rd64(a+0x158);
+    wr64(a+0x158,0x5678);
+    const int xion_windups[][3]={
+        {604,10,15},{608,15,20},{612,15,20},{612,33,38},{616,18,23},{620,5,10},
+        {724,7,12},{728,3,8},{732,7,12},{736,7,12}
+    };
+    for(unsigned i=0;i<sizeof xion_windups/sizeof *xion_windups;i++){
+        wr32(a+0x184,xion_windups[i][0]);
+        int begin=xion_windups[i][1],end=xion_windups[i][2];
+        for(int phase=begin-1;phase<=end;phase++){
+            roster_set(a+0x19c,phase);
+            assert(practice_player_windup(a)==(phase>=begin && phase<end));
+        }
+    }
+    wr64(a+0x158,saved_bank);
     const int windups[][4]={
         {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22},
         {MP_SORA,620,18,23},{MP_SORA,724,9,14},{MP_SORA,728,7,12},{MP_SORA,732,11,16},{MP_SORA,736,11,16},

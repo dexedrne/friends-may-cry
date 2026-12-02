@@ -444,6 +444,10 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         int cue=kairi_combo_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
+    if(side && arena_fighter(0)==1 && xion_combo_bound(g,opponent)){
+        int cue=xion_combo_phase(motion,phase,recovery);
+        if(cue>=0) return cue;
+    }
     if(side && motion==604 && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160)))
         return arena_chakram_phase(0,phase,recovery);
     if(side && motion>=600 && motion<688){
@@ -3989,6 +3993,41 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         wr32(g,host+0x184,saved_motion);
         wr32(g,host+0x19c,saved_phase);
         ga_free(combo);
+    }
+    {
+        int saved_fighter=mp.fighter,saved_pick=roster_picks[0];
+        u64 saved_pack=friends_pack,saved_bank=rd64(g,host+0x158),saved_overlay=rd64(g,host+0x160);
+        u64 saved_weapon=rd64(g,host+0xd60),weapon=ga_calloc(1,0xc10);
+        u32 saved_motion=rd32(g,host+0x184),saved_phase=rd32(g,host+0x19c);
+        if(!weapon) kh_fatal(g,"Xion timing fixture allocation failed");
+        mp.fighter=roster_picks[0]=1;
+        friends_pack=weapon;
+        wr64(g,host+0x158,friends_pack+FRIEND_BODY);
+        wr64(g,host+0x160,0);
+        wr64(g,host+0xd60,weapon);
+        wr64(g,weapon+0xbf8,host);
+        wr64(g,weapon+0x158,friends_pack+FRIEND_WEAPON);
+        wr32(g,host+0x184,612);
+        for(int phase=13;phase<=60;phase++){
+            roster_set(g,host+0x19c,phase);
+            int windup=(phase>=15 && phase<20) || (phase>=33 && phase<38);
+            int recovery=phase>47 && phase<=59;
+            if(arena_attack_phase(g,host,1,0)!=windup || arena_attack_phase(g,host,1,1)!=recovery)
+                kh_fatal(g,"CPU misread Xion player slot 612 at phase %d",phase);
+        }
+        roster_set(g,host+0x19c,13);
+        wr64(g,weapon+0x160,weapon);
+        if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU lost fallback timing under a weapon overlay");
+        fprintf(stderr,"Arena Xion player fixture verified both ground link windups, recovery and overlay fallback\n");
+        roster_picks[0]=saved_pick;
+        mp.fighter=saved_fighter;
+        friends_pack=saved_pack;
+        wr64(g,host+0x158,saved_bank);
+        wr64(g,host+0x160,saved_overlay);
+        wr64(g,host+0xd60,saved_weapon);
+        wr32(g,host+0x184,saved_motion);
+        wr32(g,host+0x19c,saved_phase);
+        ga_free(weapon);
     }
     {
         int saved_peer=mp_peer,saved_guest=mp_guest;
