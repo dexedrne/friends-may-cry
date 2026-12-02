@@ -33,8 +33,23 @@ enum { GUEST_HEADING_FIRST=0x80, GUEST_HEADING_LAST=0x8f, GUEST_HEADING_CAP=1<<2
        GUEST_REMATCH_CAP=0xd1, GUEST_RESULT_VOTE=0xd2,
        ARENA_INTRO_PACKET=0xd3, GUEST_NEXT_ROUND_CAP=0xd4,
        ARENA_WIRE_RESULT=1<<23,
-       GUEST_HOODED_RIKU_PICK='n' };
+       GUEST_HOODED_RIKU_PICK='n', GUEST_LARXENE_PICK='y' };
 enum { ARENA_WIDE_STATE=0x40, ARENA_WIDE_INTRO=6, ARENA_WIDE_LEAVE=7 };
+
+static int roster_pick_byte(int fighter){
+    if(fighter==MP_LARXENE) return GUEST_LARXENE_PICK;
+    return fighter==MP_HOODED_RIKU?GUEST_HOODED_RIKU_PICK:mp_ids[fighter];
+}
+static int roster_pick_from_byte(char byte){
+    if(byte==GUEST_LARXENE_PICK) return mp_network_ready(MP_LARXENE)?MP_LARXENE:-1;
+    if(byte==GUEST_HOODED_RIKU_PICK) return mp_network_ready(MP_HOODED_RIKU)?MP_HOODED_RIKU:-1;
+    const char *pick=memchr(mp_ids,byte,MP_RIKU_DARK+1);
+    if(!pick) return -1;
+    int fighter=(int)(pick-mp_ids);
+    /* Legacy boss picks cannot negotiate the playable kits. */
+    if(fighter==MP_LARXENE || fighter==MP_HOODED_RIKU) return -1;
+    return fighter<MP_FIGHTERS || mp_network_ready(fighter)?fighter:-1;
+}
 
 /* The 360 HP rules carry both high HP bits in the state byte, leaving the motion words intact. */
 static unsigned arena_wide_state(unsigned state,int host_hp,int guest_hp){
@@ -928,7 +943,7 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
         char p[31];
         memcpy(p,net_header,18); p[0]='G'; put32(p+18,epoch); put32(p+22,++seq);
         put32(p+26,tick);
-        int pick=mp_pick==MP_HOODED_RIKU?GUEST_HOODED_RIKU_PICK:mp_ids[mp_pick];
+        int pick=roster_pick_byte(mp_pick);
         int picking=mp_session && !mp.coop && !mp_remote_room;
         p[30]=picking?pick:mp_session && !member?'?':atomic_load(&guest_pad)?:'.';
         /* A pick is processed before the host checks its ack. Keep the legacy fighter byte. */
@@ -1006,12 +1021,7 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
         if(n<0) break;
         if(n!=31 || memcmp(p,"G1",2) || memcmp(p+2,net_header+2,16) || !p[30]) continue;
         if(kh_mp_arena_active() && mp_peer<0){
-            const char *pick=memchr(mp_ids,p[30],MP_RIKU_DARK+1);
-            /* The new pick byte keeps older clients from admitting Hooded Riku as a legacy boss. */
-            if(p[30]==GUEST_HOODED_RIKU_PICK && mp_network_ready(MP_HOODED_RIKU)) mp_peer=MP_HOODED_RIKU;
-            else if(pick && pick-mp_ids!=MP_HOODED_RIKU &&
-                    (pick-mp_ids<MP_FIGHTERS || mp_network_ready((int)(pick-mp_ids))))
-                mp_peer=(int)(pick-mp_ids);
+            mp_peer=roster_pick_from_byte(p[30]);
             if(mp_peer>=0){
                 network_shared_riku=(mp_is_riku(mp.fighter) || mp_is_riku(mp_peer)) &&
                     mp_riku_companion_kit_ready && get32(p+26)==ARENA_RIKU_KIT_WIRE;

@@ -11,6 +11,7 @@ static int mp_kairi_ready,mp_kairi_companion_ready,mp_riku_ready,mp_riku_compani
 static int mp_kh2_riku_companion_ready,mp_hooded_riku_ready,mp_hooded_riku_companion_ready;
 static int mp_dark_riku_ready,mp_dark_riku_companion_ready;
 static int mp_riku_kit_ready,mp_riku_companion_kit_ready;
+static int mp_larxene_ready;
 static const char *shared_riku_body(int fighter,int side){
     switch(fighter){
     case MP_RIKU: return side?"AG_SOLO_RIKU":"AR_SOLO_RIKU";
@@ -20,9 +21,10 @@ static const char *shared_riku_body(int fighter,int side){
     }
 }
 static int mp_is_boss(int fighter){return fighter>=MP_NETWORK_PLAYABLE && fighter<MP_FIGHTERS;}
-static int mp_network_fighter(int fighter){return (unsigned)fighter<MP_NETWORK_PLAYABLE || fighter==MP_HOODED_RIKU ||
+static int mp_network_fighter(int fighter){return (unsigned)fighter<MP_NETWORK_PLAYABLE || fighter==MP_HOODED_RIKU || fighter==MP_LARXENE ||
                                                 (fighter>=MP_KAIRI && fighter<=MP_RIKU_DARK);}
 static int mp_network_ready(int fighter){
+    if(fighter==MP_LARXENE) return mp_larxene_ready;
     if(fighter==MP_KAIRI) return mp_kairi_ready && mp_kairi_companion_ready;
     if(fighter==MP_RIKU) return mp_riku_ready && mp_riku_companion_ready;
     if(fighter==MP_RIKU_KH2) return mp_kh2_riku_ready && mp_kh2_riku_companion_ready;
@@ -102,7 +104,7 @@ static int mp_player_picks(enum mp_page page,int picks[MP_PLAYER_PICKS]){
     if(duel?mp_network_ready(MP_RIKU_KH2):page==MP_PRACTICE && mp_kh2_riku_ready) picks[count++]=MP_RIKU_KH2;
     if(duel?mp_network_ready(MP_HOODED_RIKU):page==MP_PRACTICE && mp_hooded_riku_ready) picks[count++]=MP_HOODED_RIKU;
     if(duel?mp_network_ready(MP_RIKU_DARK):page==MP_PRACTICE && mp_dark_riku_ready) picks[count++]=MP_RIKU_DARK;
-    if(page==MP_PRACTICE) picks[count++]=MP_LARXENE;
+    if(page==MP_PRACTICE || (duel && mp_network_ready(MP_LARXENE))) picks[count++]=MP_LARXENE;
     return count;
 }
 static int mp_pick_index(const int *picks,int count,int fighter){

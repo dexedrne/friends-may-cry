@@ -1527,6 +1527,9 @@ int kh_menu_pad(struct KCtx *g,unsigned buttons,int lt,int rt,int lx,int ly,int 
         preview_look=kh_settings_look();
         reader=(struct guide_view){0};
         if(multi_open){
+            mp_larxene_ready=kh_rmc_find("obj/AR_B_EX400.mdlx") && kh_rmc_find("obj/AR_B_EX400.a.us") &&
+                             kh_rmc_find("obj/AG_B_EX400.mdlx") && kh_rmc_find("obj/AG_B_EX400.a.us") &&
+                             kh_rmc_find("obj/AR_B_EX400.mset") && kh_rmc_find("roster/B_EX400.bin");
             mp_kairi_ready=kh_look_switch_ready(KH_LOOK_KAIRI);
             const KhRmcFile *kairi_face=kh_rmc_find("kairi-hud.rgba");
             mp_kairi_companion_ready=kh_rmc_find("obj/MP_KAIRI_RTN.mdlx") && kairi_face && kairi_face->size==64*64*4;
@@ -2398,7 +2401,7 @@ static int arena_evade_delta(KCtx *,int,u64,u64,u64);
 static void roster_mirror(KCtx *,int,u64,unsigned,u64,u32);
 static int roster_local;
 static int arena_roster_tech(int fighter,int side){
-    return (!side && practice && fighter==MP_LARXENE) || (fighter==MP_HOODED_RIKU && arena_duel_rules()) ||
+    return (fighter==MP_LARXENE && (!side || arena_duel_rules())) || (fighter==MP_HOODED_RIKU && arena_duel_rules()) ||
            arena_riku_uses_shared(fighter,side);
 }
 static int arena_roster_dash_supported(int fighter,int side){

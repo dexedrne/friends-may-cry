@@ -2473,7 +2473,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     if(damage>0 && before>0){
         RFighter *source=&roster[1-target];
         int riku_link=source->shared_riku || roster_picks[1-target]==MP_HOODED_RIKU;
-        int larxene_link=target==1 && practice && roster_picks[0]==MP_LARXENE;
+        int larxene_link=roster_picks[1-target]==MP_LARXENE && arena_roster_tech(MP_LARXENE,1-target);
         if((riku_link || larxene_link) && source->bank>=0 && source->bank<2){
             source->light_hit_at=frame;
             if(riku_link && source->bank==1 && source->linked && arena_hp[target]>0 && !duel_airborne(g,defender)){
@@ -2519,6 +2519,22 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     typeof(mp) saved=mp;
     int saved_guest_pick=mp_pick;
+    {
+        int was_practice=practice;
+        int was_ready=mp_larxene_ready;
+        practice=0;
+        if(!mp_network_fighter(MP_LARXENE) || !arena_roster_tech(MP_LARXENE,0) || !arena_roster_tech(MP_LARXENE,1) ||
+           !roster_local_attack_buffer(MP_LARXENE))
+            kh_fatal(g,"Arena Larxene must use the shared duel controls in both seats");
+        int pick=roster_pick_byte(MP_LARXENE);
+        mp_larxene_ready=0;
+        if(roster_pick_from_byte(pick)>=0) kh_fatal(g,"Arena accepted Larxene with missing assets");
+        mp_larxene_ready=1;
+        if(roster_pick_from_byte(pick)!=MP_LARXENE || roster_pick_from_byte(mp_ids[MP_LARXENE])>=0)
+            kh_fatal(g,"Arena Larxene guest must negotiate the playable moveset");
+        mp_larxene_ready=was_ready;
+        practice=was_practice;
+    }
     mp=(typeof(mp)){.fighter=MP_RIKU_DARK,.arena=MP_ARENAS-1,.rounds=2,.hp=MP_HP_200,.time=2,.critical=1};
     mp_invite((const unsigned char[8]){0});
     typeof(mp) high_hp_guest={0};
