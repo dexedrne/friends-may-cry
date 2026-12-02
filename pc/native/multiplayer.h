@@ -12,8 +12,8 @@ static const unsigned short mp_places[]={0x0402,0x0502,0x0006,0x0802};
 enum { NETWORK_ARENAS=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
 _Static_assert(sizeof(mp_arenas)/sizeof(*mp_arenas)==PRACTICE_ARENAS,"arena labels must match rooms");
 enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
-enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, KAIRI_INVITES=0xe00,
-       KAIRI_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k' };
+enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, RIKU_INVITES=0xc00, KAIRI_INVITES=0xe00,
+       FIGHTER_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', RIKU_PICK='r', RIKU_READY=64 };
 static const int mp_hp[]={40,80,120,PRACTICE_HP}, mp_seconds[]={30,60,120};
 static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
@@ -35,6 +35,8 @@ static const struct {const char *label,*body[2];} riku_looks[]={
     {"KH2",{"AR_SOLO_RIKU_KH2","AG_SOLO_RIKU_KH2"}},
     {"Dark",{"AR_SOLO_RIKU_DARK","AG_SOLO_RIKU_DARK"}}
 };
+enum { RIKU_LOOKS=sizeof riku_looks/sizeof *riku_looks };
+_Static_assert(RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES<=KAIRI_INVITES,"Riku and Kairi invite ranges overlap");
 static int riku_appearance_rows(void){return (mp.fighter==MP_RIKU)+(mp.cpu==MP_RIKU);}
 static int riku_appearance_side(int row){return mp.fighter!=MP_RIKU || row==1;}
 static inline void practice_set_gap(float positions[2][3], int dash_range){
@@ -66,17 +68,22 @@ static void mp_invite(const unsigned char bytes[8]){
     unsigned config=mp.hp==LONG_DUEL_HP_INDEX
         ? LEGACY_INVITES+(matchup*3+mp.time)*2+mp.coop
         : ((matchup*3+mp.hp)*3+mp.time)*2+mp.coop;
-    if(mp.fighter==MP_KAIRI && !mp.coop)
-        config=KAIRI_INVITES+((mp.arena*3+mp.rounds)*NETWORK_HP_LIMITS+mp.hp)*3+mp.time;
+    if(!mp.coop && (mp.fighter==MP_KAIRI || mp.fighter==MP_RIKU)){
+        unsigned rules=((mp.arena*3+mp.rounds)*NETWORK_HP_LIMITS+mp.hp)*3+mp.time;
+        config=(mp.fighter==MP_KAIRI?KAIRI_INVITES:RIKU_INVITES+mp.riku_look[0]*FIGHTER_RULES)+rules;
+    }
     snprintf(mp.code+13,4,"%03x",config);
     mp.screen=MP_HOST;
 }
 static int mp_decode(void){
     unsigned cfg;
     if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
-    if(cfg>=KAIRI_INVITES && cfg<KAIRI_INVITES+KAIRI_RULES){
-        cfg-=KAIRI_INVITES;
-        mp.coop=0; mp.fighter=MP_KAIRI;
+    int kairi=cfg>=KAIRI_INVITES && cfg<KAIRI_INVITES+FIGHTER_RULES;
+    int riku=cfg>=RIKU_INVITES && cfg<RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES;
+    if(kairi || riku){
+        cfg-=kairi?KAIRI_INVITES:RIKU_INVITES;
+        mp.coop=0; mp.fighter=kairi?MP_KAIRI:MP_RIKU;
+        if(riku){mp.riku_look[0]=cfg/FIGHTER_RULES;cfg%=FIGHTER_RULES;}
         mp.time=cfg%3; cfg/=3;
         mp.hp=cfg%NETWORK_HP_LIMITS; cfg/=NETWORK_HP_LIMITS;
         mp.rounds=cfg%3; mp.arena=cfg/3;
@@ -152,6 +159,7 @@ static void mp_label(int row,char *s,size_t n){
     }
 }
 static int mp_kairi_ready,mp_kairi_companion_ready;
+static unsigned mp_riku_ready;
 static int mp_kairi_versus_ready(void){return mp_kairi_ready && mp_kairi_companion_ready && !mp.coop;}
 /* Keep the same roster and eligibility for confirm and both browse directions. */
 static int mp_browse_fighter(int row,int step){

@@ -86,13 +86,25 @@ static void mp_restore_blade_names(void){
 }
 static void mp_cleanup(void);
 int mp_pc_arena(void){return pc_arena;}
-int mp_pc_pick(void){return mp_local==MP_KAIRI?KAIRI_PICK:'0'+mp_local;}
+int mp_pc_pick(void){
+    if(mp_local==MP_RIKU) return RIKU_PICK+mp.riku_look[1];
+    return mp_local==MP_KAIRI?KAIRI_PICK:'0'+mp_local;
+}
+int mp_pc_lobby_state(void){
+    if(mp_partner<0) return 0;
+    return mp_partner==MP_RIKU?RIKU_READY+mp.riku_look[1]:16+mp_partner;
+}
 int mp_pc_result(void){return mp_outcome;}
 int mp_pc_room(void){return mp_room;}
 void mp_pc_lobby(int pick){
     if(mp_partner>=0) return;
     if(pick>='0' && pick<='2') mp_partner=pick-'0';
     else if(pick==KAIRI_PICK && mp_kairi_versus_ready()) mp_partner=MP_KAIRI;
+    else if(pick>=RIKU_PICK && pick<RIKU_PICK+RIKU_LOOKS && !mp.coop &&
+            (mp_riku_ready&(1u<<(pick-RIKU_PICK)))){
+        mp_partner=MP_RIKU;
+        mp.riku_look[1]=pick-RIKU_PICK;
+    }
 }
 static void mp_kairi_guest_bank(uintptr_t actor_row){
     snprintf((char *)(actor_row+8),32,"MP_KAIRI_RTN");
@@ -163,7 +175,8 @@ int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
         if(state==1 && (room&255)>=2 && (room&255)<=18 && (room>>8)<64) mp_room=room;
         return 1;
     }
-    if(state==16u+(unsigned)mp_local) mp_room=mp_places[mp.arena];
+    unsigned ready=mp_local==MP_RIKU?RIKU_READY+mp.riku_look[1]:16+mp_local;
+    if(state==ready) mp_room=mp_places[mp.arena];
     if(!mp_room || room!=(unsigned)mp_room || state<1 || state>4) return 0;
     unsigned limit=mp_hp[mp.hp],tag=mp.hp==LONG_DUEL_HP_INDEX?0:limit<<16;
     if(tag && !guest_round_hp && host<=0xffff && guest<=0xffff){

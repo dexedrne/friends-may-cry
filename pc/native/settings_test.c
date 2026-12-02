@@ -730,14 +730,31 @@ static void test_four_rows(void) {
     }
     strcpy(mp.code+13,"288");assert(!mp_decode());
     strcpy(mp.code+13,"fff");assert(!mp_decode());
-    for(unsigned code=KAIRI_INVITES;code<KAIRI_INVITES+KAIRI_RULES;code++){
+    for(unsigned code=KAIRI_INVITES;code<KAIRI_INVITES+FIGHTER_RULES;code++){
         snprintf(mp.code+13,4,"%03x",code);
         assert(mp_decode() && mp.fighter==MP_KAIRI && !mp.coop && mp.arena<NETWORK_ARENAS);
         mp_invite(random);
         assert(strtoul(mp.code+13,NULL,16)==code);
     }
-    snprintf(mp.code+13,4,"%03x",KAIRI_INVITES+KAIRI_RULES);
+    snprintf(mp.code+13,4,"%03x",KAIRI_INVITES+FIGHTER_RULES);
     assert(!mp_decode());
+    for(int look=0;look<4;look++)
+        for(int arena=0;arena<NETWORK_ARENAS;arena++)
+            for(int rounds=0;rounds<3;rounds++)
+                for(int hp=0;hp<NETWORK_HP_LIMITS;hp++)
+                    for(int time=0;time<3;time++){
+                        mp=(typeof(mp)){.fighter=MP_RIKU,.arena=arena,.rounds=rounds,
+                            .hp=hp,.time=time,.riku_look={look,2}};
+                        mp_invite(random);
+                        unsigned rules=((arena*3+rounds)*NETWORK_HP_LIMITS+hp)*3+time;
+                        assert(strtoul(mp.code+13,NULL,16)==0xc00+look*FIGHTER_RULES+rules);
+                        mp.fighter=0;mp.riku_look[0]=mp.arena=mp.rounds=mp.hp=mp.time=-1;
+                        assert(mp_decode() && mp.fighter==MP_RIKU && !mp.coop);
+                        assert(mp.riku_look[0]==look && mp.riku_look[1]==2);
+                        assert(mp.arena==arena && mp.rounds==rounds && mp.hp==hp && mp.time==time);
+                    }
+    strcpy(mp.code+13,"bff");assert(!mp_decode());
+    strcpy(mp.code+13,"db0");assert(!mp_decode());
     mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
     mp_kairi_ready=1;
     mp_kairi_companion_ready=0;
@@ -761,6 +778,34 @@ static void test_four_rows(void) {
         assert(!mp_pc_snapshot(16+MP_KAIRI,0,0,0) && mp_room==mp_places[mp.arena]);
         pc_session=previous_session; pc_arena=previous_arena; mp_joined=previous_joined; mp_room=previous_room;
     }
+    {
+        int previous_session=pc_session,previous_arena=pc_arena,previous_joined=mp_joined,previous_room=mp_room;
+        pc_session=pc_arena=mp_joined=1;
+        mp_local=MP_RIKU;
+        for(int look=0;look<RIKU_LOOKS;look++){
+            mp.riku_look[1]=look;
+            mp_room=0;
+            assert(mp_pc_pick()=='r'+look);
+            assert(!mp_pc_snapshot(16+MP_RIKU,0,0,0) && !mp_room);
+            assert(!mp_pc_snapshot(64+(look+1)%RIKU_LOOKS,0,0,0) && !mp_room);
+            assert(!mp_pc_snapshot(64+look,0,0,0) && mp_room==mp_places[mp.arena]);
+        }
+        pc_session=previous_session; pc_arena=previous_arena; mp_joined=previous_joined; mp_room=previous_room;
+    }
+    for(int look=0;look<RIKU_LOOKS;look++){
+        mp_partner=-1;
+        mp_riku_ready=0;
+        mp_pc_lobby('r'+look);
+        assert(mp_partner==-1 && !mp_pc_lobby_state());
+        mp_riku_ready=1u<<look;
+        mp_pc_lobby('r'+RIKU_LOOKS);
+        assert(mp_partner==-1);
+        mp_pc_lobby('r'+look);
+        assert(mp_partner==MP_RIKU && mp.riku_look[1]==look && mp_pc_lobby_state()==64+look);
+        mp_pc_lobby('r'+(look+1)%RIKU_LOOKS);
+        assert(mp.riku_look[1]==look);
+    }
+    mp_riku_ready=0;
     unsigned char kairi_row[96]={0};
     mp_kairi_guest_bank((uintptr_t)kairi_row);
     assert(!strcmp((char *)kairi_row+8,"MP_KAIRI_RTN"));

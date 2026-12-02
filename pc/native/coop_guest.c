@@ -31,6 +31,7 @@ static uint32_t host_tick,held_tick;
 static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
+int mp_pc_lobby_state(void);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
 unsigned mp_pc_wire_hp(int);
@@ -278,7 +279,8 @@ static void host_frame(SOCKET link,const char *header){
         uintptr_t base=(uintptr_t)p;
         memcpy(p,header,18); p[0]='H';
         wr32(base+18,htonl(epoch)); wr32(base+22,htonl(host_tick)); wr32(base+26,htonl(ack));
-        p[30]=room>>8; p[31]=(u8)room; p[32]=mp_pc_result()?mp_pc_result():mp_pc_arena() && mp_pc_partner()>=0 && (!guest || !ack)?16+mp_pc_partner():!!guest;
+        p[30]=room>>8; p[31]=(u8)room;
+        p[32]=mp_pc_result()?mp_pc_result():mp_pc_arena() && mp_pc_partner()>=0 && (!guest || !ack)?mp_pc_lobby_state():!!guest;
         if(guest){
             uintptr_t actors[]={host,guest};
             for(int i=0;i<2;i++){
