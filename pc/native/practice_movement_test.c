@@ -217,6 +217,47 @@ static void test_roster_resume_buttons(void){
     assert(roster_input_key(pad,&input,1)=='J'); /* Released Cross can jump while Square stays held. */
 }
 
+static void test_roster_held_square_followups(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 player=(uintptr_t)actors[0],opponent=(uintptr_t)actors[1];
+    for(unsigned rt=0;rt<=255;rt+=255){
+        assert(roster_load(0,rt?MP_LARXENE:MP_RIKU));
+        struct roster_input input={0};
+        XINPUT_GAMEPAD pad={.wButtons=0x5000,.bRightTrigger=rt};
+        int defense=roster_input_key(pad,&input,1);
+        assert(defense==(rt?'V':'G'));
+        roster_step(0,player,opponent,defense,100);
+        u64 recovery=roster[0].until;
+        assert(recovery>100 && roster[0].bank==(rt?R_DODGE:R_GUARD));
+        assert(roster_input_key(pad,&input,1)=='.');
+        pad.wButtons=0x4000;
+        assert(roster_input_key(pad,&input,1)=='.');
+        pad.wButtons=0x5000;
+        int jump=roster_input_key(pad,&input,1);
+        assert(jump=='J');
+        roster_step(0,player,opponent,jump,recovery);
+        assert(roster[0].bank==R_JUMP && roster[0].jump_end==recovery+40);
+        assert(roster_input_key(pad,&input,1)=='.');
+        pad.wButtons=0x1000;
+        assert(roster_input_key(pad,&input,1)=='.');
+        pad.wButtons=0;
+        assert(roster_input_key(pad,&input,1)=='.');
+        pad.wButtons=0x1000;
+        assert(roster_input_key(pad,&input,1)=='J');
+    }
+    assert(roster_load(0,0));
+    struct roster_input input={0};
+    XINPUT_GAMEPAD pad={.wButtons=0x4100,.bLeftTrigger=255,.bRightTrigger=255};
+    assert(roster_input_key(pad,&input,1)=='.');
+    pad.wButtons=0x4000;
+    assert(roster_input_key(pad,&input,1)=='.');
+    pad.wButtons=0x6000;
+    assert(roster_input_key(pad,&input,1)=='F');
+    assert(roster_input_key(pad,&input,1)=='.');
+    pad.wButtons=0x2000;
+    assert(roster_input_key(pad,&input,1)=='.');
+}
+
 static void test_guest_combo_resume(void){
     unsigned char actors[2][0x700]={{0}};
     u64 host=(uintptr_t)actors[0],guest=(uintptr_t)actors[1];
@@ -474,79 +515,80 @@ int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
     test_roster_resume_buttons();
+    test_roster_held_square_followups();
     unsigned char player[0x700]={0},opponent[0x700]={0};
     uintptr_t a=(uintptr_t)player,b=(uintptr_t)opponent;
     float delta[3]={0,7,0};
-    int square=0,attack_press=0;
+    int square=0,face_held=0;
     XINPUT_GAMEPAD keyboard={.sThumbLX=16000};
     arena_keyboard(&keyboard);
-    assert(practice_key(keyboard,&square,&attack_press)=='D');
+    assert(practice_key(keyboard,&square,&face_held)=='D');
     keys['W']=-1;
     arena_keyboard(&keyboard);
-    assert(practice_key(keyboard,&square,&attack_press)=='W');
+    assert(practice_key(keyboard,&square,&face_held)=='W');
     keys[VK_RETURN]=keys[VK_LCONTROL]=-1;
     arena_keyboard(&keyboard);
-    assert(practice_key(keyboard,&square,&attack_press)=='H');
-    assert(practice_key(keyboard,&square,&attack_press)=='W');
+    assert(practice_key(keyboard,&square,&face_held)=='H');
+    assert(practice_key(keyboard,&square,&face_held)=='W');
     memset(keys,0,sizeof keys);
     keyboard=(XINPUT_GAMEPAD){0};
     keys[VK_RSHIFT]=keys[VK_RCONTROL]=-1;
     arena_keyboard(&keyboard);
-    assert(practice_key(keyboard,&square,&attack_press)=='V');
+    assert(practice_key(keyboard,&square,&face_held)=='V');
     const int basic_keys[]={VK_RETURN,VK_SPACE,VK_RSHIFT,'Q'};
     for(unsigned i=0;i<sizeof basic_keys/sizeof *basic_keys;i++){
         memset(keys,0,sizeof keys);
         keys[basic_keys[i]]=-1;
         keyboard=(XINPUT_GAMEPAD){0};
-        square=attack_press=0;
+        square=face_held=0;
         arena_keyboard(&keyboard);
-        assert(practice_key(keyboard,&square,&attack_press)=="FJGT"[i]);
+        assert(practice_key(keyboard,&square,&face_held)=="FJGT"[i]);
     }
     keys['R']=keys[VK_RCONTROL]=-1;
     arena_keyboard(&keyboard);
-    assert((keyboard.wButtons&0x80) && practice_key(keyboard,&square,&attack_press)=='L');
+    assert((keyboard.wButtons&0x80) && practice_key(keyboard,&square,&face_held)=='L');
     square=0;
     XINPUT_GAMEPAD pad={.wButtons=0x4000};
-    assert(practice_key(pad,&square,&attack_press)=='G');
+    assert(practice_key(pad,&square,&face_held)=='G');
     pad.bRightTrigger=255;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0x4000;
-    assert(practice_key(pad,&square,&attack_press)=='V');
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='V');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0x2000;
     pad.bRightTrigger=0;
-    assert(practice_key(pad,&square,&attack_press)=='F');
+    assert(practice_key(pad,&square,&face_held)=='F');
     pad.wButtons|=0x4000;
-    assert(practice_key(pad,&square,&attack_press)=='G');
+    assert(practice_key(pad,&square,&face_held)=='G');
     pad.wButtons=0x2000;
     pad.bRightTrigger=255;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons|=0x4000;
-    assert(practice_key(pad,&square,&attack_press)=='V');
+    assert(practice_key(pad,&square,&face_held)=='V');
     pad.wButtons=0x2000;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0x2000;
-    assert(practice_key(pad,&square,&attack_press)=='U');
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='U');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0;
-    practice_key(pad,&square,&attack_press);
+    practice_key(pad,&square,&face_held);
     pad.wButtons=0x6000;
     pad.bRightTrigger=0;
-    assert(practice_key(pad,&square,&attack_press)=='G'); /* A simultaneous defense wins. */
+    assert(practice_key(pad,&square,&face_held)=='G'); /* A simultaneous defense wins. */
     pad.wButtons=0x4000;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0x6100;
-    assert(practice_key(pad,&square,&attack_press)=='.'); /* L1 still owns shortcuts. */
+    assert(practice_key(pad,&square,&face_held)=='.'); /* L1 still owns shortcuts. */
     pad.wButtons=0x6000;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0x2000;
-    assert(practice_key(pad,&square,&attack_press)=='.');
+    assert(practice_key(pad,&square,&face_held)=='.');
     pad.wButtons=0;
-    practice_key(pad,&square,&attack_press);
+    practice_key(pad,&square,&face_held);
     roster_picks[0]=15;
     roster_set(a+0x670,-1500);
     roster_set(b+0x670,-300);
@@ -599,19 +641,19 @@ int main(void){
         roster_set(b+0x670,gap);
         unsigned frame=200+gap;
         pad=(XINPUT_GAMEPAD){.wButtons=0x2000,.bLeftTrigger=255};
-        int action=practice_key(pad,&square,&attack_press);
+        int action=practice_key(pad,&square,&face_held);
         assert(action=='H');
         for(int tick=0;tick<=14;tick++){
             roster_step(0,a,b,action,frame+tick);
             assert(practice_horizontal(a,(uintptr_t)delta));
             assert(delta[0]>=0 && delta[0]<=45.00001f && delta[1]==7 && delta[2]==0);
             roster_set(a+0x670,roster_float(a+0x670)+delta[0]);
-            action=practice_key(pad,&square,&attack_press);
+            action=practice_key(pad,&square,&face_held);
             assert(action=='.');
         }
         assert(roster_float(b+0x670)-roster_float(a+0x670)==110);
         pad.wButtons=0;
-        practice_key(pad,&square,&attack_press);
+        practice_key(pad,&square,&face_held);
     }
     /* First three durations in Riku's shipped N_EX940_BTL profile. */
     roster[0].duration[0]=112;
@@ -621,7 +663,7 @@ int main(void){
     pad=(XINPUT_GAMEPAD){0};
     for(unsigned frame=800;frame<=1012;frame++){
         pad.wButtons=(frame==800 || frame==804 || (frame>=915 && frame<=990))?0x2000:0;
-        roster_step(0,a,b,practice_key(pad,&square,&attack_press),frame);
+        roster_step(0,a,b,practice_key(pad,&square,&face_held),frame);
         assert(roster[0].bank==(frame<912?0:frame<976?1:frame<1012?2:R_IDLE));
     }
     roster_step(0,a,b,'F',1013);

@@ -1549,7 +1549,7 @@ void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     else host_defense.dash_pending=0;
     if(roster_profile_controlled(0)){
         if(host_defense.actor) mp_reset_host_defense();
-        if(roster[0].actor!=host) network_host_input.square=network_host_input.attack_press=0;
+        if(roster[0].actor!=host) network_host_input.square=network_host_input.face_held=0;
         roster_step(0,host,guest,roster_input_key(pad,&network_host_input,focused),frame);
     }else mp_stock_host_defense(host,guest,pad,focused);
     if(roster_profile_controlled(1)) roster_step(1,guest,host,key,frame);
