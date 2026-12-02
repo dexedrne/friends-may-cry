@@ -124,6 +124,7 @@ static int host_role;
 static uintptr_t duel_actor,duel_sheet;
 static u32 original_team,last_attack;
 static int queued_attack;
+static int sora_guest_repeated_opener;
 
 static void release_duel(void){
     mp_release_guest_blade();
@@ -131,6 +132,7 @@ static void release_duel(void){
        rd64(duel_actor+0x5c0)==duel_sheet && rd32(duel_actor+0x4dc)==2)
         wr32(duel_actor+0x4dc,original_team);
     queued_attack=0;
+    sora_guest_repeated_opener=0;
     dash_frames=dash_recovery=0;
     duel_actor=0;
 }
@@ -157,12 +159,14 @@ static void sora_guest_input(uintptr_t host,uintptr_t actor,int attack){
     float phase;
     memcpy(&phase,(void *)(actor+0x19c),sizeof phase);
     int air=duel_airborne(actor);
+    if(!air || motion!=724) sora_guest_repeated_opener=0;
     if(!attack){
         if((strike && phase>=strike->end-1) || motion==692 || motion==814)
             ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,air?18:0,0.f,0.f);
         return;
     }
-    unsigned next=sora_guest_next_strike(motion,phase,air);
+    SoraGuestLink link=sora_guest_next_strike(motion,phase,air,sora_guest_repeated_opener);
+    unsigned next=link.motion;
     if(!next) return;
     float from[3],to[3];
     memcpy(from,(void *)(actor+0x670),sizeof from);
@@ -172,6 +176,7 @@ static void sora_guest_input(uintptr_t host,uintptr_t actor,int attack){
         ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
     if(air) guest_jump(actor,1,SORA_AIR_STRIKE_LIFT);
     ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,next,0.f,0.f);
+    sora_guest_repeated_opener=link.repeated_opener;
     queued_attack=0;
     last_attack=host_tick;
 }
@@ -430,6 +435,7 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     static char defense;
     if(reset || driven_actor!=guest || !level){
         queued_attack=0;
+        sora_guest_repeated_opener=0;
         dash_frames=dash_recovery=0;
         last_defense=host_tick-26;
         defense='G';
@@ -456,7 +462,8 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
         int air=duel_airborne(guest);
         int close=x*x+z*z<=110.f*110.f && fabsf(player[1]-cpu[1])<=185.f;
         if(strike && phase<strike->end-1)
-            key=close && strike->next && sora_guest_next_strike(motion,phase,air)==strike->next?'F':'.';
+            key=close && strike->next && (motion>=724)==air &&
+                sora_guest_next_strike(motion,phase,air,sora_guest_repeated_opener).motion?'F':'.';
         else if(air) key=close?'F':'.';
     }
     if(key=='F' || key=='J'){

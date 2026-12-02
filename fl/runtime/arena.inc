@@ -527,8 +527,9 @@ static int arena_sora_cpu_link(KCtx *g,u64 actor,int in_range){
     if(!strike) return 0;
     float phase=roster_float(g,actor+0x19c);
     if(phase>=strike->end-1) return 0;
-    return in_range && strike->next &&
-           sora_guest_next_strike(motion,phase,duel_airborne(g,actor))==strike->next?'F':'.';
+    int air=duel_airborne(g,actor);
+    return in_range && strike->next && (motion>=724)==air &&
+           sora_guest_next_strike(motion,phase,air,sora_guest_repeated_opener).motion?'F':'.';
 }
 
 static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,float dx,float dz,float distance){
@@ -2612,11 +2613,15 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     mp_sora_ready=1;
     if(roster_pick_from_byte(sora_pick)!=MP_SORA) kh_fatal(g,"Arena could not negotiate the Sora guest");
     mp_sora_ready=sora_ready;
-    if(sora_guest_next_strike(0,0,0)!=604 || sora_guest_next_strike(604,22,0) ||
-       sora_guest_next_strike(604,23,0)!=612 || sora_guest_next_strike(612,44,0)!=616 ||
-       sora_guest_next_strike(616,78,0) || sora_guest_next_strike(616,79,0)!=604 ||
-       sora_guest_next_strike(3,0,1)!=724 || sora_guest_next_strike(724,22,1)!=728 ||
-       sora_guest_next_strike(728,20,1)!=732 || sora_guest_next_strike(732,22,0)!=604)
+    SoraGuestLink third=sora_guest_next_strike(728,20,1,0);
+    if(sora_guest_next_strike(0,0,0,0).motion!=604 || sora_guest_next_strike(604,22,0,0).motion ||
+       sora_guest_next_strike(604,23,0,0).motion!=612 || sora_guest_next_strike(612,44,0,0).motion!=616 ||
+       sora_guest_next_strike(616,78,0,0).motion || sora_guest_next_strike(616,79,0,0).motion!=604 ||
+       sora_guest_next_strike(3,0,1,0).motion!=724 || sora_guest_next_strike(724,22,1,0).motion!=728 ||
+       third.motion!=724 || !third.repeated_opener || sora_guest_next_strike(724,21,1,1).motion ||
+       sora_guest_next_strike(724,22,1,third.repeated_opener).motion!=776 ||
+       sora_guest_next_strike(724,22,0,third.repeated_opener).repeated_opener ||
+       sora_guest_next_strike(728,59,1,0).repeated_opener || sora_guest_next_strike(732,22,0,0).motion!=604)
         kh_fatal(g,"Arena Sora guest combo changed its link windows");
     {
         int was_practice=practice,was_challenge=challenge_stage;

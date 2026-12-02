@@ -336,6 +336,7 @@ enum { DUEL_ATTACK_COOLDOWN=45 };
 static u64 duel_actor,duel_sheet,duel_last_input,duel_last_attack,duel_blade;
 static u64 duel_attack_until;
 static int duel_buffered_attack;
+static int sora_guest_repeated_opener;
 static u32 duel_held_attack_seq;
 static u64 roster_local_attack_until;
 static _Atomic int roster_local_attack_pending;
@@ -413,6 +414,7 @@ int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
 
 static void duel_release(KCtx *g){
     duel_attack_until=0;
+    sora_guest_repeated_opener=0;
     if(!duel_actor) return;
     duel_release_blade(g);
     if(g && rd64(g,GS_BASE+0x2a239b0)==duel_actor && GA_OK(duel_actor+0x5c8) &&
@@ -446,21 +448,25 @@ static void duel_sora_attack(KCtx *g,u64 frame,u64 host,u64 actor){
         return;
     }
     unsigned motion=rd32(g,actor+0x184);
+    if(motion!=724) sora_guest_repeated_opener=0;
     const SoraGuestStrike *strike=sora_guest_strike(motion);
     if(!queued && !strike) return;
     float phase;
     memcpy(&phase,hp(g,actor+0x19c),sizeof phase);
     int air=duel_airborne(g,actor);
+    if(!air) sora_guest_repeated_opener=0;
     if(!queued){
         /* A direct attack motion has no player action to restore the neutral pose. */
         if(phase>=strike->end-1) arena_play_motion(g,actor,air?18:0);
         return;
     }
-    unsigned next=sora_guest_next_strike(motion,phase,air);
+    SoraGuestLink link=sora_guest_next_strike(motion,phase,air,sora_guest_repeated_opener);
+    unsigned next=link.motion;
     if(!next) return;
     roster_face(g,actor,host);
     if(air) arena_start_jump(g,actor,ACTION_JUMP,SORA_AIR_STRIKE_LIFT);
     arena_play_motion(g,actor,next);
+    sora_guest_repeated_opener=link.repeated_opener;
     if(coop_trace) fprintf(stderr,"arena Sora guest strike motion=%u previous=%u phase=%.1f frame=%llu\n",
                            next,motion,phase,(unsigned long long)frame);
     duel_last_attack=frame;

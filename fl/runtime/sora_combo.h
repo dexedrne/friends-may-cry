@@ -9,7 +9,7 @@ typedef struct {unsigned motion,next;float link,end,first_contact,last_contact;}
 static inline const SoraGuestStrike *sora_guest_strike(unsigned motion){
     static const SoraGuestStrike strikes[]={
         {604,612,23,48,16,26},{612,616,44,72,20,39},{616,0,0,80,23,32},
-        {724,728,22,60,14,22},{728,732,20,60,12,20},{732,0,0,66,16,32}
+        {724,728,22,60,14,22},{728,724,20,60,12,20},{732,0,0,66,16,32},{776,0,0,145,10,124}
     };
     for(unsigned i=0;i<sizeof strikes/sizeof *strikes;i++)
         if(motion==strikes[i].motion) return &strikes[i];
@@ -39,9 +39,14 @@ static inline int sora_strike_phase(unsigned motion,float phase,int recovery){
         phase>=strike->first_contact-5 && phase<strike->first_contact;
 }
 
-static inline unsigned sora_guest_next_strike(unsigned motion,float phase,int air){
+typedef struct { unsigned motion; int repeated_opener; } SoraGuestLink;
+
+static inline SoraGuestLink sora_guest_next_strike(unsigned motion,float phase,int air,int repeated_opener){
     const SoraGuestStrike *strike=sora_guest_strike(motion);
-    if(strike && (motion>=724)==air && phase<strike->end-1)
-        return phase>=strike->link?strike->next:0;
-    return air?724:604;
+    if(strike && (motion>=724)==air && phase<strike->end-1){
+        if(phase<strike->link) return (SoraGuestLink){0};
+        if(motion==724 && repeated_opener) return (SoraGuestLink){776,0};
+        return (SoraGuestLink){strike->next,motion==728};
+    }
+    return (SoraGuestLink){air?724:604,0};
 }
