@@ -1,6 +1,7 @@
 """Check health and results in native single-round Versus matches."""
 from pathlib import Path
 import argparse
+import math
 import re
 
 
@@ -10,8 +11,39 @@ HOST_RESULT = r"^arena round 1 finished result=(\d) hp=(\d+),(\d+) score=(\d),(\
 GUEST_START = r"^arena guest round ready hp=(\d+),(\d+)$"
 
 
+def verify_guest_stick(round_log):
+    # Host traces encode the guest's world-space stick heading as 0x80 through 0x8f.
+    samples = list(re.finditer(
+        r"^coop sample frame=(\d+) slot=1 actor=([0-9a-f]+) input=(8[0-9a-f]) "
+        r"xyz=\((-?\d+\.\d+),-?\d+\.\d+,(-?\d+\.\d+)\)$",
+        round_log, re.M,
+    ))
+    moves = []
+    for start, end in zip(samples, samples[1:]):
+        if start[2] != end[2] or int(end[1]) - int(start[1]) != 30:
+            continue
+        heading = int(start[3], 16) - 0x80
+        change = (int(end[3], 16) - int(start[3], 16) + 8) % 16 - 8
+        if abs(change) > 1:
+            continue  # The following camera can shift a held stick by one heading.
+        yaw = (heading + change / 2) * math.tau / 16
+        dx, dz = float(end[4]) - float(start[4]), float(end[5]) - float(start[5])
+        forward = dx * math.sin(yaw) + dz * math.cos(yaw)
+        distance = math.hypot(dx, dz)
+        # Stock guests travel up to two units per frame. A teleport is not stick movement.
+        if forward < 25 or distance > 65 or forward < 0.9 * distance:
+            continue
+        for actor, earlier, earlier_x, earlier_z, earlier_forward in moves:
+            if actor != start[2] or dx * earlier_x + dz * earlier_z >= 0:
+                continue
+            if not re.search(r"^arena damage target=1 ", round_log[earlier:end.start()], re.M):
+                return earlier_forward, forward
+        moves.append((start[2], start.end(), dx, dz, forward))
+    raise ValueError("expected the guest's stick to move the same fighter in opposing directions without taking a hit")
+
+
 def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360, critical=False,
-           require_defense=(), require_reconnect=False):
+           require_defense=(), require_reconnect=False, require_guest_stick=False):
     start = re.search(HOST_START, host, re.M)
     end = re.search(HOST_RESULT, host, re.M)
     ready = re.search(GUEST_START, guest, re.M)
@@ -22,6 +54,7 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
     if tuple(map(int, ready.groups())) != (opening_hp, opening_hp):
         raise ValueError(f"expected both fighters to start with {opening_hp} HP")
     round_log = host[start.end():end.start()]
+    guest_travel = verify_guest_stick(round_log) if require_guest_stick else None
     for requirement in require_defense:
         seat, action = requirement.split("-")
         side = {"host": 0, "guest": 1}[seat]
@@ -74,6 +107,8 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
     if min(hp) and elapsed < round_seconds * 60 + paused_frames:
         raise ValueError(f"{round_seconds}-second round ended early with both fighters alive after {elapsed} frames")
     print(f"Both seats agree on HP {hp[0]}–{hp[1]} and score {expected[3]}–{expected[4]} after {elapsed} frames.")
+    if guest_travel is not None:
+        print(f"The host saw guest stick travel of {guest_travel[0]:.1f} and {guest_travel[1]:.1f} units in opposite directions.")
     return end, int(received[6])
 
 
@@ -110,6 +145,8 @@ if __name__ == "__main__":
     parser.add_argument("host", type=Path)
     parser.add_argument("guest", type=Path)
     parser.add_argument("--require-exchange", action="store_true", help="require landed hits from both fighters")
+    parser.add_argument("--require-guest-stick", action="store_true",
+                        help="require the host to see a stock guest move in two opposing stick directions")
     parser.add_argument("--require-reconnect", action="store_true",
                         help="require both seats to pause and resume without health changes during the pause")
     parser.add_argument("--require-defense", action="append", default=[],
@@ -128,7 +165,7 @@ if __name__ == "__main__":
     host, guest = args.host.read_text(), args.guest.read_text()
     rules = dict(require_exchange=args.require_exchange, round_seconds=args.round_seconds,
                  hp_preset=args.hp_preset, critical=args.critical, require_defense=args.require_defense,
-                 require_reconnect=args.require_reconnect)
+                 require_reconnect=args.require_reconnect, require_guest_stick=args.require_guest_stick)
     if args.rematches is None:
         verify(host, guest, **rules)
     else:
