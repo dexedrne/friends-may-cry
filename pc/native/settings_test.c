@@ -80,6 +80,7 @@ static u64 mock_decode(u64 id, u64 b, u64 c, u64 d) {
     (void)d;
     if(id==0x9876) return arena_partner;
     if(id==0x80001234) return arena_host;
+    if(id==0x8000abcd) return arena_partner;
     if (id>=5 && id<=8) return (u64)draw_more[id-5];      /* this job's HUD-order list */
     if (clean_camp_frame) return id>=1 && id<=4?(u64)draw_nodes[id-1]:0;
     return id == 1 ? (u64)&ref : (u64)actor;
@@ -104,7 +105,13 @@ static u64 lookup_blade_row(u64 id,u64 b,u64 c,u64 d){
     return (uintptr_t)blade_names_row;
 }
 static unsigned mirrored_swings,turns;
+static int sora_facing_fixture;
 static void mirror_turn(uintptr_t fighter,float yaw){
+    if(sora_facing_fixture){
+        assert(fighter==arena_host);
+        memcpy((void *)(fighter+0x68c),&yaw,sizeof yaw);
+        return;
+    }
     assert(fighter && yaw==1.f); ++turns;
 }
 static u64 mirror_bank(u64 bank,u64 slot,u64 c,u64 d){
@@ -1866,7 +1873,79 @@ static void test_axel_weapon_modes(void){
     assert(mp_decode() && !mp.axel_host_chakrams && !rmc_versus_axel_chakrams());
 }
 
+static void test_sora_host_aerial_facing(void){
+    unsigned char fighters[2][0xe00]={{0}};
+    u32 lock[]={2,0x8000abcd};
+    float away=-atan2f(80.f,0.f),toward=-away,phase=22.f,yaw;
+    int previous_fighter=mp.fighter;
+    arena_host=(uintptr_t)fighters[0];
+    arena_partner=(uintptr_t)fighters[1];
+    memcpy(fighters[1]+0x670,(float[]){80.f},4);
+    wr64(arena_host+0xdc8,(uintptr_t)lock);
+    wr32(arena_host+0x184,724);
+    memcpy(fighters[0]+0x68c,&away,4);
+    pc_arena=sora_facing_fixture=1;
+    mp_until=1000;
+    mp.fighter=MP_SORA;
+    host_defense.actor=arena_host;
+    u32 previous_room=rd16((uintptr_t)room);
+    wr16((uintptr_t)room,mp_places[mp.arena]);
+
+    memcpy(fighters[0]+0x19c,&phase,4);
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+    phase=23.f;
+    memcpy(fighters[0]+0x19c,&phase,4);
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(fabsf(yaw-toward)<0.001f);
+
+    memcpy(fighters[0]+0x68c,&away,4);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2400,1)==0x2400);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2100,1)==0);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+
+    wr32(arena_host+0x184,728);
+    phase=12.f;
+    memcpy(fighters[0]+0x19c,&phase,4);
+    mp_pc_sora_host_facing(arena_host,0);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+    phase=0.f;
+    memcpy(fighters[0]+0x19c,&phase,4);
+    lock[1]=0x80001234;
+    mp_pc_sora_host_facing(arena_host,0);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+    lock[1]=0x8000abcd;
+    practice=1;
+    mp_pc_sora_host_facing(arena_host,0);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(yaw==away);
+    practice=0;
+    mp_pc_sora_host_facing(arena_host,0);
+    memcpy(&yaw,fighters[0]+0x68c,4);
+    assert(fabsf(yaw-toward)<0.001f);
+
+    wr16((uintptr_t)room,previous_room);
+    mp_reset_host_defense();
+    pc_arena=sora_facing_fixture=0;
+    arena_host=arena_partner=mp_until=0;
+    mp.fighter=previous_fighter;
+}
+
 int main(void) {
+    test_sora_host_aerial_facing();
     char err[128];
     assert(rmc_config_load(NULL, err, sizeof err));
     if (getenv("RMC_EDITION_TEST")) {

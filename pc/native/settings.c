@@ -5,6 +5,7 @@
 #include "multiplayer.h"
 #include "guest_dash.h"
 #include "../../fl/runtime/arena_damage.h"
+#include "../../fl/runtime/sora_combo.h"
 #ifdef _WIN32
 #include <stdlib.h>
 #include <windows.h>
@@ -87,6 +88,8 @@ static int mp_stock_defense_active(uintptr_t actor){
            !mp_outcome && !round_paused_at && mp_until && !gauntlet_stage;
 }
 
+void mp_pc_sora_host_facing(uintptr_t actor,int attack_input);
+
 /* Steam's XInput decoder records physical controls before applying its pad mapping. */
 static u64 mp_stock_pad_filter(u64 buttons,int active){
     enum { RAW_LT=0x100, RAW_LB=0x400, RAW_CIRCLE=0x2000, RAW_SQUARE=0x8000 };
@@ -108,7 +111,10 @@ static u64 mp_stock_pad_filter(u64 buttons,int active){
         if(host_defense.dash_circle) host_defense.dash_pending=1;
         else{
             host_defense.dash_pending=0;
-            if(!(buttons&RAW_LB)) host_defense.dash_frames=0;
+            if(!(buttons&RAW_LB)){
+                host_defense.dash_frames=0;
+                mp_pc_sora_host_facing(host_defense.actor,1);
+            }
         }
         host_defense.circle_held=1;
     }
@@ -462,6 +468,35 @@ static int arena_memory(uintptr_t p,size_t size,int writable){
     (void)writable;
 #endif
     return 1;
+}
+void mp_pc_sora_host_facing(uintptr_t actor,int attack_input){
+    if(mp.fighter!=MP_SORA || practice || !mp_stock_defense_active(actor) ||
+       host_defense.guard || host_defense.reversal || host_defense.dash_frames ||
+       actor!=rd64(data_at(0x2a11100)) || rd8(data_at(0x9006b0)) ||
+       rd32(data_at(0xb1d5ec)) || rd16(data_at(0x717008))!=mp_places[mp.arena]) return;
+    unsigned motion=rd32(actor+0x184);
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(motion<724 || (motion!=736 && !strike)) return;
+    float phase;
+    memcpy(&phase,(void *)(actor+0x19c),sizeof phase);
+    if(attack_input){
+        if(motion!=724 || !(phase>strike->last_contact)) return;
+    }else if(!(phase>=0 && phase<=1)) return;
+
+    if(!arena_memory(actor,0xdd0,0)) return;
+    uintptr_t lock=rd64(actor+0xdc8),target=rd64(data_at(0x2a239b0));
+    if(!target || target==actor || !arena_memory(lock,8,0) || rd32(lock)!=2) return;
+    u32 id=rd32(lock+4);
+    /* Steam resolves the actor's object lock through the engine's object table. */
+    if(!(id&0x80000000u) || call4(0x4ad270,id,0,0,0)!=target || !arena_memory(target,0x690,0)) return;
+
+    float from[3],to[3],yaw;
+    memcpy(from,(void *)(actor+0x670),sizeof from);
+    memcpy(to,(void *)(target+0x670),sizeof to);
+    memcpy(&yaw,(void *)(actor+0x68c),sizeof yaw);
+    float dx=to[0]-from[0],dz=to[2]-from[2];
+    if(dx*sinf(yaw)+dz*cosf(yaw)<0)
+        ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
 }
 static int guest_blade_owned(uintptr_t blade,uintptr_t owner){
     if(!owner || !arena_memory(blade,0x920,1)) return 0;

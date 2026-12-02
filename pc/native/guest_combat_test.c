@@ -36,6 +36,7 @@ static int reversal_rearming;
 static unsigned last_motion,jump_action,jumps;
 static float jump_height;
 static uint16_t room;
+static int host_facing_sampled;
 
 int mp_pc_arena(void){ return !test_coop_client; }
 int mp_pc_sora_guest(void){ return sora; }
@@ -51,6 +52,17 @@ int mp_guest_reversal(int press){ if(press) reversal=1; return reversal; }
 int mp_guest_reversal_ready(void){ return !reversal_rearming; }
 void mp_guest_guard_tick(void){ ++defense_ticks; }
 int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
+int practice_dummy_released(void){ return 0; }
+int practice_horizontal(u64 actor,u64 delta){ (void)actor; (void)delta; return 0; }
+int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){ (void)actor; (void)delta; return 0; }
+void mp_pc_sora_host_facing(uintptr_t actor,int attack_input){
+    assert(actor==field_host && !attack_input);
+    host_facing_sampled=1;
+}
+static u64 stock_motion_after_facing(u64 actor,u64 out,u64 c,u64 d){
+    assert(actor==field_host && !c && !d && host_facing_sampled);
+    return out;
+}
 
 int mp_pc_active(void){ return 1; }
 int mp_pc_pick(void){ assert(!"unexpected lobby input"); return 0; }
@@ -431,6 +443,8 @@ static void test_guest_input_after_snapshot_gap(void){
 }
 
 int main(void){
+    motion_original=stock_motion_after_facing;
+    assert(companion_motion(field_host,1,0,0)==1);
     uintptr_t guest=(uintptr_t)guest_data;
     strcpy((char *)row+8,"N_PO010_RTN");
     wr32(guest+8,1);
