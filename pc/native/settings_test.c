@@ -648,6 +648,17 @@ static void test_four_rows(void) {
     mp_reset_host_defense();
     mp_life[0]=PRACTICE_HP;
     host_defense.actor=arena_host;
+
+    assert(mp_stock_pad_filter(0x8000,1)==0);
+    assert(mp_stock_pad_filter(0x8400,1)==0x400);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x8400,1)==0x8400);
+    assert(mp_stock_pad_filter(0x8000,1)==0);
+    assert(mp_stock_pad_filter(0x8000,0)==0x8000);
+    assert(mp_stock_pad_filter(0,0)==0);
+    assert(mp_stock_pad_filter(0xa100,1)==0x2100 && !host_defense.dash_pending);
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
+    assert(mp_stock_pad_filter(0,1)==0);
     float dash_from[3]={0.f,0.f,0.f},dash_to[3]={330.f,0.f,0.f};
     memcpy((void *)(arena_host+0x670),dash_from,sizeof dash_from);
     memcpy((void *)(practice_cpu+0x670),dash_to,sizeof dash_to);
@@ -661,16 +672,16 @@ static void test_four_rows(void) {
     }
     mp_reset_host_defense();
     host_defense.actor=arena_host;
-    assert(mp_stock_dash_filter(0x2500,1)==0x2500); /* L1 shortcut */
-    assert(mp_stock_dash_filter(0x2100,1)==0x2100); /* No press on L1 release */
+    assert(mp_stock_pad_filter(0x2500,1)==0x2500); /* L1 shortcut */
+    assert(mp_stock_pad_filter(0x2100,1)==0x2100); /* No press on L1 release */
     assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));
-    assert(mp_stock_dash_filter(0,1)==0);
-    assert(mp_stock_dash_filter(0x2100,1)==0);
-    assert(mp_stock_dash_filter(0,1)==0);
-    assert(mp_stock_dash_filter(0x2000,1)==0x2000);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2100,1)==0);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
     assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));
-    assert(mp_stock_dash_filter(0,1)==0);
-    assert(mp_stock_dash_filter(0x2100,1)==0);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2100,1)==0);
     assert(mp_stock_dash_begin(arena_host,practice_cpu,0));
     assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(defense_delta[0]==45.f && defense_delta[1]==2.f && defense_delta[2]==0.f);
@@ -681,13 +692,13 @@ static void test_four_rows(void) {
     assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==5.f);
     memcpy((void *)(arena_host+0x670),(float[]){220.f,0.f,0.f},sizeof dash_from);
     assert(!mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
-    assert(mp_stock_dash_filter(0x2000,1)==0); /* A held Circle is still consumed. */
-    assert(mp_stock_dash_filter(0,1)==0);
-    assert(mp_stock_dash_filter(0x2000,1)==0x2000);
-    assert(mp_stock_dash_filter(0,1)==0);
-    assert(mp_stock_dash_filter(0x2100,1)==0);
-    assert(mp_stock_dash_filter(0,0)==0); /* The menu observed the release. */
-    assert(mp_stock_dash_filter(0x2000,1)==0x2000);
+    assert(mp_stock_pad_filter(0x2000,1)==0); /* A held Circle is still consumed. */
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
+    assert(mp_stock_pad_filter(0,1)==0);
+    assert(mp_stock_pad_filter(0x2100,1)==0);
+    assert(mp_stock_pad_filter(0,0)==0); /* The menu observed the release. */
+    assert(mp_stock_pad_filter(0x2000,1)==0x2000);
     assert(!mp_stock_dash_begin(arena_host,practice_cpu,0));
     memcpy((void *)(arena_host+0x670),dash_from,sizeof dash_from);
     memcpy((void *)(practice_cpu+0x670),(float[]){100.f,0.f,0.f},sizeof dash_to);

@@ -13,6 +13,7 @@ A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right C
 When returning to the fight or refocusing the game window as a guest, release any held combat buttons before pressing them again.
 
 When hosting Windows Network Versus as Roxas, Xion, Axel, Kairi, or Sora, press Square / X to Guard. Hold R2 / RT and tap Square / X to Reversal. On the host keyboard, use Right Shift for Guard and hold Right Ctrl before pressing Right Shift for Reversal.
+On the first Steam XInput pad, press L1 / LB before Square to use a shortcut. A held Arena Guard will not become a shortcut until you release Square and press it again.
 
 These fighters use the same Guard and Reversal controls in Windows Practice and Combo Dummy. On the first Steam XInput pad, hold L2 / LT and tap Circle / B for Light Dash in those modes or when hosting Versus. Release Circle, then press it again to attack. In the Versus guest seat, a plain airborne Attack starts the aerial combo at range.
 

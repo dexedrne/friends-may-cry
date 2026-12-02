@@ -23,7 +23,7 @@ static struct {
     unsigned guard, guard_rearm, reversal, reversal_rearm, motion;
     unsigned dash_frames,dash_rearm;
     int circle_held,dash_circle,dash_pending;
-    int square_held;
+    int square_held,square_mask;
     struct arena_reversal_path path;
 } host_defense;
 
@@ -88,17 +88,20 @@ static int mp_stock_defense_active(uintptr_t actor){
 }
 
 /* Steam's XInput decoder records physical controls before applying its pad mapping. */
-static u64 mp_stock_dash_filter(u64 buttons,int active){
+static u64 mp_stock_pad_filter(u64 buttons,int active){
     enum { RAW_LT=0x100, RAW_LB=0x400, RAW_CIRCLE=0x2000, RAW_SQUARE=0x8000 };
+    if(!(buttons&RAW_SQUARE)) host_defense.square_mask=0;
     if(!active){
         host_defense.dash_frames=host_defense.dash_pending=0;
         host_defense.circle_held=(buttons&RAW_CIRCLE)!=0;
         if(!host_defense.circle_held) host_defense.dash_circle=0;
         return buttons;
     }
+    if((buttons&RAW_SQUARE) && !(buttons&RAW_LB)) host_defense.square_mask=1;
+    u64 filtered=host_defense.square_mask?buttons&~(u64)RAW_SQUARE:buttons;
     if(!(buttons&RAW_CIRCLE)){
         host_defense.circle_held=host_defense.dash_circle=0;
-        return buttons;
+        return filtered;
     }
     if(!host_defense.circle_held){
         host_defense.dash_circle=(buttons&(RAW_LT|RAW_LB|RAW_SQUARE))==RAW_LT;
@@ -109,7 +112,7 @@ static u64 mp_stock_dash_filter(u64 buttons,int active){
         }
         host_defense.circle_held=1;
     }
-    return host_defense.dash_circle?buttons&~(u64)(RAW_CIRCLE|RAW_LT):buttons;
+    return host_defense.dash_circle?filtered&~(u64)(RAW_CIRCLE|RAW_LT):filtered;
 }
 
 static Fn4 orig_stock_pad_decode;
@@ -120,7 +123,7 @@ static u64 stock_pad_decode(u64 source,u64 output,u64 mapping,u64 d){
     int active=mp_stock_defense_active(rd64(data_at(0x2a11100))) &&
         !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) && rd16(data_at(0x717008))==mp_places[mp.arena];
     u64 buttons=rd64(source);
-    u64 filtered=mp_stock_dash_filter(buttons,active);
+    u64 filtered=mp_stock_pad_filter(buttons,active);
     if(filtered==buttons) return orig_stock_pad_decode(source,output,mapping,d);
     wr64(source,filtered);
     u64 result=orig_stock_pad_decode(source,output,mapping,d);
