@@ -98,7 +98,7 @@ test: check-branches
 .PHONY: check-branches
 PLAN_SRC := $(filter-out coop_guest.c native.c menu_input.c debug.c,$(SRC))
 $(BUILD)/combined-check: tools/combined_check.c $(PLAN_SRC) $(wildcard *.h *.inc) ../../fl/runtime/arena_damage.h ../../fl/runtime/sora_combo.h $(BUILD)/sites.inc
-	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -fno-strict-aliasing -I$(BUILD) tools/combined_check.c $(PLAN_SRC) -o $@
+	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -fno-strict-aliasing -I$(BUILD) tools/combined_check.c $(PLAN_SRC) -o $@ -lm
 check-combined: $(BUILD)/combined-check
 	$< "$(KH_EXE)" 0
 	$< "$(KH_EXE)" 1
