@@ -14,6 +14,7 @@ A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right C
 Xion’s close-range ground string links her opener and two-hit follow-up into the finisher.
 
 Axel uses your saved Keyblade or Chakrams choice in Friends Are Everything, Practice, and Combo Dummy when the optional Axel chakram set is installed. Select the weapon from the Character menu before starting the drill.
+When Axel hosts Network Versus with Chakrams selected, the invite carries his appearance to the guest. For these invites both PCs need the updated build and Axel’s chakram set. Joining as Axel uses the companion’s right chakram.
 
 After a Light Dash, tap B for Kairi’s opener and tap B twice more to chain her follow-up and finisher.
 

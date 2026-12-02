@@ -150,6 +150,8 @@ For the native spectator Axel mirror, run `verification/master-cpu-axel-mirror.r
 
 Extract the [Axel companion assets](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.24/native-arena-axel-chakram.zip) into the native runtime’s Documents folder alongside the Arena Pack. With the updated runtime, choosing Axel as the opponent or joining fighter loads his campaign-derived ground and aerial combos and his right chakram. Guard uses companion motion 215. The runtime restores the companion weapon entry when leaving Arena. Older asset installations use the shared companion animations until these files are present.
 
+The host can use the saved Chakrams appearance with Axel. Create the invite with `KHNMC_AXEL_WEAPON=chakrams` and the Axel look’s optional weapon set installed on both clients. The guest can keep the Keyblade preference in their own settings. Both logs should report the same Axel weapon stem loaded, and the result checker should reconcile the match HP and score.
+
 In the headless Master Roxas vs Axel match, both fighters began at 360 HP and fought the full 7,200 frames. The damage ledger ended at Roxas 252, Axel 205. Both used Light Dash and blocked attacks. Axel avoided hits with Reversal. Roxas used Reversal, but the log recorded no hit during his invulnerability window, so this run did not meet the two-sided Reversal check in `verification/check_master_match.py`.
 
 [Axel raising his chakram in Guard, captured during the native match](verification/axel-native-chakram-guard.webp)

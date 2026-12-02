@@ -1518,6 +1518,7 @@ static const char *arena_prepare_connection(int watch,int guest,int pick,int off
         return "Fighter Arena data missing";
     if(guest && !mp_decode(&mp)) return "Invalid invite";
     if(mp.coop) return "Co-op is paused";
+    if(!offline && mp.axel_host_chakrams && !arena_axel_chakrams_ready()) return "Axel chakram set missing";
     if(guest && !mp.coop && !mp_network_fighter(mp.fighter))
         return "Invite uses an older Arena roster";
     if(!mp.coop && (mp.screen==MP_HOST || guest) &&
@@ -1793,6 +1794,10 @@ int kh_mp_depart(KCtx *g){
         if(slot>=0) wr16(g,save+KB_PARTY,606);
     }
     kh_select_saved_look(g,look);
+    if(look==KH_LOOK_AXEL && kh_axel_weapon_chakrams()){
+        atomic_store(&weapon_dirty,1);
+        weapon_retry=0;
+    }
     kh_call(&lookup,GS_BASE+0x3a05f0,0,0,0,0);
     kh_call(&lookup,GS_BASE+0x2e5000,0,0,0,0);
     wr32(g,GS_BASE+0xb1d5e0,1);
@@ -2609,6 +2614,22 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         }
     snprintf(mp.code+8,9,"%04x" MP_SORA_INVITE_SUFFIX,MP_SORA_PRESET_RULES*MP_HP_PRESETS);
     if(mp_decode(&mp)) kh_fatal(g,"Arena accepted an out-of-range Sora invite");
+    for(int arena=0;arena<MP_ARENAS;arena++) for(int hp=0;hp<MP_HP_PRESETS;hp++)
+        for(int rules=0;rules<18;rules++){
+            mp=(typeof(mp)){.fighter=2,.axel_host_chakrams=1,.arena=arena,.hp=hp,
+                            .rounds=rules/6,.time=rules/2%3,.critical=rules%2};
+            mp_invite((const unsigned char[8]){0});
+            typeof(mp) guest={0};
+            memcpy(guest.code,mp.code,sizeof guest.code);
+            if(!mp_decode(&guest) || guest.fighter!=2 || !guest.axel_host_chakrams || guest.coop ||
+               guest.arena!=arena || guest.hp!=hp || guest.rounds!=mp.rounds ||
+               guest.time!=mp.time || guest.critical!=mp.critical)
+                kh_fatal(g,"Arena Axel invite changed the weapon or match rules");
+        }
+    snprintf(mp.code+9,8,"fff" MP_AXEL_INVITE_SUFFIX);
+    if(mp_decode(&mp)) kh_fatal(g,"Arena accepted an out-of-range Axel invite");
+    strcpy(mp.code,"0000000000000000");
+    if(!mp_decode(&mp) || mp.axel_host_chakrams) kh_fatal(g,"Arena inherited Chakrams from a prior invite");
     mp=saved;
     int sora_ready=mp_sora_ready;
     int sora_pick=roster_pick_byte(MP_SORA);

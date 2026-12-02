@@ -339,8 +339,13 @@ static _Atomic int friends_enabled;
 static _Atomic int axel_chakrams;     /* the Weapon setting: 0 keyblade (default), 1 chakrams */
 static _Atomic int weapon_dirty;      /* the player's weapons may show the other weapon: rebind them at the next quiet frame */
 int kh_axel_weapon_chakrams(void){
+    if(mp_session && !mp.coop && !practice) return mp.fighter==2 && mp.axel_host_chakrams;
     return atomic_load(&axel_chakrams) &&
         (!mp_session || mp.coop || (practice && !arena_watch && !challenge_stage));
+}
+static int arena_axel_chakrams_ready(void){
+    char path[4096];
+    return kh_axel_weapon_ready() && kh_axel_weapon_asset("obj/W_EX010_20.mdlx",path,sizeof path);
 }
 /* The look shown in the Character panel is Axel and the set is there: the Weapon row is offered. */
 static int weapon_offered(int look){ return look==KH_LOOK_AXEL && kh_axel_weapon_ready(); }
@@ -1649,6 +1654,8 @@ int kh_menu_pad(struct KCtx *g,unsigned buttons,int lt,int rt,int lx,int ly,int 
                 int ok=random && fread(bytes,1,sizeof bytes,random)==sizeof bytes;
                 if(random) fclose(random);
                 if(ok){
+                    mp.axel_host_chakrams=!mp.coop && mp.fighter==2 &&
+                        atomic_load(&axel_chakrams) && arena_axel_chakrams_ready();
                     mp_invite(bytes);
                     if(test_log) fprintf(stderr,"arena invite %s\n",mp.code);
                 }else feedback="Invite unavailable";
@@ -2230,8 +2237,8 @@ static int bind_weapon(KCtx *g,u64 resource,const char *stem){
 static int bind_resource(KCtx *g,u64 resource){
     char wstem[33];
     if(rd64(g,resource+16) && weapon_stem(g,resource,wstem)){
-        /* Practice binds the player's equipped objects once the field has loaded. */
-        if(practice && mp_session && !mp.coop && kh_axel_weapon_chakrams()) return 1;
+        /* Arena binds the lead's equipped objects once the field has loaded. */
+        if(mp_session && !mp.coop && kh_axel_weapon_chakrams()) return 1;
         KCtx ctx=*g;
         return bind_weapon(&ctx,resource,wstem);
     }

@@ -192,6 +192,7 @@ static int weapon_ready, chakrams, weapon_dirty;
 int look_weapon_ready(void) {return weapon_ready;}
 int look_weapon(void) {
 #ifdef _WIN32
+    if(rmc_versus_axel_chakrams()) return 1;
     if(!rmc_player_weapon_allowed()) return 0;
 #endif
     return chakrams;
@@ -208,6 +209,7 @@ static int weapon_file(const char *stem) {
     snprintf(key,sizeof key,"weapons/chakram/obj/%s.mdlx",stem);
     return asset_header(AXEL,key,"BAR\1",4);
 }
+int look_axel_arena_chakrams_ready(void){return weapon_ready && weapon_file("W_EX010_20");}
 static int weapon_wanted(const char *stem) {
     return weapon_ready && look_weapon() && look_current()==AXEL && weapon_file(stem);
 }
@@ -501,7 +503,11 @@ static u64 resource_open(u64 r,u64 b,u64 c,u64 d) {
     u64 result=resource_original(r,b,c,d);
     char stem[33];
     if (weapon_ready && rd64(r+16) && weapon_stem(r,stem)) {
-        if (!rmc_practice_active() || !look_weapon()) select_weapon(r,stem);
+        int owned_rebind=rmc_practice_active() && look_weapon();
+#ifdef _WIN32
+        owned_rebind|=rmc_versus_axel_chakrams();
+#endif
+        if (!owned_rebind) select_weapon(r,stem);
         return result;
     }
     int companion=companion_index(r);
@@ -727,7 +733,7 @@ const char *look_weapon_set(int value,int save) {
     chakrams=!!value;
     return NULL;
 }
-void look_practice_weapon(void) {
+void look_refresh_weapon(void) {
     if (weapon_ready && look_weapon()) {weapon_dirty=1;weapon_retry=0;}
 }
 

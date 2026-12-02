@@ -186,6 +186,7 @@ void menu_pad_text(char *text, size_t cap, int row) { snprintf(text, cap, "Input
 static u8 f7, f1;
 int menu_key(int t) { return t == 1 ? keys : t == 2 ? f7 : t == 3 ? f1 : 0; }
 void look_frame(void) {}
+void look_refresh_weapon(void) {}
 void cheats_frame(void) {}
 void campaign_frame(void) {}
 void campaign_handback(void) {}
@@ -1620,6 +1621,22 @@ static void test_axel_weapon_modes(void){
     assert(rmc_player_weapon_allowed());
     gauntlet_stage=1;
     assert(!rmc_player_weapon_allowed());
+    practice=gauntlet_stage=0;
+    for(int arena=0;arena<PRACTICE_ARENAS;arena++) for(int hp=0;hp<HP_PRESETS;hp++)
+        for(int rule=0;rule<18;rule++){
+            mp=(typeof(mp)){.fighter=2,.axel_host_chakrams=1,.arena=arena,.hp=hp,
+                            .rounds=rule/6,.time=rule/2%3,.critical=rule%2};
+            mp_invite((const unsigned char[8]){0});
+            assert(!strcmp(mp.code+12,"fffa"));
+            mp.axel_host_chakrams=0;
+            assert(mp_decode() && rmc_versus_axel_chakrams() && !mp.coop);
+            assert(mp.arena==arena && mp.hp==hp && mp.rounds==rule/6 &&
+                   mp.time==rule/2%3 && mp.critical==rule%2);
+        }
+    strcpy(mp.code+9,"ffffffa");
+    assert(!mp_decode());
+    strcpy(mp.code,"0000000000000000");
+    assert(mp_decode() && !mp.axel_host_chakrams && !rmc_versus_axel_chakrams());
 }
 
 int main(void) {

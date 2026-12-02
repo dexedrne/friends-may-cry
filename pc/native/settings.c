@@ -47,6 +47,7 @@ enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
 int rmc_player_weapon_allowed(void){return !pc_arena || (practice && !gauntlet_stage);}
+int rmc_versus_axel_chakrams(void){return pc_arena && !practice && mp.fighter==2 && mp.axel_host_chakrams;}
 static uintptr_t gauntlet_partner_slot,gauntlet_partner;
 static struct mp_settings pre_gauntlet;
 static void gauntlet_start(int stage,int hp){
@@ -908,6 +909,8 @@ static int select_row(int row) {
                 unsigned char bytes[8];
                 if(BCryptGenRandom(NULL,bytes,sizeof bytes,BCRYPT_USE_SYSTEM_PREFERRED_RNG)) feedback="Invite unavailable";
                 else{
+                    mp.axel_host_chakrams=!mp.coop && mp.fighter==2 && look_weapon() &&
+                        look_axel_arena_chakrams_ready();
                     mp_invite(bytes);
                 }
             }else if(action==MP_CONNECT){
@@ -915,6 +918,8 @@ static int select_row(int row) {
                 struct mp_settings before_join=mp;
                 mp_local=mp.fighter;
                 if(guest && !mp_decode()) feedback="Invalid invite";
+                else if((guest || mp.screen==MP_HOST) && mp.axel_host_chakrams &&
+                        !look_axel_arena_chakrams_ready()) feedback="Axel chakram set missing";
                 else if(mp.screen==MP_OPTIONS && (mp.fighter==MP_SORA || mp.cpu==MP_SORA) && !mp_sora_ready) feedback="Missing Sora Practice data";
                 else if(mp.screen==MP_OPTIONS && mp.cpu==MP_KAIRI && !mp_kairi_versus_ready()) feedback="Missing Kairi companion data";
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp.fighter==MP_SORA || mp_local==MP_SORA) &&
@@ -1278,6 +1283,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             look_reset();
             int look=mp.fighter==MP_KAIRI?5:mp.fighter==2?3:mp.fighter==1?1:0;
             wr32(save+0x419c,0x46410000u|(look<<9));
+            if(rmc_versus_axel_chakrams()) look_refresh_weapon();
             call4(0x3a05f0,0,0,0,0);call4(0x2e5000,0,0,0,0);
             wr32(data_at(0xb1d5e0),1);
             wr32(rd64(data_at(0x79cf00))+0x27c,1);
@@ -1401,7 +1407,7 @@ int practice_frame(void){
     int reset_now=practice_reset || (reset && !previous);
     if(!mp_until){
         blocked_buttons=0; square=attack_press=0;
-        if(mp.fighter==2) look_practice_weapon();
+        if(mp.fighter==2) look_refresh_weapon();
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
                 memcpy(arena_positions,station_plaza_starts,sizeof station_plaza_starts);

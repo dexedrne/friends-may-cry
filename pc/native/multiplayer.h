@@ -21,12 +21,13 @@ static const int mp_hp[]={40,80,120,PRACTICE_HP,200,240}, mp_seconds[]={30,60,12
 #define EXTENDED_HP_INVITE_SUFFIX "fffd"
 #define CRITICAL_INVITE_SUFFIX "fffc"
 #define STATION_INVITE_SUFFIX "fffb"
+#define AXEL_INVITE_SUFFIX "fffa"
 enum { HP_PRESETS=sizeof mp_hp/sizeof *mp_hp };
 static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
     int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap, critical;
-    int gauntlet_fighter, riku_look[2];
+    int gauntlet_fighter, riku_look[2], axel_host_chakrams;
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
 static int saved_practice_fighter=-1,saved_practice_arena,saved_practice_looks[2];
@@ -87,6 +88,12 @@ static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigne
 /* The final three hexadecimal digits encode the host's settings in mixed radix. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
+    if(!mp.coop && mp.fighter==2 && mp.axel_host_chakrams){
+        unsigned rules=(((mp.arena*3+mp.rounds)*3+mp.time)*HP_PRESETS+mp.hp)*2+mp.critical;
+        snprintf(mp.code+9,8,"%03x" AXEL_INVITE_SUFFIX,rules);
+        mp.screen=MP_HOST;
+        return;
+    }
     int station=mp.arena==STATION_PLAZA;
     if(!mp.coop && (station || mp.critical || mp.hp>=MP_HP_200)){
         unsigned pick=mp.fighter==MP_RIKU?EXTENDED_HP_RIKU+mp.riku_look[0]:mp.fighter;
@@ -117,6 +124,18 @@ static void mp_invite(const unsigned char bytes[8]){
 static int mp_decode(void){
     unsigned cfg;
     if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
+    if(!strcmp(mp.code+12,AXEL_INVITE_SUFFIX)){
+        if(sscanf(mp.code+9,"%3x",&cfg)!=1 || cfg>=PRACTICE_ARENAS*3*3*HP_PRESETS*2) return 0;
+        mp.axel_host_chakrams=1;
+        mp.fighter=2;
+        mp.coop=0;
+        mp.critical=cfg%2; cfg/=2;
+        mp.hp=cfg%HP_PRESETS; cfg/=HP_PRESETS;
+        mp.time=cfg%3; cfg/=3;
+        mp.rounds=cfg%3; mp.arena=cfg/3;
+        return 1;
+    }
+    mp.axel_host_chakrams=0;
     int critical=!strcmp(mp.code+12,CRITICAL_INVITE_SUFFIX);
     int station=!strcmp(mp.code+12,STATION_INVITE_SUFFIX);
     if(station || critical || !strcmp(mp.code+12,EXTENDED_HP_INVITE_SUFFIX)){
