@@ -31,6 +31,8 @@ For the combined patch fixture, extract `dll/rmc.ini` from the matching OpenKH p
 make -C pc/native EDITION=friends KH_EXE=/path/to/kh2fm.exe all test
 ```
 
+In a Windows Combo Dummy build from current source, hold **LT** and press **R3** while both fighters are grounded to save their positions and facing. Press **R3** by itself to reset to that mark. Hold **LT** and press **R3** again to clear the mark and return to the chosen start gap on the next reset. Leaving Combo Dummy clears the mark.
+
 ### Sora in Practice and Network Versus
 
 The Windows Preview 39 ZIP includes the Sora asset entries. When building from source against an older ZIP, build the current Friends DLL and add [the Sora overlay](pc/sora-practice/mod.yml) as a local OpenKH mod alongside Friends May Cry. OpenKH builds `obj/AR_SORA.mdlx`, `obj/AR_SORA.mset`, and `obj/AR_SORA.a.us` from the stock `P_EX100` files in your local KH2 extraction. In a native build, place those three aliases under `Documents/rmc/obj/`.

@@ -18,6 +18,8 @@ typedef struct {
 } RFighter;
 static RFighter roster[2];
 static float arena_positions[2][3];
+static struct { float positions[2][3],yaw[2]; int saved; } practice_reset_mark;
+static float practice_dummy_anchor[2];
 static int roster_picks[2];
 static int roster_network_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE;}
 static int roster_load(int side,int pick){
@@ -52,6 +54,30 @@ static int roster_load(int side,int pick){
 }
 static float roster_float(u64 p){float v;memcpy(&v,(void *)p,4);return v;}
 static void roster_set(u64 p,float v){memcpy((void *)p,&v,4);}
+static void practice_toggle_reset_mark(u64 player,u64 dummy){
+    if(practice_reset_mark.saved){
+        practice_reset_mark.saved=0;
+        return;
+    }
+    const u64 actors[]={player,dummy};
+    for(int side=0;side<2;side++){
+        u64 actor=actors[side];
+        if((rd32(actor+0x18c)&0x40) || (u8)call4(0x3ba9a0,actor,0,0,0)) return;
+        memcpy(practice_reset_mark.positions[side],(void *)(actor+0x670),12);
+        for(int axis=0;axis<3;axis++)
+            if(!isfinite(practice_reset_mark.positions[side][axis])) return;
+        practice_reset_mark.yaw[side]=roster_float(actor+0x68c);
+        if(!isfinite(practice_reset_mark.yaw[side])) return;
+    }
+    practice_reset_mark.saved=1;
+}
+static void practice_place_attempt(u64 player,u64 dummy){
+    const float (*positions)[3]=practice_reset_mark.saved?practice_reset_mark.positions:arena_positions;
+    memcpy((void *)(player+0x670),positions[0],12);
+    memcpy((void *)(dummy+0x670),positions[1],12);
+    practice_dummy_anchor[0]=positions[1][0];
+    practice_dummy_anchor[1]=positions[1][2];
+}
 static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     int buttons=pad.wButtons,x=pad.sThumbLX,y=pad.sThumbLY;
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
@@ -159,7 +185,9 @@ static void reset_combo_dummy(u64 player,u64 dummy){
         ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,0,0.f,0.f);
         call4(0x3b64d0,actor,actor+0x670,0,0);
         practice_refill_mp(rd64(actor+0x5c0));
-        roster_face(actor,actors[1-i]);
+        if(practice_reset_mark.saved)
+            ((void (*)(u64,float))rmc_site(0x3b6560))(actor,practice_reset_mark.yaw[i]);
+        else roster_face(actor,actors[1-i]);
     }
 }
 static void roster_motion(RFighter *f,int bank,u64 frame){

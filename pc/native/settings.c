@@ -1471,6 +1471,7 @@ static void mp_cleanup(void){
     round_paused_at=0;
     pc_session=mp_seen_field=pc_arena=mp_outcome=mp_notice=mp_departure=0;
 #ifdef _WIN32
+    practice_reset_mark.saved=0;
     extern void coop_menu_close(void);
     coop_menu_close();
 #endif
@@ -1600,6 +1601,10 @@ int practice_frame(void){
         if(custom) reset=pad.wButtons&0x80;
     }
     int reset_now=practice_reset || (reset && !previous);
+    if(reset_now && !practice_reset && mp_until && !mp.level && pad.bLeftTrigger>=128){
+        if(focused) practice_toggle_reset_mark(host,cpu);
+        reset_now=0;
+    }
     if(!mp_until){
         blocked_buttons=0; square=attack_press=0;
         if(mp.fighter==2) look_refresh_weapon();
@@ -1614,9 +1619,8 @@ int practice_frame(void){
         }
     }
     if(reset_now || (!mp_until && (!mp.level || mp_places[mp.arena]==0x0802))){
-        memcpy((void *)(host+0x670),arena_positions[0],12);
-        memcpy((void *)(cpu+0x670),arena_positions[1],12);
-        if(mp_places[mp.arena]==0x0802){
+        practice_place_attempt(host,cpu);
+        if(!practice_reset_mark.saved && mp_places[mp.arena]==0x0802){
             roster_face(host,cpu);
             roster_face(cpu,host);
         }
@@ -1656,8 +1660,8 @@ int practice_frame(void){
     }
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
-        roster_set(cpu+0x670,arena_positions[1][0]);
-        roster_set(cpu+0x678,arena_positions[1][2]);
+        roster_set(cpu+0x670,practice_dummy_anchor[0]);
+        roster_set(cpu+0x678,practice_dummy_anchor[1]);
         roster_step(1,cpu,host,'.',frame);
     }
     if(mp.level && roster[1].shared_riku)

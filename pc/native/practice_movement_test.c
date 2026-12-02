@@ -20,8 +20,13 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 
 static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
 static u64 airborne(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 0;}
-static void face(u64 actor,float yaw){assert(actor && isfinite(yaw));}
 static u64 reset_actors[2];
+static int capture_reset_facing;
+static float reset_facing[2];
+static void face(u64 actor,float yaw){
+    assert(actor && isfinite(yaw));
+    if(capture_reset_facing) reset_facing[actor==reset_actors[1]]=yaw;
+}
 static unsigned char attacks[5][16];
 static unsigned reset_steps[2],mp_refills;
 static u64 refill_mp(u64 sheet,u64 b,u64 c,u64 d){
@@ -622,7 +627,25 @@ int main(void){
         wr64((u64)items[i]+8,i==1?(u64)&weapon_objects[2]:i==2?b:a);
         wr32((u64)items[i]+0x18,i==4?0:12+i);
     }
+    roster_set(a+0x674,12);
+    roster_set(b+0x678,-75);
+    roster_set(a+0x68c,0.5f);
+    roster_set(b+0x68c,-0.75f);
+    practice_toggle_reset_mark(a,b);
+    assert(practice_reset_mark.saved);
+    assert(practice_reset_mark.positions[0][0]==0 && practice_reset_mark.positions[1][0]==330);
+    assert(practice_reset_mark.yaw[0]==0.5f && practice_reset_mark.yaw[1]==-0.75f);
+    roster_set(a+0x670,180);
+    roster_set(a+0x674,0);
+    roster_set(b+0x670,490);
+    roster_set(b+0x678,100);
+    practice_place_attempt(a,b);
+    assert(roster_float(a+0x670)==0 && roster_float(b+0x670)==330 && practice_dummy_anchor[0]==330);
+    assert(roster_float(a+0x674)==12 && roster_float(b+0x678)==-75 && practice_dummy_anchor[1]==-75);
+    capture_reset_facing=1;
     reset_combo_dummy(a,b);
+    capture_reset_facing=0;
+    assert(reset_facing[0]==0.5f && reset_facing[1]==-0.75f);
     assert(items_freed==0x15 && item_head==(u64)items[1] && item_tail==(u64)items[3]);
     assert(rd32(item_head+0x18)==14 && rd32(item_tail+0x18)==0);
     assert(mp_refills==2);
@@ -640,6 +663,14 @@ int main(void){
     assert(rd32((uintptr_t)attacks[0]+8)==0x140 && rd32((uintptr_t)attacks[1]+8)==0x140);
     assert(rd32((uintptr_t)attacks[2]+8)==0x140 && rd32((uintptr_t)attacks[3]+8)==0x140);
     assert(rd32((uintptr_t)attacks[4]+8)==0x100);
+    practice_toggle_reset_mark(a,b);
+    assert(!practice_reset_mark.saved && practice_dummy_anchor[0]==330 && roster_float(b+0x670)==330);
+    arena_positions[1][0]=110;
+    practice_place_attempt(a,b);
+    assert(roster_float(b+0x670)==110 && practice_dummy_anchor[0]==110);
+    wr32(b+0x18c,0x40);
+    practice_toggle_reset_mark(a,b);
+    assert(!practice_reset_mark.saved);
     mp_outcome=2;
     assert(!practice_horizontal(a,(uintptr_t)delta));
     puts("Practice roster crossed Station Plaza, stopped and evaded using KH2 movement deltas.");
