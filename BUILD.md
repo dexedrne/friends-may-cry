@@ -102,7 +102,7 @@ The [Kairi Light Dash replay](verification/kairi-dash-approach.route) starts 520
 
 After the opener connects, the replay taps B twice more. The opener’s shorter push keeps the dummy in range for motion 612 (4 damage) and finisher 620 (12 damage). Combo Dummy records one three-hit string for 22 damage, leaving Roxas at 338/360 HP before the refill. Check the replay log with `python verification/check_kairi_ground_chain.py /path/to/replay.log`.
 
-The [campaign replay](verification/kairi-campaign-ground.route) selects Cycle from Axel’s SWITCH menu and lands Kairi’s ground opener on a field enemy with the same knockback as Combo Dummy. Add `--campaign /path/to/campaign.log` to check both logs.
+The [campaign replay](verification/kairi-campaign-ground.route) starts with an initialized test profile and selects Cycle from Axel’s SWITCH menu. Run both replays with `KHNMC_ROUTE_TRACE=2`, then pass `--contact-trace --campaign /path/to/campaign.log` to the checker. It checks all three attack rows and their knockback on the same dummy and matches the campaign’s first contact to the dummy’s opener. The Hollow Bastion replay can continue into aerial attacks after that opener.
 
 ## Riku’s ground combo
 
