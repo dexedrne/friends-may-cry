@@ -13,6 +13,8 @@ A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right C
 
 When hosting Windows Network Versus as Roxas, Xion, Axel, Kairi, or Sora, press Square / X to Guard. Hold R2 / RT and tap Square / X to Reversal. On the host keyboard, use Right Shift for Guard and hold Right Ctrl before pressing Right Shift for Reversal.
 
+These fighters use the same Guard and Reversal controls in Windows Practice and Combo Dummy. On the first Steam XInput pad, hold L2 / LT and tap Circle / B for Light Dash in those modes or when hosting Versus. Release Circle, then press it again to attack. In the Versus guest seat, a plain airborne Attack starts the aerial combo at range.
+
 Xion’s close-range ground string links her opener and two-hit follow-up into the finisher.
 
 Axel uses your saved Keyblade or Chakrams choice in Friends Are Everything, Practice, and Combo Dummy when the optional Axel chakram set is installed. Select the weapon from the Character menu before starting the drill.
