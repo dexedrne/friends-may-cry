@@ -871,6 +871,41 @@ rollback:
     return 0;
 }
 
+static _Atomic int sora_guest_weapon;
+static Fn4 object_size_original;
+static Fn4 buffered_enqueue_original;
+
+void look_sora_guest_weapon(int active) {
+    atomic_store(&sora_guest_weapon,active);
+}
+
+static const char *sora_weapon_key(u64 key) {
+    if (!key || !atomic_load(&sora_guest_weapon)) return NULL;
+    const char *path=(const char *)key;
+    if (ci_equal(path,"obj/W_MU000.mdlx")) return "obj/W_EX010_20.mdlx";
+    if (ci_equal(path,"obj/W_MU000.a.us")) return "obj/W_EX010_20.a.us";
+    if (ci_equal(path,"obj/W_MU000.mset")) return "obj/W_EX010.mset";
+    return NULL;
+}
+
+static u64 object_size(u64 key,u64 b,u64 c,u64 d) {
+    u64 original=object_size_original(key,b,c,d);
+    const char *stock=sora_weapon_key(key);
+    if (!stock) return original;
+    u64 size=object_size_original((u64)stock,b,c,d);
+    return (s64)size>(s64)original?size:original;
+}
+
+static u64 buffered_enqueue(u64 key,u64 buffer,u64 callback,u64 record) {
+    const char *stock=sora_weapon_key(key);
+    if (stock && callback==data_at(0x39dee0) && record && key==record+4 && buffer) {
+        /* The queue owns the copied path. Check the actual buffer before it can outlive this Arena. */
+        s64 size=(s64)object_size_original((u64)stock,0,0,0);
+        if (size>0 && (u64)size<=rd64(record+0x50)) key=(u64)stock;
+    }
+    return buffered_enqueue_original(key,buffer,callback,record);
+}
+
 static int bank_for_path(const char *path) {
     for (size_t i=0;i<N(banks);++i) if (ci_equal(path,banks[i])) return (int)i+1;
     return 0;
@@ -1199,7 +1234,9 @@ void look_plan(void) {
     if (!rmc_int("shop","shopface_fix")) HOOK(0x29efa0,stock_shopface,shop_original);
     HOOK(0x19c3a0,menu_pool,pool_original);
     HOOK(0x3b57b0,get_face,face_original);
+    HOOK(0x3a09b0,object_size,object_size_original);
     HOOK(0x3a0b30,enqueue,enqueue_original);
+    HOOK(0x3a0bd0,buffered_enqueue,buffered_enqueue_original);
     HOOK(0x3cddf0,bank_loaded,bank_original);
     HOOK(0x3e0f10,holo_object_row,native_object_row);
     HOOK(0x3e6120,resource_open,resource_original);

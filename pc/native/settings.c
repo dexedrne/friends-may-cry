@@ -1212,6 +1212,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             if(!mp.coop && !practice && partner==MP_RIKU) mp_riku_bank(row,1);
             if(!mp.coop && !practice && partner==MP_LARXENE) mp_boss_bank(row,partner,1);
             if(sora_guest) mp_sora_guest_bank(row,sora_row);
+            look_sora_guest_weapon(sora_guest);
 
             if(mp.coop && !mp_joined){
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);
@@ -1252,6 +1253,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
     return result;
 }
 static void mp_cleanup(void){
+    look_sora_guest_weapon(0);
     mp_restore_blade_names();
     if(mp_slot && mp_slot==call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0))
         memcpy((void *)mp_slot,mp_old_row,96);

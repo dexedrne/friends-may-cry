@@ -214,6 +214,7 @@ int title_screen_select(int s){return settings_store("display","title_screen",s)
 int title_screen_next(int s) { for (int i = 1; i <= 3; ++i) if (title_screen_available((s + i) % 3)) return (s + i) % 3; return 0; }
 int title_screen_cycle(void) { int to = title_screen_next(title_screen()); settings_store("display", "title_screen", to); return to; }
 void look_reset(void){appearance=0;}
+void look_sora_guest_weapon(int active){(void)active;}
 int look_weapon_ready(void) { return chakram_set; }
 int look_weapon(void) { return weapon_value; }
 const char *look_weapon_set(int value, int save) {

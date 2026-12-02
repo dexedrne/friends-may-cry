@@ -14,8 +14,10 @@
 2d21db
 2d2453
 2d2552
-3a09b0
+39dee0 # queued object data completion
+3a09b0 hook # size before object data allocation
 3a0b30 hook
+3a0bd0 hook # buffered object data enqueue
 3a64f0
 3a6840
 3b43c0 hook

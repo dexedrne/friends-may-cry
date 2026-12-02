@@ -6,6 +6,7 @@ void look_party_frame(void);
 const char *look_request(int target,int save);
 const char *look_reason(int save);
 void look_reset(void);
+void look_sora_guest_weapon(int active);
 void look_blades_new(void);
 void look_blades_snapshot(const unsigned char *save,int load);
 int look_current(void);

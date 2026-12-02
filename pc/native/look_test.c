@@ -37,6 +37,39 @@ int settings_store(const char *s,const char *k,int v){
 }
 void rmc_hook(unsigned id,void *fn,void **original){(void)id;(void)fn;(void)original;}
 static u64 ignore(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 0;}
+static const char *queued_key;
+static u64 weapon_size(u64 key,u64 b,u64 c,u64 d) {
+    (void)b;(void)c;(void)d;
+    return !strcmp((const char *)key,"obj/W_EX010.mset")?278784:33488;
+}
+static u64 queue_weapon(u64 key,u64 buffer,u64 callback,u64 record) {
+    assert(buffer==42 && callback==data_at(0x39dee0) && key && record);
+    queued_key=(const char *)key;
+    return 17;
+}
+static void test_sora_guest_weapon(void) {
+    unsigned char record[0x78]={0};
+    u64 request=(u64)record,key=request+4;
+    memcpy(record+4,"obj/W_MU000.mset",sizeof "obj/W_MU000.mset");
+    object_size_original=weapon_size;
+    buffered_enqueue_original=queue_weapon;
+    assert(object_size(key,0,0,0)==33488);
+    look_sora_guest_weapon(1);
+    assert(object_size(key,0,0,0)==278784);
+    assert(!strcmp(sora_weapon_key((u64)"obj/W_MU000.mdlx"),"obj/W_EX010_20.mdlx"));
+    assert(!strcmp(sora_weapon_key((u64)"obj/W_MU000.a.us"),"obj/W_EX010_20.a.us"));
+    assert(!sora_weapon_key((u64)"obj/W_MU000.bin"));
+    wr64(request+0x50,33488);
+    assert(buffered_enqueue(key,42,data_at(0x39dee0),request)==17);
+    assert(queued_key==(const char *)key);
+    wr64(request+0x50,278784);
+    assert(buffered_enqueue(key,42,data_at(0x39dee0),request)==17);
+    assert(!strcmp(queued_key,"obj/W_EX010.mset"));
+    look_sora_guest_weapon(0);
+    assert(object_size(key,0,0,0)==33488);
+    assert(buffered_enqueue(key,42,data_at(0x39dee0),request)==17);
+    assert(queued_key==(const char *)key);
+}
 static u64 pool_base,pool_size;
 static u64 record_pool(u64 base,u64 size,u64 c,u64 d){
     assert(c==42 && d==43);pool_base=base;pool_size=size;return 17;
@@ -782,7 +815,7 @@ int main(int argc,char **argv) {
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_sora_guest_weapon();test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);
