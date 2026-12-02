@@ -1,20 +1,26 @@
-"""Check the health and result of a single native Versus round."""
+"""Check health and results in native single-round Versus matches."""
 from pathlib import Path
 import argparse
 import re
 
 
 DEFENSE_EVENTS = {"guard": "guard blocked", "reversal": "reversal avoided hit"}
+HOST_START = r"^arena round 1 started frame=(\d+)$"
+HOST_RESULT = r"^arena round 1 finished result=(\d) hp=(\d+),(\d+) score=(\d),(\d) frame=(\d+)$"
+GUEST_START = r"^arena guest round ready hp=(\d+),(\d+)$"
 
 
 def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360, critical=False,
            require_defense=(), require_reconnect=False):
-    start = re.search(r"^arena round 1 started frame=(\d+)$", host, re.M)
-    end = re.search(r"^arena round 1 finished result=(\d) hp=(\d+),(\d+) score=(\d),(\d) frame=(\d+)$", host, re.M)
-    received = re.search(r"^arena guest result=(\d) round=1 hp=(\d+),(\d+) score=(\d),(\d) host_tick=\d+$", guest, re.M)
+    start = re.search(HOST_START, host, re.M)
+    end = re.search(HOST_RESULT, host, re.M)
+    ready = re.search(GUEST_START, guest, re.M)
+    received = re.search(r"^arena guest result=(\d) round=1 hp=(\d+),(\d+) score=(\d),(\d) host_tick=(\d+)$", guest, re.M)
     opening_hp = hp_preset // 2 if critical else hp_preset
-    if not (start and end and received and f"arena guest round ready hp={opening_hp},{opening_hp}" in guest):
+    if not (start and end and start.end() < end.start() and ready and received and ready.end() < received.start()):
         raise ValueError("missing round start, opening guest HP, or final result")
+    if tuple(map(int, ready.groups())) != (opening_hp, opening_hp):
+        raise ValueError(f"expected both fighters to start with {opening_hp} HP")
     round_log = host[start.end():end.start()]
     for requirement in require_defense:
         seat, action = requirement.split("-")
@@ -28,8 +34,7 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
               r"|Cure side=([01]) restored=(\d+) hp=(\d+) frame=\d+)$")
     paused_frames = 0
     if require_reconnect:
-        guest_opening = f"arena guest round ready hp={opening_hp},{opening_hp}"
-        guest_round = guest[guest.index(guest_opening):received.start()]
+        guest_round = guest[ready.end():received.start()]
         for seat, log in (("host", round_log), ("guest", guest_round)):
             pauses = list(re.finditer(
                 rf"^arena connection paused role={seat} frame=(\d+)$\n(.*?)"
@@ -63,12 +68,41 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
         raise ValueError("expected both fighters to take damage during the same round")
     winner = 2 if hp[0] > hp[1] else 3 if hp[1] > hp[0] else 4
     expected = (winner, *hp, int(winner == 2), int(winner == 3))
-    if tuple(map(int, end.groups()[:5])) != expected or tuple(map(int, received.groups())) != expected:
+    if tuple(map(int, end.groups()[:5])) != expected or tuple(map(int, received.groups()[:5])) != expected:
         raise ValueError("final HP, winner or score disagrees between seats or with recorded health changes")
     elapsed = int(end[6]) - int(start[1])
     if min(hp) and elapsed < round_seconds * 60 + paused_frames:
         raise ValueError(f"{round_seconds}-second round ended early with both fighters alive after {elapsed} frames")
     print(f"Both seats agree on HP {hp[0]}–{hp[1]} and score {expected[3]}–{expected[4]} after {elapsed} frames.")
+    return end, int(received[6])
+
+
+def match_segments(log, pattern):
+    starts = [event.start() for event in re.finditer(pattern, log, re.M)]
+    return [log[start:end] for start, end in zip(starts, starts[1:] + [len(log)])]
+
+
+def verify_rematches(host, guest, rematches, **rules):
+    host_matches = match_segments(host, HOST_START)
+    guest_matches = match_segments(guest, GUEST_START)
+    count = rematches + 1
+    if len(host_matches) != count or len(guest_matches) != count:
+        raise ValueError(f"expected {count} match starts on each seat, got {len(host_matches)} host "
+                         f"and {len(guest_matches)} guest")
+    for index, (host_match, guest_match) in enumerate(zip(host_matches, guest_matches), 1):
+        try:
+            result, guest_tick = verify(host_match, guest_match, **rules)
+            if guest_tick < int(result[6]):
+                raise ValueError("guest result predates the host result")
+            if index < count:
+                next_start = re.match(HOST_START, host_matches[index], re.M)
+                if guest_tick >= int(next_start[1]):
+                    raise ValueError("guest result belongs after the next match started")
+                votes = re.findall(r"^arena rematch ready side=([01]) frame=\d+$", host_match[result.end():], re.M)
+                if set(votes) != {"0", "1"}:
+                    raise ValueError("expected both fighters to confirm the rematch after the result")
+        except ValueError as error:
+            raise ValueError(f"match {index}: {error}") from error
 
 
 if __name__ == "__main__":
@@ -86,6 +120,16 @@ if __name__ == "__main__":
     parser.add_argument("--hp-preset", type=int, choices=(40, 80, 120, 200, 240, 360), default=360,
                         help="Arena HP preset before any Critical reduction (default: 360)")
     parser.add_argument("--critical", action="store_true", help="use Critical + Once More health rules")
+    parser.add_argument("--rematches", type=int,
+                        help="verify exactly this many single-round rematches after the first match")
     args = parser.parse_args()
-    verify(args.host.read_text(), args.guest.read_text(), args.require_exchange, args.round_seconds,
-           args.hp_preset, args.critical, args.require_defense, args.require_reconnect)
+    if args.rematches is not None and args.rematches < 0:
+        parser.error("--rematches must be zero or greater")
+    host, guest = args.host.read_text(), args.guest.read_text()
+    rules = dict(require_exchange=args.require_exchange, round_seconds=args.round_seconds,
+                 hp_preset=args.hp_preset, critical=args.critical, require_defense=args.require_defense,
+                 require_reconnect=args.require_reconnect)
+    if args.rematches is None:
+        verify(host, guest, **rules)
+    else:
+        verify_rematches(host, guest, args.rematches, **rules)
