@@ -2384,7 +2384,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     }
     if(target==2){
         if(damage<=0 || !arena_extra_hp) return 0;
-        arena_extra_hp=mp_hp_after_hit(arena_extra_hp,damage,0);
+        arena_extra_hp=arena_hp_after_hit(arena_extra_hp,damage,0);
         if(!arena_extra_hp && !arena_hp[1]) arena_partner_final_ko=1;
         if(test_log) fprintf(stderr,"arena damage target=2 amount=%d remaining=%d\n",damage,arena_extra_hp);
         return arena_extra_hp?damage:rd32(g,victim);
@@ -2539,7 +2539,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         int critical=mp.critical && !challenge_stage;
         int once_more=critical && arena_once_more_active(g,target,defender,frame);
         int keep_at_one=critical && (before>1 || once_more);
-        int remaining=mp_hp_after_hit(before,damage,keep_at_one);
+        int remaining=arena_hp_after_hit(before,damage,keep_at_one);
         if(arena_combo_dummy() && target && !remaining) remaining=1;
         arena_set_health(target,remaining,frame);
         if(keep_at_one) arena_once_more_frame[target]=frame;

@@ -4,7 +4,7 @@
 #include "arena_defense.h"
 #include <stdio.h>
 #include <string.h>
-enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE };
+enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE, MP_CRITICAL };
 enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
 #include "arena_roster.h"
 static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum","Station Plaza"};
@@ -19,10 +19,12 @@ _Static_assert(LARXENE_INVITES+FIGHTER_RULES<=RIKU_INVITES,"Larxene and Riku inv
 enum { MP_HP_200=NETWORK_HP_LIMITS, MP_HP_240 };
 static const int mp_hp[]={40,80,120,PRACTICE_HP,200,240}, mp_seconds[]={30,60,120};
 #define EXTENDED_HP_INVITE_SUFFIX "fffd"
+#define CRITICAL_INVITE_SUFFIX "fffc"
+enum { HP_PRESETS=sizeof mp_hp/sizeof *mp_hp };
 static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
-    int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap;
+    int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap, critical;
     int gauntlet_fighter, riku_look[2];
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
@@ -42,8 +44,10 @@ static const struct {const char *label,*body[2];} riku_looks[]={
 };
 enum { RIKU_LOOKS=sizeof riku_looks/sizeof *riku_looks };
 _Static_assert(RIKU_INVITES+RIKU_LOOKS*FIGHTER_RULES<=KAIRI_INVITES,"Riku and Kairi invite ranges overlap");
-enum { EXTENDED_HP_RULES=NETWORK_ARENAS*3*3*2, EXTENDED_HP_RIKU=MP_SORA+1 };
+enum { INVITE_RULES=NETWORK_ARENAS*3*3, EXTENDED_HP_RULES=INVITE_RULES*2, EXTENDED_HP_RIKU=MP_SORA+1 };
 _Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*EXTENDED_HP_RULES<=0x1000,"extended HP invite settings must fit");
+_Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*INVITE_RULES*HP_PRESETS<=0x10000,"Critical invite settings must fit");
+static int mp_max_hp(void){return mp_hp[mp.hp]/(mp.critical && !mp.coop?2:1);}
 static unsigned mp_riku_ready;
 static int mp_larxene_ready;
 static int mp_larxene_versus_ready(void){return mp_larxene_ready && !mp.coop;}
@@ -80,16 +84,15 @@ static inline unsigned practice_reset_buttons(unsigned buttons,int reset,unsigne
 /* The final three hexadecimal digits encode the host's settings in mixed radix. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);
-    if(mp.hp>=MP_HP_200){
-        if(!mp.coop){
-            unsigned pick=mp.fighter==MP_RIKU?EXTENDED_HP_RIKU+mp.riku_look[0]:mp.fighter;
-            unsigned rules=(((pick*NETWORK_ARENAS+mp.arena)*3+mp.rounds)*3+mp.time)*2+mp.hp-MP_HP_200;
-            snprintf(mp.code+9,8,"%03x" EXTENDED_HP_INVITE_SUFFIX,rules);
-            mp.screen=MP_HOST;
-            return;
-        }
-        mp.hp=LONG_DUEL_HP_INDEX;
+    if(!mp.coop && (mp.critical || mp.hp>=MP_HP_200)){
+        unsigned pick=mp.fighter==MP_RIKU?EXTENDED_HP_RIKU+mp.riku_look[0]:mp.fighter;
+        unsigned rules=((pick*NETWORK_ARENAS+mp.arena)*3+mp.rounds)*3+mp.time;
+        if(mp.critical) snprintf(mp.code+8,9,"%04x" CRITICAL_INVITE_SUFFIX,rules*HP_PRESETS+mp.hp);
+        else snprintf(mp.code+9,8,"%03x" EXTENDED_HP_INVITE_SUFFIX,rules*2+mp.hp-MP_HP_200);
+        mp.screen=MP_HOST;
+        return;
     }
+    if(mp.hp>=MP_HP_200) mp.hp=LONG_DUEL_HP_INDEX;
     unsigned matchup=(mp.fighter*3+mp.arena)*3+mp.rounds;
     /* New invites follow the original 486 codes so older builds reject them. */
     unsigned config=mp.hp==LONG_DUEL_HP_INDEX
@@ -108,17 +111,21 @@ static void mp_invite(const unsigned char bytes[8]){
 static int mp_decode(void){
     unsigned cfg;
     if(strlen(mp.code)!=16 || strspn(mp.code,mp_hex)!=16 || sscanf(mp.code+13,"%3x",&cfg)!=1) return 0;
-    if(!strcmp(mp.code+12,EXTENDED_HP_INVITE_SUFFIX)){
-        if(sscanf(mp.code+9,"%3x",&cfg)!=1) return 0;
-        unsigned pick=cfg/EXTENDED_HP_RULES;
+    int critical=!strcmp(mp.code+12,CRITICAL_INVITE_SUFFIX);
+    if(critical || !strcmp(mp.code+12,EXTENDED_HP_INVITE_SUFFIX)){
+        if((critical?sscanf(mp.code+8,"%4x",&cfg):sscanf(mp.code+9,"%3x",&cfg))!=1) return 0;
+        int hp=critical?cfg%HP_PRESETS:MP_HP_200+cfg%2;
+        cfg/=critical?HP_PRESETS:2;
+        unsigned pick=cfg/INVITE_RULES;
         if(pick>=EXTENDED_HP_RIKU+RIKU_LOOKS ||
            (pick>=3 && pick<EXTENDED_HP_RIKU && pick!=MP_KAIRI && pick!=MP_LARXENE && pick!=MP_SORA))
             return 0;
         mp.coop=0;
+        mp.critical=critical;
+        mp.hp=hp;
         mp.fighter=pick>=EXTENDED_HP_RIKU?MP_RIKU:(int)pick;
         if(mp.fighter==MP_RIKU) mp.riku_look[0]=pick-EXTENDED_HP_RIKU;
-        cfg%=EXTENDED_HP_RULES;
-        mp.hp=MP_HP_200+cfg%2; cfg/=2;
+        cfg%=INVITE_RULES;
         mp.time=cfg%3; cfg/=3;
         mp.rounds=cfg%3; mp.arena=cfg/3;
         return 1;
@@ -129,7 +136,7 @@ static int mp_decode(void){
     for(size_t i=0;i<sizeof ranges/sizeof *ranges;i++){
         if(cfg<ranges[i].base || cfg>=ranges[i].base+ranges[i].count*FIGHTER_RULES) continue;
         cfg-=ranges[i].base;
-        mp.coop=0; mp.fighter=ranges[i].fighter;
+        mp.coop=mp.critical=0; mp.fighter=ranges[i].fighter;
         if(mp.fighter==MP_RIKU){mp.riku_look[0]=cfg/FIGHTER_RULES;cfg%=FIGHTER_RULES;}
         mp.time=cfg%3; cfg/=3;
         mp.hp=cfg%NETWORK_HP_LIMITS; cfg/=NETWORK_HP_LIMITS;
@@ -137,6 +144,7 @@ static int mp_decode(void){
         return 1;
     }
     if(cfg>=LEGACY_INVITES+162) return 0;
+    mp.critical=0;
     int long_duel=cfg>=LEGACY_INVITES;
     if(long_duel) cfg-=LEGACY_INVITES;
     mp.coop=cfg%2; cfg/=2;
@@ -148,11 +156,11 @@ static int mp_decode(void){
     return 1;
 }
 static const char *mp_heading(void){
-    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options","Level 1 Gauntlet","Riku appearance","Riku appearance"};
+    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options","Level 1 Gauntlet","Riku appearance","Riku appearance","Critical"};
     return titles[mp.screen];
 }
 static int mp_count(void){
-    static const int counts[]={4,4,4,2,2,4,4,2,4,4,2,0,2};
+    static const int counts[]={4,4,4,2,2,4,4,2,4,4,2,0,2,2};
     return mp.screen==MP_APPEARANCE?riku_appearance_rows()+1:counts[mp.screen];
 }
 static void mp_label(int row,char *s,size_t n){
@@ -197,9 +205,13 @@ static void mp_label(int row,char *s,size_t n){
         break;
     case MP_RULES:
         if(row==0) snprintf(s,n,"Rounds  %d",mp.rounds+1);
-        if(row==1) snprintf(s,n,"HP  %d",mp_hp[mp.hp]);
+        if(row==1) snprintf(s,n,"HP  %d",mp_max_hp());
         if(row==2) snprintf(s,n,"Time  %d sec",mp_seconds[mp.time]);
-        if(row==3) snprintf(s,n,"Done");
+        if(row==3) snprintf(s,n,"%s",mp.coop?"Done":mp.critical?"Critical on / Done":"Critical / Done");
+        break;
+    case MP_CRITICAL:
+        if(!row) snprintf(s,n,"Critical + Once More  %s",mp.critical?"On":"Off");
+        else snprintf(s,n,"Done");
         break;
     case MP_ROLE: snprintf(s,n,"%s",row?"Join by code":mp.coop?"Host from save":"Host arena"); break;
     case MP_HOST: case MP_JOIN:
@@ -308,7 +320,11 @@ static enum mp_action mp_select(int row){
             mp.hp=mp.coop?(mp.hp+1)%NETWORK_HP_LIMITS:next[mp.hp];
         }
         if(row==2) mp.time=(mp.time+1)%3;
-        if(row==3) mp.screen=MP_SETUP;
+        if(row==3) mp.screen=mp.coop?MP_SETUP:MP_CRITICAL;
+        break;
+    case MP_CRITICAL:
+        if(!row) mp.critical=!mp.critical;
+        else mp.screen=MP_SETUP;
         break;
     case MP_ROLE:
         mp.code[0]=0;
@@ -332,6 +348,7 @@ static int mp_back(void){
     case MP_SETUP: restore_practice_selection(); mp.screen=MP_VERSUS; break;
     case MP_PRACTICE: case MP_GAUNTLET: mp.screen=MP_VERSUS; break;
     case MP_RULES: mp.screen=MP_SETUP; break;
+    case MP_CRITICAL: mp.screen=MP_RULES; break;
     case MP_ROLE: mp.screen=mp.fighter==MP_RIKU?MP_NETWORK_APPEARANCE:MP_SETUP; break;
     case MP_NETWORK_APPEARANCE: mp.screen=MP_SETUP; break;
     case MP_HOST: mp.screen=MP_ROLE; break;

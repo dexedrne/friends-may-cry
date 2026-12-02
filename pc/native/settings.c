@@ -14,6 +14,7 @@ int mp_pc_active(void){return pc_session;}
 static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
+static unsigned long long combat_tick,once_more_tick[2];
 static int guest_round_hp;
 static unsigned guard_window,guard_rearm,reversal_window,reversal_rearm;
 int mp_guest_reversal(int press){
@@ -166,6 +167,8 @@ void mp_pc_round(unsigned long long now){
     mp_seen_field=1;
     if(!mp_until){
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
+        combat_tick=1;
+        once_more_tick[0]=once_more_tick[1]=0;
         ++mp_round;
         if(gauntlet_stage){
             mp_until=~0ULL;
@@ -177,7 +180,7 @@ void mp_pc_round(unsigned long long now){
             practice_dummy_pinned=!mp.level;
         }else{
             mp_until=now+1000ULL*mp_seconds[mp.time];
-            mp_life[0]=mp_life[1]=mp_hp[mp.hp];
+            mp_life[0]=mp_life[1]=mp_max_hp();
         }
     }
     if(gauntlet_stage){
@@ -194,6 +197,38 @@ void mp_pc_round(unsigned long long now){
         if(mp_outcome<4) ++mp_wins[mp_outcome-2];
     }
 }
+static int mp_once_more_active(int side,uintptr_t actor){
+    unsigned long long last=once_more_tick[side];
+    if(!last || last==combat_tick || !actor) return last!=0;
+    unsigned motion=rd32(actor+0x184),flags=rd32(actor+0x18c);
+    int airborne=(flags&0x40)!=0;
+#ifdef _WIN32
+    if(!airborne) airborne=(u8)call4(0x3ba9a0,actor,0,0,0)!=0;
+#endif
+    int hit_motion=side && ((motion>=10 && motion<=19) || (motion==180 && !reversal_window));
+    int ready=((flags&4) && !hit_motion) || (!airborne && motion==214);
+#ifdef _WIN32
+    if(roster_network_controlled(side) && roster[side].actor==actor){
+        const RFighter *fighter=&roster[side];
+        if(fighter->step_frame<fighter->hurt_until) return 1;
+        ready=!airborne && !fighter->hurt_until &&
+            (fighter->bank<0 || fighter->bank==R_IDLE || fighter->bank==R_RUN);
+    }
+#endif
+    /* Airborne recovery keeps protection alive until landing or the fighter regains control. */
+    if(ready || (!airborne && combat_tick-last>=150)){
+        once_more_tick[side]=0;
+        return 0;
+    }
+    if(airborne) once_more_tick[side]=combat_tick;
+    return 1;
+}
+void mp_pc_combat_tick(uintptr_t host,uintptr_t guest){
+    if(!pc_arena || practice || mp_joined || !mp.critical || !mp_until || mp_outcome || round_paused_at) return;
+    ++combat_tick;
+    mp_once_more_active(0,host);
+    mp_once_more_active(1,guest);
+}
 /* Keep a KO actor alive until the results menu releases the field. */
 static void arena_gauge(uintptr_t sheet,int hp,int max_hp){
     wr32(sheet+4,max_hp);
@@ -201,16 +236,16 @@ static void arena_gauge(uintptr_t sheet,int hp,int max_hp){
 }
 void mp_pc_host_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
     if(pc_arena && !mp_joined && mp_until){
-        arena_gauge(host_sheet,mp_life[0],mp_hp[mp.hp]);
-        arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
+        arena_gauge(host_sheet,mp_life[0],mp_max_hp());
+        arena_gauge(guest_sheet,mp_life[1],mp_max_hp());
     }
 }
 /* Short invites predate host-owned gauges. Tag them with the agreed maximum
    so a new guest can still play with an older host. Long invites already carry HP. */
+static unsigned mp_hp_tag(void){return mp.hp==LONG_DUEL_HP_INDEX && !mp.critical?0:(unsigned)mp_max_hp()<<16;}
 unsigned mp_pc_wire_hp(int side){
     if(!pc_arena || mp_joined || !mp_until) return UINT32_MAX;
-    unsigned tag=mp.hp==LONG_DUEL_HP_INDEX?0:(unsigned)mp_hp[mp.hp]<<16;
-    return tag | (unsigned)mp_life[side];
+    return mp_hp_tag() | (unsigned)mp_life[side];
 }
 int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
     if(!pc_session || !mp_joined) return 1;
@@ -221,8 +256,8 @@ int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
     unsigned ready=mp_local==MP_RIKU?RIKU_READY+mp.riku_look[1]:16+mp_local;
     if(state==ready) mp_room=mp_places[mp.arena];
     if(!mp_room || room!=(unsigned)mp_room || state<1 || state>4) return 0;
-    unsigned limit=mp_hp[mp.hp],tag=mp.hp==LONG_DUEL_HP_INDEX?0:limit<<16;
-    if(mp.hp<LONG_DUEL_HP_INDEX && !guest_round_hp && host<=0xffff && guest<=0xffff){
+    unsigned limit=mp_max_hp(),tag=mp_hp_tag();
+    if(!mp.critical && mp.hp<LONG_DUEL_HP_INDEX && !guest_round_hp && host<=0xffff && guest<=0xffff){
         /* Older short-invite hosts send untagged sheets and own the result. */
         mp_outcome=state==1?0:(int)state;
         return 1;
@@ -239,8 +274,8 @@ int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
 }
 void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
     if(pc_arena && mp_joined && guest_round_hp){
-        arena_gauge(host_sheet,mp_life[0],mp_hp[mp.hp]);
-        arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
+        arena_gauge(host_sheet,mp_life[0],mp_max_hp());
+        arena_gauge(guest_sheet,mp_life[1],mp_max_hp());
     }
 }
 void mp_round_clock(unsigned long long now,int ready){
@@ -350,7 +385,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(mp_joined){
         for(int side=0;side<2;side++){
             if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
-            if(guest_round_hp || mp.hp>=LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
+            if(guest_round_hp || mp.critical || mp.hp>=LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
             if(attack && rd8(attack+5)==1 && rd8(attack+4)==6) return damage;
             int hp=(int)rd32(victim);
             return hp>damage?damage:hp>1?hp-1:0;
@@ -373,7 +408,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
             if(actors[1-side] && victim==rd64(actors[1-side]+0x5c0)) return 0;
             if(!victim || victim!=rd64(attacker+0x5c0)) return damage;
             if(mp_outcome || round_paused_at || mp_life[side]<=0 || damage<=0) return 0;
-            int missing=(practice?PRACTICE_HP:mp_hp[mp.hp])-mp_life[side];
+            int missing=(practice?PRACTICE_HP:mp_max_hp())-mp_life[side];
             int restored=damage<missing?damage:missing;
             mp_life[side]+=restored;
             return restored;
@@ -403,6 +438,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
     if(fighter==MP_SORA && attack && damage>0 && rd8(attack+5)==0)
         damage=arena_contact_damage((s16)rd16(attack+6),damage,!practice);
+    int once_more=!practice && mp.critical && (mp_life[i]>1 || mp_once_more_active(i,actors[i]));
 #ifdef _WIN32
     if(practice){
         if(!i && (!mp.level || (mp.unlimited&1)))return 0;
@@ -429,7 +465,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         roster[1].actor=0;
 #endif
     }
-    if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
+    if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=arena_hp_after_hit(mp_life[i],damage,once_more);
+    if(once_more && mp_life[i]>0) once_more_tick[i]=combat_tick;
     /* Another contact can arrive before practice_frame refreshes the gauge. */
     if(practice && !mp.level && i==1 && !mp_life[1]) mp_life[1]=PRACTICE_HP;
     int hp=(int)rd32(victim);

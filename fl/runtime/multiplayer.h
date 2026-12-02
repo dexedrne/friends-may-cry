@@ -116,10 +116,6 @@ static int mp_pick_index(const int *picks,int count,int fighter){
     return 0;
 }
 static int mp_max_hp(const typeof(mp) *match){ return mp_hp[match->hp]/(match->critical?2:1); }
-static int mp_hp_after_hit(int hp,int damage,int once_more){
-    if(damage<hp) return hp-damage;
-    return hp>0 && once_more;
-}
 /* Extra arenas use the unused suffix range and one nonce digit. Legacy codes stay byte-identical. */
 static void mp_invite(const unsigned char bytes[8]){
     for(int k=0;k<7;k++) snprintf(mp.code+2*k,3,"%02x",bytes[k]);

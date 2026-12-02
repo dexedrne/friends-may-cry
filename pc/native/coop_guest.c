@@ -44,6 +44,7 @@ void mp_release_guest_blade(void),mp_update_guest_blade(uintptr_t);
 int mp_guest_guard(int press),mp_guest_reversal(int press);
 static struct arena_reversal_path reversal_path;
 void mp_round_clock(unsigned long long,int),mp_pc_lobby(int);
+void mp_pc_combat_tick(uintptr_t,uintptr_t);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
     u32 mark=rd32(save+0x419c);
@@ -326,6 +327,7 @@ static void host_frame(SOCKET link,const char *header){
     if(mp_pc_arena()){
         int ready=guest && ack && held!='?' && host_tick-held_tick<=6;
         mp_round_clock(now,ready);
+        if(ready) mp_pc_combat_tick(host,guest);
         if(!ready || mp_pc_result()) queued_attack=roster_action_count=0;
         else if(duel){
             char key=held && strchr("WASD",held)?held:'.';
