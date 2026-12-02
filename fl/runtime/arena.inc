@@ -461,7 +461,8 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
     }
     if(side && (motion==724 || motion==728)) reaction=motion==724?12:8;
     int companion=arena_fighter(1);
-    if(!side && (companion==0 || companion==1 || companion==2) && motion>=201 && motion<=206){
+    if(!side && (companion==0 || companion==1 || companion==2 || companion==MP_KAIRI) && motion>=201 && motion<=206){
+        /* Kairi's companion voice kit keeps Xion's weapon contacts. */
         /* Older installs also use the Keyblade bank for companion Axel. */
         static const struct { int first,last; } contact[]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
         int first=contact[motion-201].first,last=contact[motion-201].last;
@@ -3953,6 +3954,18 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             }
             roster_set(g,member+0x19c,35);
             if(!arena_attack_phase(g,member,0,1)) kh_fatal(g,"CPU missed aerial finisher recovery");
+        }
+        mp_peer=roster_picks[1]=MP_KAIRI;
+        static const int kairi_contacts[][2]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
+        for(unsigned move=0;move<sizeof kairi_contacts/sizeof *kairi_contacts;move++){
+            int first=kairi_contacts[move][0],last=kairi_contacts[move][1];
+            wr32(g,member+0x184,201+move);
+            for(int phase=first-6;phase<=last+13;phase++){
+                roster_set(g,member+0x19c,phase);
+                if(arena_attack_phase(g,member,0,0)!=(phase>=first-5 && phase<first) ||
+                   arena_attack_phase(g,member,0,1)!=(phase>last && phase<=last+12))
+                    kh_fatal(g,"CPU misread Kairi companion slot %u at phase %d",201+move,phase);
+            }
         }
         u64 saved_weapon_row=arena_axel_weapon_row;
         mp_peer=roster_picks[1]=2;
