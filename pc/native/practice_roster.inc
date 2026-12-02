@@ -18,6 +18,7 @@ typedef struct {
 static RFighter roster[2];
 static float arena_positions[2][3];
 static int roster_picks[2];
+static int roster_network_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE;}
 static int roster_load(int side,int pick){
     RFighter *f=&roster[side];
     memset(f,0,sizeof *f); f->bank=-1;roster_picks[side]=pick;
@@ -217,7 +218,8 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         f->hurt_until=0;
     }
     int linked=0;
-    if((side==0 || f->shared_riku) && f->bank>=0 && f->bank<3){
+    if((side==0 || f->shared_riku || (roster_picks[side]==MP_LARXENE && network_roster_active())) &&
+       f->bank>=0 && f->bank<3){
         if(key=='F' && frame<f->until) f->queued_attack=1;
         else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
         linked=(f->shared_riku || roster_picks[side]==MP_LARXENE) && f->bank<2 && f->queued_attack && f->hit &&
@@ -346,13 +348,13 @@ static int roster_damage(int side,u64 attack){
 }
 static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){
     RFighter *source=&roster[1-defender],*target=&roster[defender];
-    if(target->shared_riku && target->actor==victim &&
+    if(roster_network_controlled(defender) && target->actor==victim &&
        (roster_blocks(target) || target->bank==R_DODGE)) return 0;
-    if(source->shared_riku){
+    if(roster_network_controlled(1-defender)){
         if(source->actor!=attacker) return 0;
         damage=roster_damage(1-defender,attack);
     }
     if(damage<=0) return 0;
-    if(target->shared_riku && target->actor==victim) roster_hurt(target);
+    if(roster_network_controlled(defender) && target->actor==victim) roster_hurt(target);
     return damage;
 }

@@ -421,6 +421,35 @@ int main(void){
     }
     network_roster=0;
     practice=1;
+    for(int side=0;side<2;side++){
+        u64 actor=side?b:a, target=side?a:b;
+        practice=0; network_roster=1;
+        assert(roster_load(side,MP_LARXENE) && roster_load(1-side,0));
+        roster_set(actor+0x670,0);roster_set(target+0x670,150);
+        roster_step(side,actor,target,'F',2000);
+        roster_step(side,actor,target,'F',2012);
+        roster_step(side,actor,target,'.',2020);
+        wr16((uintptr_t)attacks[0]+2,1847);
+        assert(roster_network_hit(1-side,actor,target,(uintptr_t)attacks[0],30)==4);
+        roster_step(side,actor,target,'.',2021);
+        assert(roster[side].bank==1 && practice_horizontal(actor,(uintptr_t)delta) && delta[0]==16);
+        roster_step(side,actor,target,'F',2047);
+        wr16((uintptr_t)attacks[0]+2,1848);
+        assert(roster_network_hit(1-side,actor,target,(uintptr_t)attacks[0],30)==4);
+        roster_step(side,actor,target,'.',2048);
+        assert(roster[side].bank==2 && roster[side].dagger_followup);
+        wr16((uintptr_t)attacks[0]+2,1920);
+        assert(roster_network_hit(1-side,actor,target,(uintptr_t)attacks[0],30)==4);
+        assert(!roster_network_hit(1-side,actor,target,(uintptr_t)attacks[0],30));
+        roster_step(side,actor,target,'G',2060);
+        assert(roster[side].bank==R_GUARD && !roster_network_hit(side,target,actor,(uintptr_t)attacks[0],30));
+        roster_step(side,actor,target,'F',2061);
+        assert(roster[side].bank==0);
+        roster_step(side,actor,target,'.',2121);
+        assert(roster[side].bank==R_IDLE && !roster[side].dagger_followup);
+    }
+    network_roster=0;
+    practice=1;
     const int windups[][4]={
         {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22}
     };

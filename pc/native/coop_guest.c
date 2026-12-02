@@ -12,7 +12,6 @@
 #include "guest_dash.h"
 #include "arena_snapshot.h"
 #include "arena_defense.h"
-#include "arena_roster.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
 static int live_replica(uintptr_t actor) {
@@ -32,7 +31,7 @@ static uint32_t host_tick,held_tick;
 static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
-int mp_pc_lobby_state(void);
+int mp_pc_lobby_state(void),mp_pc_custom_guest(void);
 void mp_pc_roster_input(uintptr_t,uintptr_t,int);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
@@ -79,7 +78,7 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
     if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
        live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){
-        if(mp_pc_arena() && mp_pc_partner()==MP_RIKU) return result;
+        if(mp_pc_custom_guest()) return result;
         float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
         int left=mp_pc_arena()?mp_guest_reversal(0):0;
         if(dash_frames){
@@ -267,7 +266,7 @@ static void host_frame(SOCKET link,const char *header){
            !p[30] || !strchr(mp_pc_arena()?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             mp_round_clock(now,p[30]!='?');
-            if(mp_pc_arena() && mp_pc_partner()==MP_RIKU){
+            if(mp_pc_custom_guest()){
                 if(p[30]=='?') roster_action_count=0;
                 else if(roster_action_count<sizeof roster_actions && strchr("FHJGV",p[30]))
                     roster_actions[roster_action_count++]=p[30];
@@ -286,7 +285,7 @@ static void host_frame(SOCKET link,const char *header){
         if(!ready || mp_pc_result()) queued_attack=roster_action_count=0;
         else if(duel){
             char key=held && strchr("WASD",held)?held:'.';
-            if(mp_pc_partner()==MP_RIKU){
+            if(mp_pc_custom_guest()){
                 duel_team(guest);
                 if(roster_action_count){
                     key=roster_actions[0];

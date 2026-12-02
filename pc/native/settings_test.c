@@ -755,6 +755,14 @@ static void test_four_rows(void) {
                     }
     strcpy(mp.code+13,"bff");assert(!mp_decode());
     strcpy(mp.code+13,"db0");assert(!mp_decode());
+    for(unsigned rules=0;rules<FIGHTER_RULES;rules++){
+        snprintf(mp.code+13,4,"%03x",0xb80+rules);
+        assert(mp_decode() && mp.fighter==MP_LARXENE && !mp.coop);
+        mp_invite(random);
+        assert(strtoul(mp.code+13,NULL,16)==0xb80+rules);
+    }
+    strcpy(mp.code+13,"b7f");assert(!mp_decode());
+    strcpy(mp.code+13,"bec");assert(!mp_decode());
     mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
     mp_kairi_ready=1;
     mp_kairi_companion_ready=0;
@@ -822,6 +830,27 @@ static void test_four_rows(void) {
     assert(mp_back() && mp.screen==MP_SETUP && mp_back());
     assert(mp.fighter==MP_RIKU && mp.riku_look[0]==1 && mp.riku_look[1]==3);
     mp_riku_ready=0;
+    mp_partner=-1;
+    mp_local=MP_LARXENE;
+    mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
+    mp_larxene_ready=0;
+    mp_pc_lobby('l');
+    assert(mp_partner==-1);
+    mp_larxene_ready=1;
+    mp.coop=1;
+    mp_pc_lobby('l');
+    assert(mp_partner==-1);
+    mp.coop=0;
+    mp_pc_lobby('l');
+    assert(mp_partner==MP_LARXENE && mp_pc_pick()=='l' && mp_pc_lobby_state()==16+MP_LARXENE);
+    assert(mp_browse_fighter(0,1) && mp_browse_fighter(0,1) && mp.fighter==MP_LARXENE);
+    for(int side=0;side<2;side++){
+        unsigned char row[96]={0};
+        mp_boss_bank((uintptr_t)row,MP_LARXENE,side);
+        assert(!strcmp((char *)row+8,side?"AG_B_EX400":"AR_B_EX400"));
+        assert(!strcmp((char *)row+40,"AR_B_EX400.mset"));
+    }
+    mp_larxene_ready=0;
     unsigned char kairi_row[96]={0};
     mp_kairi_guest_bank((uintptr_t)kairi_row);
     assert(!strcmp((char *)kairi_row+8,"MP_KAIRI_RTN"));
