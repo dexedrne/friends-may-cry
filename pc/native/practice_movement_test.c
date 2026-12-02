@@ -239,6 +239,17 @@ static void test_guest_combo_resume(void){
         assert(roster[1].bank==R_IDLE); /* The old follow-up was dropped. */
         roster_step(1,guest,host,'F',recovery+1);
         assert(roster[1].bank==0);
+        for(const char *key="GV";*key;key++){
+            recovery=roster[1].until;
+            roster_step(1,guest,host,'F',recovery-2);
+            assert(roster[1].queued_attack);
+            roster_step(1,guest,host,*key,recovery-1);
+            assert(!roster[1].queued_attack);
+            roster_step(1,guest,host,'.',recovery);
+            assert(roster[1].bank==R_IDLE);
+            roster_step(1,guest,host,'F',recovery+1);
+            assert(roster[1].bank==0);
+        }
     }
     assert(roster_load(1,0));
 }

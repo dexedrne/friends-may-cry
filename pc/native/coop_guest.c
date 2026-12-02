@@ -327,8 +327,18 @@ static void host_frame(SOCKET link,const char *header){
                 companion_previous='?';
                 queued_attack=dash_frames=0;
             }else if(mp_pc_custom_guest()){
-                if(roster_action_count<sizeof roster_actions && strchr("FHJGV",p[30]))
-                    roster_actions[roster_action_count++]=p[30];
+                char key=p[30];
+                if(key=='G' || key=='V'){
+                    /* Defense supersedes attacks that are still waiting for dispatch. */
+                    unsigned retained=0;
+                    for(unsigned j=0;j<roster_action_count;j++){
+                        char pending=roster_actions[j];
+                        if(pending!='F' && pending!='H') roster_actions[retained++]=pending;
+                    }
+                    roster_action_count=retained;
+                }
+                if(roster_action_count<sizeof roster_actions && strchr("FHJGV",key))
+                    roster_actions[roster_action_count++]=key;
             }else if(arena) companion_actions[companion_action_count++]=p[30];
             else if(!mp_pc_result()) duel_input(host,guest,p[30],1);
             else queued_attack=dash_frames=0;

@@ -28,7 +28,8 @@ static char guest_sent;
 int friends_network_mode;
 static unsigned attacks;
 static const char *last_action;
-static int guard, reversal, sora;
+static int guard, reversal, sora, custom_guest;
+static int roster_input_key;
 static int reversal_rearming;
 static unsigned last_motion,jump_action,jumps;
 static float jump_height;
@@ -61,7 +62,7 @@ int practice_frame(void){ return 0; }
 int mp_pc_result(void){ return round_result; }
 int mp_pc_partner(void){ return 1; }
 int mp_pc_lobby_state(void){ return 0; }
-int mp_pc_custom_guest(void){ return 0; }
+int mp_pc_custom_guest(void){ return custom_guest; }
 void mp_pc_lobby(int key){ assert(key); }
 void mp_release_guest_blade(void){}
 unsigned mp_pc_wire_hp(int side){ assert(side==0 || side==1); return 360; }
@@ -69,7 +70,12 @@ void mp_pc_host_gauges(uintptr_t host,uintptr_t guest){
     assert(host==(uintptr_t)sheets[0] && guest==(uintptr_t)sheets[1]);
 }
 void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
-    assert(relay_ready && host==field_host && guest==field_guest && key=='.');
+    assert(relay_ready && host==field_host && guest==field_guest);
+    if(custom_guest){
+        assert(!roster_input_key);
+        roster_input_key=key;
+    }
+    else assert(key=='.');
 }
 void mp_pc_combat_tick(uintptr_t host,uintptr_t guest){
     assert(relay_ready && host==field_host && guest==field_guest);
@@ -229,6 +235,13 @@ static void input(char key){
 
 static void phase(float value){ memcpy(guest_data+0x19c,&value,sizeof value); }
 
+static void expect_roster_input(const char *packets,int key){
+    incoming=packets;
+    roster_input_key=0;
+    host_frame(1,invite_header);
+    assert(roster_input_key==key);
+}
+
 static void test_relay_defense_clock(void){
     friends_network_mode=2;
     room=0x0802;
@@ -293,6 +306,22 @@ static void test_relay_defense_clock(void){
     incoming="FF.";
     host_frame(1,invite_header);
     assert(attacks==before+2 && queued_attack);
+
+    queued_attack=0;
+    custom_guest=1;
+    expect_roster_input("FFFFFFFFG.",'G');
+    expect_roster_input("",'.');
+    expect_roster_input("FHJV.",'J');
+    expect_roster_input("F.",'V');
+    expect_roster_input("",'F');
+    expect_roster_input("",'.');
+    expect_roster_input("FFF.",'F');
+    expect_roster_input("G.",'G');
+    expect_roster_input("",'.');
+    expect_roster_input("GFV.",'G');
+    expect_roster_input("",'V');
+    expect_roster_input("",'.');
+    custom_guest=0;
 }
 
 static void test_companion_reversal_recovery(void){
