@@ -79,6 +79,7 @@ static int net_guest,net_motion_support,net_clock_support;
 static u64 arena_peer_seen,arena_peer_ack_at,arena_entry_deadline;
 static u64 arena_pause_at,arena_resume_at;
 static u64 arena_member_recovered_at;
+static u64 arena_guest_attack_interrupted_at;
 static int arena_guest_attack_needs_release;
 static unsigned arena_pause_serial;
 static struct { u64 actor; float xyz[3]; } arena_held_poses[3];
@@ -1093,6 +1094,7 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
         sent_guest_mp=0;
         duel_held_attack_seq=0;
         duel_attack_until=0;
+        arena_guest_attack_interrupted_at=0;
     }
     int direction=0,action=0;
     for(int i=0;i<32;i++){
@@ -1164,11 +1166,13 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
                    input==GUEST_HOODED_SPECIAL_TAP &&
                        (mp_peer==MP_HOODED_RIKU || arena_riku_uses_shared(mp_peer,1))?'U':0;
         if(attack){
+            u64 observed=frame-age;
+            /* A first-arriving retry must not restore a tap based on a pre-hit snapshot. */
             if(arena && !before_recovery && !arena_guest_attack_needs_release && arena_deadline &&
                !arena_intro_frames && !mp_result && !arena_pause_at && mp_network_fighter(mp_peer) &&
-               mp_network_fighter(mp.fighter) && seq>attack_seq && seq>defense_seq){
+               mp_network_fighter(mp.fighter) && observed>=arena_guest_attack_interrupted_at &&
+               seq>attack_seq && seq>defense_seq){
                 attack_seq=seq;
-                u64 observed=frame-age;
                 /* The held packet follows its tap in sequence, even when separate presses share an ack. */
                 if(age<ARENA_ATTACK_BUFFER_FRAMES && seq>duel_held_attack_seq){
                     buffer_seq=seq;
@@ -1238,6 +1242,7 @@ static int net_poll(KCtx *g,u64 frame,u64 host,u64 member,u16 place){
         last_ack_frame=frame;
         sent_guest_mp=0;
         duel_held_attack_seq=0;
+        arena_guest_attack_interrupted_at=0;
         action=direction=0; coop_actor=0;
         duel_release(g);
     }
@@ -1819,6 +1824,23 @@ int kh_coop_selftest(KCtx *g){
         if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
             kh_fatal(g,"Arena guest lost a new Attack after defense %c",*key);
     }
+    arena_guest_attack_interrupted_at=2450;
+    for(unsigned i=0;i<3;i++){
+        duel_attack_until=0;
+        char packet[31];
+        memcpy(packet,net_header,18);
+        packet[0]='G'; packet[1]='1';
+        put32(packet+18,net_epoch);
+        put32(packet+22,13+i);
+        put32(packet+26,2449+i);
+        packet[30]=(char)GUEST_ATTACK_TAP;
+        if(send(wire[1],packet,sizeof packet,0)!=sizeof packet) kh_fatal(g,"Arena roster guest retry fixture packet");
+        net_poll(g,2452,host,member,place);
+        if((duel_attack_until>2452)!=(i!=0))
+            kh_fatal(g,"Arena roster guest retry after hit accepted=%d for snapshot %u",duel_attack_until>2452,2449+i);
+    }
+    arena_guest_attack_interrupted_at=0;
+    fprintf(stderr,"Arena roster guest fixture verified stale retries and fresh Attack after a hit\n");
     close(wire[0]); close(wire[1]);
     coop_fd=previous_fd;
     fprintf(stderr,"Arena guest action fixture verified defense cancels older Attack taps and preserves newer ones\n");
