@@ -150,14 +150,14 @@ static void guest_jump(uintptr_t actor,int action,float height){
     ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,height);
     call4(0x3b4da0,actor,action,0,0);
 }
-static void sora_guest_input(uintptr_t host,uintptr_t actor){
+static void sora_guest_input(uintptr_t host,uintptr_t actor,int attack){
     unsigned motion=rd32(actor+0x184);
     if(dash_frames || guest_motion_locked(motion,0)) return;
     const SoraGuestStrike *strike=sora_guest_strike(motion);
     float phase;
     memcpy(&phase,(void *)(actor+0x19c),sizeof phase);
     int air=duel_airborne(actor);
-    if(!queued_attack){
+    if(!attack){
         if((strike && phase>=strike->end-1) || motion==692 || motion==814)
             ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,air?18:0,0.f,0.f);
         return;
@@ -186,7 +186,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
     if(key=='V' || key=='G' || key=='J') queued_attack=0;
-    if(arena && key=='F' && (sora?(!network_guest || held!='F'):network_guest)) queued_attack=1;
+    if(arena && network_guest && key=='F' && (!sora || held!='F')) queued_attack=1;
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
         if(guest_action_locked(actor)) return;
@@ -234,7 +234,8 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     int manual_dash=arena && key=='H';
     if(manual_dash) queued_attack=0;
     if(sora && !manual_dash){
-        sora_guest_input(host,actor);
+        /* Practice chooses its attack again each frame from the current spacing. */
+        sora_guest_input(host,actor,network_guest?queued_attack:key=='F');
         return;
     }
     if((!manual_dash && !cpu_aerial && key!='F' && !(network_guest && arena && queued_attack)) ||

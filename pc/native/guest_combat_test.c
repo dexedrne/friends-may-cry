@@ -7,12 +7,15 @@ static const char *last_action;
 static int guard, reversal, sora;
 static unsigned last_motion,jump_action,jumps;
 static float jump_height;
+static uint16_t room;
 
 int mp_pc_arena(void){ return 1; }
 int mp_pc_sora_guest(void){ return sora; }
 void mp_update_guest_blade(uintptr_t actor){ assert(actor==(uintptr_t)guest_data); }
 int mp_guest_guard(int press){ if(press) guard=1; return guard; }
 int mp_guest_reversal(int press){ if(press) reversal=1; return reversal; }
+void mp_guest_guard_tick(void){}
+int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
 
 static u64 object_row(u64 id,u64 b,u64 c,u64 d){
     assert(id==1 && !b && !c && !d);
@@ -55,6 +58,7 @@ static u64 motion_present(u64 bank,u64 motion,u64 c,u64 d){
 
 unsigned char *rmc_site(unsigned id){
     switch(id){
+    case 0x717008: return (void *)&room;
     case 0x4ad270: return (void *)object_row;
     case 0x3cae60: return (void *)start_action;
     case 0x3b6560: return (void *)face;
@@ -192,6 +196,20 @@ int main(void){
     phase(23);
     duel_input((uintptr_t)host_data,guest,'F',0);
     assert(last_motion==612 && !queued_attack);
+
+    uintptr_t host=(uintptr_t)host_data;
+    last_attack=host_tick-120;
+    wr32(guest+0x184,0);
+    guard=1;
+    practice_companion(host,guest,2,1);
+    assert(held=='F' && rd32(guest+0x184)==0);
+    guard=0;
+    memcpy(guest_data+0x670,&start_distance,sizeof start_distance);
+    practice_companion(host,guest,2,0);
+    assert(held=='A' && rd32(guest+0x184)==0);
+    memcpy(guest_data+0x670,&stop_distance,sizeof stop_distance);
+    practice_companion(host,guest,2,0);
+    assert(held=='F' && rd32(guest+0x184)==604);
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     return 0;
 }
