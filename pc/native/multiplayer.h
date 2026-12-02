@@ -53,17 +53,28 @@ _Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*INVITE_RULES*HP_PRESETS<=0x10000,"C
 _Static_assert((EXTENDED_HP_RIKU+RIKU_LOOKS)*STATION_INVITE_RULES*HP_PRESETS*2<=0x1000,"Station Plaza invite settings must fit");
 static int mp_max_hp(void){return mp_hp[mp.hp]/(mp.critical && !mp.coop?2:1);}
 static unsigned mp_riku_ready;
+static unsigned mp_riku_practice_ready[2];
+static int mp_riku_shared_profile;
 static int mp_larxene_ready;
 static int mp_larxene_versus_ready(void){return mp_larxene_ready && !mp.coop;}
-static int mp_riku_look_ready(int look){return look>=0 && look<RIKU_LOOKS && (mp_riku_ready&(1u<<look));}
-static void mp_cycle_network_look(void){
+static unsigned mp_riku_look_bit(int look){return look>=0 && look<RIKU_LOOKS?1u<<look:0;}
+static int mp_riku_look_ready(int look){return (mp_riku_ready&mp_riku_look_bit(look))!=0;}
+static void mp_cycle_riku_look(int side,unsigned available){
+    int current=mp_riku_look_bit(mp.riku_look[side])?mp.riku_look[side]:-1;
     for(int i=1;i<=RIKU_LOOKS;i++){
-        int look=(mp.riku_look[0]+i)%RIKU_LOOKS;
-        if(mp_riku_look_ready(look)){mp.riku_look[0]=look;return;}
+        int look=(current+i)%RIKU_LOOKS;
+        if(available&(1u<<look)){mp.riku_look[side]=look;return;}
     }
 }
 static int riku_appearance_rows(void){return (mp.fighter==MP_RIKU)+(mp.cpu==MP_RIKU);}
 static int riku_appearance_side(int row){return mp.fighter!=MP_RIKU || row==1;}
+static int mp_riku_practice_look_ready(int side){
+    return !mp_riku_shared_profile || (mp_riku_practice_ready[side]&mp_riku_look_bit(mp.riku_look[side]));
+}
+static inline int mp_riku_practice_models_ready(void){
+    return (mp.fighter!=MP_RIKU || mp_riku_practice_look_ready(0)) &&
+           (mp.cpu!=MP_RIKU || mp_riku_practice_look_ready(1));
+}
 static inline void practice_set_gap(float positions[2][3], int dash_range){
     float *player=positions[0], *dummy=positions[1];
     float dx=dummy[0]-player[0], dz=dummy[2]-player[2];
@@ -209,7 +220,8 @@ static void mp_label(int row,char *s,size_t n){
         if(row==riku_appearance_rows()) snprintf(s,n,"Options / Start");
         else{
             int side=riku_appearance_side(row);
-            snprintf(s,n,"%s  %s",side?"CPU":"Player",riku_looks[mp.riku_look[side]].label);
+            const char *look=mp_riku_practice_look_ready(side)?riku_looks[mp.riku_look[side]].label:"Data missing";
+            snprintf(s,n,"%s  %s",side?"CPU":"Player",look);
         }
         break;
     case MP_NETWORK_APPEARANCE:
@@ -305,13 +317,22 @@ static enum mp_action mp_select(int row){
         break;
     case MP_PRACTICE:
         if(row==2) mp.arena=(mp.arena+1)%PRACTICE_ARENAS;
-        if(row==3) mp.screen=riku_appearance_rows()?MP_APPEARANCE:MP_OPTIONS;
+        if(row==3){
+            for(int i=0;i<riku_appearance_rows();i++){
+                int side=riku_appearance_side(i);
+                if(!mp_riku_practice_look_ready(side) && mp_riku_practice_ready[side]){
+                    mp.riku_look[side]=-1;
+                    mp_cycle_riku_look(side,mp_riku_practice_ready[side]);
+                }
+            }
+            mp.screen=riku_appearance_rows()?MP_APPEARANCE:MP_OPTIONS;
+        }
         break;
     case MP_APPEARANCE:
         if(row==riku_appearance_rows()) mp.screen=MP_OPTIONS;
         else{
-            int *look=&mp.riku_look[riku_appearance_side(row)];
-            *look=(*look+1)%(sizeof riku_looks/sizeof *riku_looks);
+            int side=riku_appearance_side(row);
+            mp_cycle_riku_look(side,mp_riku_shared_profile?mp_riku_practice_ready[side]:(1u<<RIKU_LOOKS)-1);
         }
         break;
     case MP_OPTIONS:
@@ -330,7 +351,7 @@ static enum mp_action mp_select(int row){
             if(mp.fighter==MP_RIKU){
                 if(!mp_riku_look_ready(mp.riku_look[0]) && mp_riku_ready){
                     mp.riku_look[0]=-1;
-                    mp_cycle_network_look();
+                    mp_cycle_riku_look(0,mp_riku_ready);
                 }
                 mp.screen=MP_NETWORK_APPEARANCE;
             }else mp.screen=MP_ROLE;
@@ -338,7 +359,7 @@ static enum mp_action mp_select(int row){
         break;
     case MP_NETWORK_APPEARANCE:
         if(row) mp.screen=MP_ROLE;
-        else mp_cycle_network_look();
+        else mp_cycle_riku_look(0,mp_riku_ready);
         break;
     case MP_RULES:
         if(row==0) mp.rounds=(mp.rounds+1)%3;

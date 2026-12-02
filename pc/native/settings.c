@@ -648,27 +648,31 @@ static void mp_refresh_fighters(void){
         mp_sora_ready=mp_is_bar("obj/AR_SORA.mdlx") && mp_is_bar("obj/AR_SORA.mset") && mp_is_bar("obj/AR_SORA.a.us");
     mp_kairi_companion_ready=mp_kairi_ready && mp_is_bar("obj/MP_KAIRI_RTN.mdlx") &&
         mp_is_bar("obj/MP_KAIRI_RTN.mset") && mp_is_bar("obj/MP_KAIRI_RTN.a.us");
-    if(mp.screen!=MP_VERSUS && mp.screen!=MP_SETUP && mp.screen!=MP_NETWORK_APPEARANCE &&
-       mp.screen!=MP_HOST && mp.screen!=MP_JOIN) return;
-    mp_larxene_ready=mp_is_bar("obj/AR_B_EX400.mdlx") && mp_is_bar("obj/AR_B_EX400.a.us") &&
-        mp_is_bar("obj/AG_B_EX400.mdlx") && mp_is_bar("obj/AG_B_EX400.a.us") &&
-        mp_is_bar("obj/AR_B_EX400.mset");
-    if(mp_larxene_ready){
-        FILE *profile=open_packed("roster/B_EX400.bin");
-        mp_larxene_ready=profile!=NULL;
-        if(profile) fclose(profile);
-    }
-    mp_riku_ready=0;
-    if(!mp_is_bar("obj/AR_RIKU_KIT.mset")) return;
+    int network_picker=mp.screen==MP_VERSUS || mp.screen==MP_SETUP || mp.screen==MP_NETWORK_APPEARANCE ||
+        mp.screen==MP_HOST || mp.screen==MP_JOIN;
+    if(network_picker){
+        mp_larxene_ready=mp_is_bar("obj/AR_B_EX400.mdlx") && mp_is_bar("obj/AR_B_EX400.a.us") &&
+            mp_is_bar("obj/AG_B_EX400.mdlx") && mp_is_bar("obj/AG_B_EX400.a.us") &&
+            mp_is_bar("obj/AR_B_EX400.mset");
+        if(mp_larxene_ready){
+            FILE *profile=open_packed("roster/B_EX400.bin");
+            mp_larxene_ready=profile!=NULL;
+            if(profile) fclose(profile);
+        }
+    }else if(mp.screen!=MP_PRACTICE && mp.screen!=MP_APPEARANCE && mp.screen!=MP_OPTIONS) return;
+    mp_riku_ready=mp_riku_practice_ready[0]=mp_riku_practice_ready[1]=0;
     FILE *profile=open_packed("roster/riku-shared.bin");
+    mp_riku_shared_profile=profile!=NULL;
     if(!profile) return;
     fclose(profile);
-    for(int i=0;i<RIKU_LOOKS;i++){
-        char player[64],guest[64];
-        snprintf(player,sizeof player,"obj/%s.mdlx",riku_looks[i].body[0]);
-        snprintf(guest,sizeof guest,"obj/%s.mdlx",riku_looks[i].body[1]);
-        if(mp_is_bar(player) && mp_is_bar(guest)) mp_riku_ready|=1u<<i;
-    }
+    if(!mp_is_bar("obj/AR_RIKU_KIT.mset")) return;
+    for(int side=0;side<2;side++)
+        for(int i=0;i<RIKU_LOOKS;i++){
+            char model[64];
+            snprintf(model,sizeof model,"obj/%s.mdlx",riku_looks[i].body[side]);
+            if(mp_is_bar(model)) mp_riku_practice_ready[side]|=1u<<i;
+        }
+    mp_riku_ready=mp_riku_practice_ready[0]&mp_riku_practice_ready[1];
 #endif
 }
 
@@ -1058,6 +1062,7 @@ static int select_row(int row) {
                         !look_axel_arena_chakrams_ready()) feedback="Axel chakram set missing";
                 else if(mp.screen==MP_OPTIONS && (mp.fighter==MP_SORA || mp.cpu==MP_SORA) && !mp_sora_ready) feedback="Missing Sora Practice data";
                 else if(mp.screen==MP_OPTIONS && mp.cpu==MP_KAIRI && !mp_kairi_versus_ready()) feedback="Missing Kairi companion data";
+                else if(mp.screen==MP_OPTIONS && !mp_riku_practice_models_ready()) feedback="Missing Riku Practice data";
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp.fighter==MP_SORA || mp_local==MP_SORA) &&
                         !mp_sora_versus_ready()) feedback="Missing Sora Versus data";
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&

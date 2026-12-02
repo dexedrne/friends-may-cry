@@ -1097,6 +1097,37 @@ static void test_four_rows(void) {
     assert(mp_back() && mp.screen==MP_SETUP && mp_back());
     assert(mp.fighter==MP_RIKU && mp.riku_look[0]==1 && mp.riku_look[1]==3);
     mp_riku_ready=0;
+    {
+        struct mp_settings saved=mp;
+        mp_riku_shared_profile=1;
+        mp_riku_practice_ready[0]=(1u<<0)|(1u<<2);
+        mp_riku_practice_ready[1]=1u<<3;
+        mp=(typeof(mp)){.screen=MP_PRACTICE,.fighter=MP_RIKU,.cpu=MP_RIKU,.riku_look={1,0}};
+        mp_select(3);
+        assert(mp.screen==MP_APPEARANCE && mp.riku_look[0]==0 && mp.riku_look[1]==3);
+        mp_select(0);
+        assert(mp.riku_look[0]==2 && mp.riku_look[1]==3);
+        mp_select(1);
+        assert(mp.riku_look[0]==2 && mp.riku_look[1]==3);
+        mp_select(0);
+        assert(mp.riku_look[0]==0);
+        assert(mp_riku_practice_models_ready());
+        mp_riku_practice_ready[1]=0;
+        mp_label(1,riku_label,sizeof riku_label);
+        assert(!strcmp(riku_label,"CPU  Data missing"));
+        mp_select(2);
+        assert(mp.screen==MP_OPTIONS && !mp_riku_practice_models_ready());
+        mp.cpu=0;
+        assert(mp_riku_practice_models_ready());
+        mp_riku_practice_ready[1]=1u<<3;
+        mp=(typeof(mp)){.screen=MP_PRACTICE,.cpu=MP_RIKU};
+        mp_select(3);
+        mp_label(0,riku_label,sizeof riku_label);
+        assert(mp.screen==MP_APPEARANCE && !strcmp(riku_label,"CPU  Dark"));
+        mp_riku_shared_profile=0;
+        mp_riku_practice_ready[0]=mp_riku_practice_ready[1]=0;
+        mp=saved;
+    }
     mp_partner=-1;
     mp_local=MP_LARXENE;
     mp=(typeof(mp)){.screen=MP_SETUP,.fighter=2};
