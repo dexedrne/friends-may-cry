@@ -286,7 +286,8 @@ static void host_frame(SOCKET link,const char *header){
     static char roster_actions[8];
     static unsigned roster_action_count;
     host_tick++;
-    mp_guest_guard_tick();
+    int arena=mp_pc_arena();
+    if(!arena) mp_guest_guard_tick();
     advance_dash();
     uint16_t room=rd16(data_at(0x717008));
     uintptr_t host=0,guest=0;
@@ -302,36 +303,51 @@ static void host_frame(SOCKET link,const char *header){
         epoch++; ack=0; held=0; queued_attack=roster_action_count=0; driven_room=room; main_actor=host; driven_actor=guest;
     }
     ULONGLONG now=GetTickCount64();
-    for(int i=0;i<32;i++){
+    enum { PACKETS_PER_FRAME=32 };
+    char companion_actions[PACKETS_PER_FRAME];
+    char companion_previous=held;
+    unsigned companion_action_count=0;
+    for(unsigned i=0;i<PACKETS_PER_FRAME;i++){
         unsigned char p[32];
         int n=recv(link,(char *)p,sizeof p,0);
         if(n==SOCKET_ERROR) break;
         if(n!=31 || memcmp(p,"G1",2) || memcmp(p+2,header+2,16)) continue;
-        if(mp_pc_arena()) mp_pc_lobby(p[30]);
+        if(arena) mp_pc_lobby(p[30]);
         if(!guest) continue;
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         if(e!=epoch || seq<=ack || host_tick-ntohl(rd32((uintptr_t)p+26))>60 ||
-           !p[30] || !strchr(mp_pc_arena()?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
+           !p[30] || !strchr(arena?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
-            mp_round_clock(now,p[30]!='?');
-            if(mp_pc_custom_guest()){
-                if(p[30]=='?') roster_action_count=0;
-                else if(roster_action_count<sizeof roster_actions && strchr("FHJGV",p[30]))
+            if(p[30]=='?'){
+                mp_round_clock(now,0);
+                roster_action_count=companion_action_count=0;
+                companion_previous='?';
+                queued_attack=dash_frames=0;
+            }else if(mp_pc_custom_guest()){
+                if(roster_action_count<sizeof roster_actions && strchr("FHJGV",p[30]))
                     roster_actions[roster_action_count++]=p[30];
-            }else if(p[30]!='?' && !mp_pc_result()){
-                duel_input(host,guest,p[30],1);
-            }else{
-                queued_attack=0;
-                dash_frames=0;
-            }
+            }else if(arena) companion_actions[companion_action_count++]=p[30];
+            else if(!mp_pc_result()) duel_input(host,guest,p[30],1);
+            else queued_attack=dash_frames=0;
         }
         held=p[30]; held_tick=host_tick; ack=seq;
     }
-    if(mp_pc_arena()){
+    if(arena){
         int ready=guest && ack && held!='?' && host_tick-held_tick<=6;
         mp_round_clock(now,ready);
-        if(ready) mp_pc_combat_tick(host,guest);
-        if(!ready || mp_pc_result()) queued_attack=roster_action_count=0;
+        if(ready && !mp_pc_result()){
+            mp_guest_guard_tick();
+            /* Retain each packet's attack edge even when several arrive together. */
+            if(companion_action_count){
+                held=companion_previous;
+                for(unsigned i=0;i<companion_action_count;i++){
+                    duel_input(host,guest,companion_actions[i],1);
+                    held=companion_actions[i];
+                }
+            }
+            mp_pc_combat_tick(host,guest);
+        }
+        if(!ready || mp_pc_result()) queued_attack=roster_action_count=dash_frames=0;
         else if(duel){
             char key=held && strchr("WASD",held)?held:'.';
             if(mp_pc_custom_guest()){

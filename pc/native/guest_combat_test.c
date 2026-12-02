@@ -1,7 +1,26 @@
 #include <assert.h>
+#include <winsock2.h>
+static int fixture_recv(SOCKET link,char *packet,int capacity,int flags);
+static int fixture_send(SOCKET link,const char *packet,int size,int flags);
+#define recv fixture_recv
+#define send fixture_send
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define htonl __builtin_bswap32
+#define ntohl __builtin_bswap32
+#else
+#define htonl(value) (value)
+#define ntohl(value) (value)
+#endif
 #include "coop_guest.c"
 
 static unsigned char host_data[0xa00], guest_data[0xa00], row[96];
+static unsigned char sheets[2][0x278],save[0x41a0],zero[8];
+static uintptr_t field_host=(uintptr_t)host_data,field_guest=(uintptr_t)guest_data;
+static unsigned defense_ticks,active_ticks,packet_sequence;
+static int relay_ready,guard_tick_seen,round_result;
+static const char invite_header[]="G10123456789abcdef";
+static const char *incoming;
+int friends_network_mode;
 static unsigned attacks;
 static const char *last_action;
 static int guard, reversal, sora;
@@ -12,10 +31,60 @@ static uint16_t room;
 int mp_pc_arena(void){ return 1; }
 int mp_pc_sora_guest(void){ return sora; }
 void mp_update_guest_blade(uintptr_t actor){ assert(actor==(uintptr_t)guest_data); }
-int mp_guest_guard(int press){ if(press) guard=1; return guard; }
+int mp_guest_guard(int press){
+    if(press){
+        guard=1;
+        guard_tick_seen=defense_ticks;
+    }
+    return guard;
+}
 int mp_guest_reversal(int press){ if(press) reversal=1; return reversal; }
-void mp_guest_guard_tick(void){}
+void mp_guest_guard_tick(void){ ++defense_ticks; }
 int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
+
+int mp_pc_active(void){ return 1; }
+int mp_pc_result(void){ return round_result; }
+int mp_pc_partner(void){ return 1; }
+int mp_pc_lobby_state(void){ return 0; }
+int mp_pc_custom_guest(void){ return 0; }
+void mp_pc_lobby(int key){ assert(key); }
+void mp_release_guest_blade(void){}
+unsigned mp_pc_wire_hp(int side){ assert(side==0 || side==1); return 360; }
+void mp_pc_host_gauges(uintptr_t host,uintptr_t guest){
+    assert(host==(uintptr_t)sheets[0] && guest==(uintptr_t)sheets[1]);
+}
+void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
+    assert(relay_ready && host==field_host && guest==field_guest && key=='.');
+}
+void mp_pc_combat_tick(uintptr_t host,uintptr_t guest){
+    assert(relay_ready && host==field_host && guest==field_guest);
+    ++active_ticks;
+}
+void mp_round_clock(unsigned long long now,int ready){
+    assert(now);
+    relay_ready=ready;
+}
+ULONGLONG WINAPI GetTickCount64(void){ return host_tick; }
+SIZE_T WINAPI VirtualQuery(LPCVOID actor,PMEMORY_BASIC_INFORMATION memory,SIZE_T size){
+    assert(actor==host_data || actor==guest_data);
+    *memory=(MEMORY_BASIC_INFORMATION){.BaseAddress=(void *)actor,.RegionSize=0xa00,
+        .State=MEM_COMMIT,.Protect=PAGE_READWRITE};
+    return size;
+}
+static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
+    assert(link==1 && capacity>=31 && !flags);
+    if(!*incoming) return SOCKET_ERROR;
+    memcpy(packet,invite_header,18);
+    wr32((uintptr_t)(packet+18),htonl(1));
+    wr32((uintptr_t)(packet+22),htonl(++packet_sequence));
+    wr32((uintptr_t)(packet+26),htonl(host_tick));
+    packet[30]=*incoming++;
+    return 31;
+}
+static int fixture_send(SOCKET link,const char *packet,int size,int flags){
+    assert(link==1 && packet[0]=='H' && !flags);
+    return size;
+}
 
 static u64 object_row(u64 id,u64 b,u64 c,u64 d){
     assert(id==1 && !b && !c && !d);
@@ -59,6 +128,13 @@ static u64 motion_present(u64 bank,u64 motion,u64 c,u64 d){
 unsigned char *rmc_site(unsigned id){
     switch(id){
     case 0x717008: return (void *)&room;
+    case 0x9a98b0: return save;
+    case 0x2a11100: return (void *)&field_host;
+    case 0x2a239b0: return (void *)&field_guest;
+    case 0x2a17290: return (void *)sheets;
+    case 0x9006b0: case 0xb1d5ec: case 0x2a11268: case 0x9ba928: case 0x9ba8d1:
+    case 0x2a11478: case 0x2a244d8: case 0x2a11428: case 0x2ae9fa8: case 0x2a10504:
+        return zero;
     case 0x4ad270: return (void *)object_row;
     case 0x3cae60: return (void *)start_action;
     case 0x3b6560: return (void *)face;
@@ -80,6 +156,54 @@ static void input(char key){
 }
 
 static void phase(float value){ memcpy(guest_data+0x19c,&value,sizeof value); }
+
+static void test_relay_defense_clock(void){
+    friends_network_mode=2;
+    room=0x0802;
+    driven_actor=duel_actor=0;
+    wr32(field_host+8,1);
+    wr64(field_host+0x5c0,(uintptr_t)sheets[0]);
+    wr64(field_guest+0x5c0,(uintptr_t)sheets[1]);
+    wr32((uintptr_t)sheets[0],360);
+    wr32((uintptr_t)sheets[1],360);
+    wr32(field_guest+0x184,0);
+    wr64(field_guest+0x4b0,0);
+    guard=reversal=0;
+    defense_ticks=0;
+
+    incoming="..";
+    host_frame(1,invite_header);
+    assert(relay_ready && defense_ticks==1 && active_ticks==1);
+    incoming="G?";
+    host_frame(1,invite_header);
+    assert(!relay_ready && defense_ticks==1 && !guard);
+    for(int i=0;i<25;i++) host_frame(1,invite_header);
+    assert(!relay_ready && defense_ticks==1 && active_ticks==1);
+    incoming="?G.";
+    host_frame(1,invite_header);
+    assert(relay_ready && defense_ticks==2 && active_ticks==2);
+    assert(guard && guard_tick_seen==2);
+    host_frame(1,invite_header);
+    assert(relay_ready && defense_ticks==3 && active_ticks==3);
+
+    guard=0;
+    sora=1;
+    strcpy((char *)row+8,"AR_SORA");
+    incoming="FF";
+    host_frame(1,invite_header);
+    assert(relay_ready && held=='F' && defense_ticks==4);
+    assert(rd32(field_guest+0x184)==604 && !queued_attack);
+    for(int i=0;i<6;i++) host_frame(1,invite_header);
+    assert(relay_ready && defense_ticks==10);
+    host_frame(1,invite_header);
+    assert(!relay_ready && defense_ticks==10 && active_ticks==10);
+
+    round_result=2;
+    dash_frames=4;
+    incoming="G";
+    host_frame(1,invite_header);
+    assert(defense_ticks==10 && active_ticks==10 && !guard && !dash_frames);
+}
 
 int main(void){
     uintptr_t guest=(uintptr_t)guest_data;
@@ -252,6 +376,8 @@ int main(void){
     last_attack=host_tick-120;
     practice_companion(host,guest,3,1);
     assert(held=='J' && attacks==7 && !strcmp(last_action,"atk_combo_a") && !dash_frames);
+    test_relay_defense_clock();
+    puts("Windows guest defense ticks once per active relay frame and stops during a pause.");
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     puts("Guest aerial Attack, explicit Light Dash, and the Hard Practice aerial response passed.");
     return 0;
