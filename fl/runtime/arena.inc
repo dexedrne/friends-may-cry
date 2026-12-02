@@ -1,4 +1,5 @@
 #include "arena_damage.h"
+#include "axel_combo.h"
 
 static u64 roster_player;
 static char roster_names[64];
@@ -411,14 +412,6 @@ static void arena_spar_approach(KCtx *g,ArenaSparPad *pad,float dx,float dz){
     float angle=atan2f(dx,dz)-yaw;
     pad->x=(s16)(sinf(angle)*30000);
     pad->y=(s16)(cosf(angle)*30000);
-}
-
-/* Axel's companion bank and Friends overlay share the same authored chakram contacts. */
-static int arena_chakram_phase(int attack,float phase,int recovery){
-    static const struct { int first,last; } contacts[]={{14,50},{2,32},{44,92},{0,36},{3,41},{43,63}};
-    int first=contacts[attack].first,last=contacts[attack].last;
-    if(!recovery && attack==0 && phase>=27 && phase<32) return 1;
-    return recovery ? phase>last && phase<=last+12 : phase>=0 && phase>=first-5 && phase<first;
 }
 
 static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){

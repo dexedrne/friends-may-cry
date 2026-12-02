@@ -35,6 +35,8 @@ In a Windows Combo Dummy build from current source, hold **LT** and press **R3**
 
 For an aerial combo drill, hold **L1** and press **R3** to reset and launch the opponent. The air reset uses your saved positions if you have a mark. Otherwise, it starts the opponent at close range. This shortcut is available when both fighters are from the seven-character Versus roster.
 
+On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.
+
 ### Sora in Practice and Network Versus
 
 The Windows Preview 39 ZIP includes the Sora asset entries. When building from source against an older ZIP, build the current Friends DLL and add [the Sora overlay](pc/sora-practice/mod.yml) as a local OpenKH mod alongside Friends May Cry. OpenKH builds `obj/AR_SORA.mdlx`, `obj/AR_SORA.mset`, and `obj/AR_SORA.a.us` from the stock `P_EX100` files in your local KH2 extraction. In a native build, place those three aliases under `Documents/rmc/obj/`.

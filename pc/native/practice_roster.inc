@@ -1,4 +1,6 @@
 #include "guest_dash.h"
+#include "look.h"
+#include "../../fl/runtime/axel_combo.h"
 #include "../../fl/runtime/sora_combo.h"
 /* KH2 owns motion playback, collision and hit resolution. Score once per input. */
 enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_AIR,R_BANKS };
@@ -113,6 +115,8 @@ int practice_player_windup(u64 actor){
         int cue=sora_strike_phase(motion,phase,0);
         if(cue>=0) return cue;
     }
+    if(motion==604 && roster_picks[0]==2 && look_axel_motion_owned(rd64(actor+0x160)))
+        return arena_chakram_phase(0,phase,0);
     if(mp_is_boss(roster_picks[0])){
         RFighter *f=&roster[0];
         if(f->actor!=actor || f->hit || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;

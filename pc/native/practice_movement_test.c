@@ -16,6 +16,7 @@ FILE *open_packed(const char *name){
     return !strcmp(name,"roster/riku-shared.bin")?fopen("../riku-practice/roster/riku-shared.bin","rb"):NULL;
 }
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
+int look_axel_motion_owned(uint64_t bank){return bank==0x1234;}
 #include "practice_roster.inc"
 
 static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
@@ -493,6 +494,26 @@ int main(void){
     }
     network_roster=0;
     practice=1;
+    assert(roster_load(0,2));
+    wr32(a+0x184,604);
+    wr64(a+0x160,0x1234);
+    for(int phase=8;phase<=33;phase++){
+        roster_set(a+0x19c,phase);
+        assert(practice_player_windup(a)==((phase>=9 && phase<14) || (phase>=27 && phase<32)));
+    }
+    roster_set(a+0x19c,28);
+    wr32(a+0x184,612);
+    assert(!practice_player_windup(a));
+    assert(roster_load(0,1));
+    wr32(a+0x184,604);
+    assert(!practice_player_windup(a));
+    assert(roster_load(0,2));
+    wr64(a+0x160,0);
+    assert(!practice_player_windup(a));
+    roster_set(a+0x19c,9);
+    assert(!practice_player_windup(a));
+    roster_set(a+0x19c,13);
+    assert(practice_player_windup(a));
     const int windups[][4]={
         {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22},
         {MP_SORA,620,18,23},{MP_SORA,724,9,14},{MP_SORA,728,7,12},{MP_SORA,732,11,16},{MP_SORA,736,11,16},

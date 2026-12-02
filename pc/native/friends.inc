@@ -85,13 +85,13 @@ static int friends_load(int track){
 static u64 axel_bar(int i){
     return axel_pack+rd32(axel_pack+32+4*i);
 }
-static int axel_owned(u64 bar){
+int look_axel_motion_owned(u64 bar){
     if(axel_pack && bar) for(int i=0;i<5;i++) if(bar==axel_bar(i)) return 1;
     return 0;
 }
 static Fn4 motion_lookup_original;
 static u64 friends_motion(u64 bank,u64 slot,u64 c,u64 d){
-    if(axel_owned(bank)){
+    if(look_axel_motion_owned(bank)){
         /* The imported link holds a static pose and the custom finisher lands too late. */
         if(slot>=608 && slot<=620 && !(slot%4)) return 0;
         if(slot==736) slot=732;
@@ -125,13 +125,13 @@ static void axel_frame(u64 actor,int enabled){
     if(!axel_pack) return;
     for(int i=0;i<3;i++) if(owners[i]){
         u64 current=rd64(owners[i]+0x160);
-        if(!rd64(owners[i]+0x158) || (current && !axel_owned(current))) enabled=0;
+        if(!rd64(owners[i]+0x158) || (current && !look_axel_motion_owned(current))) enabled=0;
     }
     int tracks[3]={limit,owners[2]?3:2,4};
     for(int i=0;i<3;i++) if(owners[i]){
         u64 current=rd64(owners[i]+0x160);
         if(enabled) wr64(owners[i]+0x160,axel_bar(tracks[i]));
-        else if(axel_owned(current)) wr64(owners[i]+0x160,0);
+        else if(look_axel_motion_owned(current)) wr64(owners[i]+0x160,0);
     }
 }
 
@@ -167,7 +167,7 @@ static void kairi_frame(u64 actor,int enabled){
 
 static void friends_release(u64 controller){
     if(controller && kairi_owned(rd64(controller+8))) wr64(controller+8,0);
-    if(axel_pack && controller && axel_owned(rd64(controller+8))) wr64(controller+8,0);
+    if(axel_pack && controller && look_axel_motion_owned(rd64(controller+8))) wr64(controller+8,0);
     if(friends_pack && rd64(friends_pack)==controller){
         if(rd64(controller)==friends_pack+FRIEND_WEAPON)
             wr64(controller,rd64(friends_pack+8));
