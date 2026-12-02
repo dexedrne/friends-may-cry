@@ -1,0 +1,14 @@
+@wait field timeout 5500
+@expect world 2
+@expect area 8
+@wait frames 350
++1 +1 A
+@wait frames 1
+@press B until frames 82 every 5 hold 2 timeout 130
+@wait arena-opponent-windup timeout 750
+@wait frames 42
++1 +1 X
+@wait frames 235
+@press B until frames 150 every 8 hold 3 timeout 220
+@wait arena-result timeout 15000
+@wait frames 12
