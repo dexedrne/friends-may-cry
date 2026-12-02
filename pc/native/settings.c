@@ -198,9 +198,9 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 static int network_roster_active(void){
     return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !round_paused_at && !mp_outcome;
 }
-static unsigned practice_dummy_jump_frame;
+static unsigned practice_dummy_jump_frame,practice_reset_held;
 #include "practice_roster.inc"
-static struct roster_input network_host_input;
+static struct roster_input network_host_input,practice_input;
 #endif
 static unsigned char mp_old_row[96],mp_old_blade_names[64];
 static uintptr_t mp_blade_row;
@@ -429,7 +429,13 @@ void mp_round_clock(unsigned long long now,int ready){
         host_defense.dash_frames=host_defense.dash_pending=0;
         host_defense.square_held=1;
 #ifdef _WIN32
-        if(!practice && mp_until) roster_pause_network(&network_host_input);
+        if(mp_until){
+            if(!practice) roster_pause_network(&network_host_input);
+            else if(!gauntlet_stage){
+                practice_reset_held=1;
+                if(mp_is_boss(mp.fighter)) roster_suspend_input(&practice_input);
+            }
+        }
 #endif
         guard_window=reversal_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
@@ -1588,8 +1594,7 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
     if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
 }
 int practice_frame(void){
-    static unsigned frame,reset_held,blocked_buttons;
-    static struct roster_input input;
+    static unsigned frame,blocked_buttons;
     if(!practice)return 0;
     if(mp_departure || mp_outcome)return 1;
     unsigned long long now=GetTickCount64();
@@ -1614,7 +1619,7 @@ int practice_frame(void){
         arena_keyboard(&pad);
         if(custom) reset=pad.wButtons&0x80;
     }
-    int reset_pressed=practice_reset_pressed(reset,focused,&reset_held);
+    int reset_pressed=practice_reset_pressed(reset,focused,&practice_reset_held);
     int reset_now=practice_reset || reset_pressed;
     int air_reset=0;
     if(reset_now && !practice_reset && mp_until && !mp.level){
@@ -1628,7 +1633,7 @@ int practice_frame(void){
     }
     if(!mp_until){
         blocked_buttons=0;
-        input=(struct roster_input){0};
+        practice_input=(struct roster_input){0};
         if(mp.fighter==2) look_refresh_weapon();
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
@@ -1675,7 +1680,7 @@ int practice_frame(void){
     if(mp_outcome)return 1;
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
-    if(custom) roster_step(0,host,cpu,roster_input_key(pad,&input,focused),frame);
+    if(custom) roster_step(0,host,cpu,roster_input_key(pad,&practice_input,focused),frame);
     else{
         if(!focused) host_defense.dash_pending=0;
         mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0},focused);
