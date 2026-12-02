@@ -1,6 +1,7 @@
 #include "guest_dash.h"
 #include "look.h"
 #include "../../fl/runtime/axel_combo.h"
+#include "../../fl/runtime/kairi_combo_timing.h"
 #include "../../fl/runtime/sora_combo.h"
 /* KH2 owns motion playback, collision and hit resolution. Score once per input. */
 enum { R_GUARD=6,R_DODGE,R_JUMP,R_IDLE,R_RUN,R_AIR,R_BANKS };
@@ -133,6 +134,10 @@ int practice_player_windup(u64 actor){
     unsigned motion=rd32(actor+0x184);
     if(roster_picks[0]==MP_SORA){
         int cue=sora_strike_phase(motion,phase,0);
+        if(cue>=0) return cue;
+    }
+    if(roster_picks[0]==MP_KAIRI && look_kairi_full_combo_owned(rd64(actor+0x160))){
+        int cue=kairi_combo_phase(motion,phase,0);
         if(cue>=0) return cue;
     }
     if(motion==604 && roster_picks[0]==2 && look_axel_motion_owned(rd64(actor+0x160)))

@@ -20,5 +20,6 @@ int look_weapon(void);
 void look_refresh_weapon(void);
 int look_axel_arena_chakrams_ready(void);
 int look_axel_motion_owned(uint64_t bank);
+int look_kairi_full_combo_owned(uint64_t bank);
 const char *look_weapon_set(int value,int save);
 int look_dds_game_format(const unsigned char *b,size_t n);   /* see look.c */

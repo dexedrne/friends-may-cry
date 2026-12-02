@@ -3,9 +3,10 @@
 enum { FRIEND_BODY=128, FRIEND_WEAPON=2611968, FRIEND_ACTIONS=2882304,
        FRIEND_ATTACKS=2897536, FRIEND_SIZE=3027760 };
 #include "kairi_combo_data.h"
+#include "../../fl/runtime/kairi_combo_timing.h"
 static u64 friends_pack,kairi_combo;
 static _Atomic u64 kairi_opener_row;
-static int kairi_unavailable;
+static int kairi_unavailable,kairi_full_combo;
 static int friends_unavailable, axel_unavailable;
 static u64 axel_pack;
 enum { AXEL_SIZE=15885360 };
@@ -48,8 +49,8 @@ static int friends_load(int track){
         u64 opener=weapon+rd32(weapon+16+604*16+8);
         u64 trigger=opener+rd32(opener+16+16+8);
         if(rd16(trigger+4)==18 && rd16(trigger+6)==27 && rd8(trigger+8)==10 && rd16(trigger+10)==126){
-            wr16(trigger+4,7);
-            wr16(trigger+6,16);
+            wr16(trigger+4,KAIRI_OPENER_FIRST);
+            wr16(trigger+6,KAIRI_OPENER_LAST);
         }
     }
     if(!kairi && !axel){
@@ -76,6 +77,7 @@ static int friends_load(int track){
         wr16(rows+12,0);
         wr16(rows+48+12,0);
     }
+    if(kairi) kairi_full_combo=size==KAIRI_COMBO_SIZE;
     *pack=base;
     return 1;
 }
@@ -140,6 +142,9 @@ static u64 kairi_bar(int i){
 }
 static int kairi_owned(u64 bar){
     return kairi_combo && (bar==kairi_bar(0) || bar==kairi_bar(1));
+}
+int look_kairi_full_combo_owned(u64 bank){
+    return kairi_full_combo && kairi_combo && bank==kairi_bar(0);
 }
 static void kairi_frame(u64 actor,int enabled){
     if((!enabled && !kairi_combo) || !(readable(actor,0xd70))) return;

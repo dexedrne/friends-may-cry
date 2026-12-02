@@ -439,6 +439,11 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         int cue=sora_strike_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
+    if(side && arena_fighter(0)==MP_KAIRI && kairi_full_combo && kairi_combo &&
+       rd64(g,opponent+0x160)==kairi_bar(g,0)){
+        int cue=kairi_combo_phase(motion,phase,recovery);
+        if(cue>=0) return cue;
+    }
     if(side && motion==604 && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160)))
         return arena_chakram_phase(0,phase,recovery);
     if(side && motion>=600 && motion<688){
@@ -3953,6 +3958,37 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         roster_set(g,host+0x19c,0);
         wr32(g,host+0x184,saved_motion);
         mp.fighter=saved_fighter;
+    }
+    {
+        int saved_fighter=mp.fighter,saved_pick=roster_picks[0],saved_full_combo=kairi_full_combo;
+        u64 saved_combo=kairi_combo,saved_overlay=rd64(g,host+0x160);
+        u32 saved_motion=rd32(g,host+0x184),saved_phase=rd32(g,host+0x19c);
+        u64 combo=ga_calloc(1,32);
+        if(!combo) kh_fatal(g,"Kairi timing fixture allocation failed");
+        mp.fighter=roster_picks[0]=MP_KAIRI;
+        kairi_combo=combo;
+        wr32(g,combo+4,16);
+        wr64(g,host+0x160,combo+16);
+        wr32(g,host+0x184,612);
+        kairi_full_combo=1;
+        for(int phase=18;phase<=70;phase++){
+            roster_set(g,host+0x19c,phase);
+            int windup=(phase>=19 && phase<24) || (phase>=41 && phase<46);
+            int recovery=phase>57 && phase<=69;
+            if(arena_attack_phase(g,host,1,0)!=windup || arena_attack_phase(g,host,1,1)!=recovery)
+                kh_fatal(g,"CPU misread Kairi player slot 612 at phase %d",phase);
+        }
+        kairi_full_combo=0;
+        roster_set(g,host+0x19c,20);
+        if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU lost legacy Kairi windup");
+        roster_picks[0]=saved_pick;
+        mp.fighter=saved_fighter;
+        kairi_combo=saved_combo;
+        kairi_full_combo=saved_full_combo;
+        wr64(g,host+0x160,saved_overlay);
+        wr32(g,host+0x184,saved_motion);
+        wr32(g,host+0x19c,saved_phase);
+        ga_free(combo);
     }
     {
         int saved_peer=mp_peer,saved_guest=mp_guest;

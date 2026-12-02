@@ -17,6 +17,7 @@ FILE *open_packed(const char *name){
 }
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 int look_axel_motion_owned(uint64_t bank){return bank==0x1234;}
+int look_kairi_full_combo_owned(uint64_t bank){return bank==0x4321;}
 #include "practice_roster.inc"
 
 static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
@@ -662,6 +663,31 @@ int main(void){
     assert(!practice_player_windup(a));
     roster_set(a+0x19c,13);
     assert(practice_player_windup(a));
+    assert(roster_load(0,MP_KAIRI));
+    wr64(a+0x160,0x4321);
+    wr32(a+0x184,604);
+    roster_set(a+0x19c,2);
+    assert(practice_player_windup(a)); /* The loaded opener contacts on frame 7. */
+    roster_set(a+0x19c,7);
+    assert(!practice_player_windup(a));
+    wr32(a+0x184,612);
+    roster_set(a+0x19c,41);
+    assert(practice_player_windup(a)); /* The second contact starts on frame 46. */
+    roster_set(a+0x19c,46);
+    assert(!practice_player_windup(a));
+    const int combo_contacts[][2]={
+        {608,20},{612,24},{616,39},{620,29},
+        {724,12},{728,8},{732,12},{736,12}
+    };
+    for(unsigned i=0;i<sizeof combo_contacts/sizeof *combo_contacts;i++){
+        wr32(a+0x184,combo_contacts[i][0]);
+        int first=combo_contacts[i][1];
+        for(int phase=first-6;phase<=first;phase++){
+            roster_set(a+0x19c,phase);
+            assert(practice_player_windup(a)==(phase>=first-5 && phase<first));
+        }
+    }
+    wr64(a+0x160,0);
     const int windups[][4]={
         {MP_KAIRI,612,20,26},{MP_KAIRI,620,25,31},{1,612,13,19},{1,620,6,10},{0,620,21,27},{2,620,16,22},
         {MP_SORA,620,18,23},{MP_SORA,724,9,14},{MP_SORA,728,7,12},{MP_SORA,732,11,16},{MP_SORA,736,11,16},
