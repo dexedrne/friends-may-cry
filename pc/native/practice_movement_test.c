@@ -547,6 +547,14 @@ int main(void){
     assert(roster[0].bank==R_GUARD);
     roster_step(0,a,b,'F',1816);
     assert(roster[0].bank==0);
+    roster_step(0,a,b,'V',1900);
+    assert(roster[0].reversing && roster[0].bank==R_DODGE);
+    roster_step(0,a,b,'G',1912);
+    assert(!roster_blocks(&roster[0]));
+    roster_step(0,a,b,'G',1923);
+    assert(!roster_blocks(&roster[0]));
+    roster_step(0,a,b,'G',1924);
+    assert(roster_blocks(&roster[0]));
     for(unsigned i=0;i<5;i++){
         wr32((uintptr_t)attacks[i]+0xc,i+1);
         wr32((uintptr_t)attacks[i]+8,0x100);

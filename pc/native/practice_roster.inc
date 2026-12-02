@@ -263,7 +263,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     int air_attack=f->shared_riku && f->bank==R_JUMP && frame<f->jump_end && key=='F';
     if(air_attack || frame>=f->until){
         if(key=='V' && frame<f->next_reversal)key='.';
-        if(key=='G' && frame<f->next_guard)key='.';
+        if(key=='G' && (frame<f->next_guard || frame<f->next_reversal))key='.';
         if(f->shared_riku && !linked && !f->hit) f->combo=0;
         int walking=key && strchr("WASD",key);
         int bank=air_attack?R_AIR:key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
@@ -284,11 +284,11 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
                 float dz=roster_float(actor+0x678)-roster_float(other+0x678);
                 float yaw=arena_reversal_heading(dx,dz,roster_float(actor+0x68c));
                 f->reversal_path=arena_reversal_path(roster_float(actor+0x670),roster_float(actor+0x678),yaw);
-                f->next_reversal=frame+24;
+                f->next_reversal=frame+ARENA_REVERSAL_REARM;
             }
             roster_face(actor,other);roster_motion(f,bank,frame);
             f->dagger_followup=linked && roster_picks[side]==MP_LARXENE;
-            if(f->reversing) f->until=frame+12;
+            if(f->reversing) f->until=frame+ARENA_REVERSAL_FRAMES;
         }
         if(walking){
             f->move_x=12.f*((key=='D')-(key=='A'));

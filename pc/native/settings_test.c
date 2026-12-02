@@ -551,6 +551,10 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,50,0)==0 && mp_life[1]==240);
     for(int frame=0;frame<12;frame++) mp_guest_guard_tick();
     assert(!mp_guest_reversal(1));
+    assert(!mp_guest_guard(1));
+    for(int frame=12;frame<23;frame++) mp_guest_guard_tick();
+    assert(!mp_guest_guard(1));
+    mp_guest_guard_tick();
     assert(mp_guest_guard(1));
     for(int frame=1;frame<8;frame++) mp_guest_guard_tick();
     assert(mp_pc_hit(arena_host,(u64)status,0,30,0)==0 && mp_life[1]==240);

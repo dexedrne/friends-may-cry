@@ -42,8 +42,8 @@ static inline char mp_host_defense_sample(unsigned buttons,unsigned trigger,int 
     char action=arena_defense(buttons,trigger);
     if(action=='V'){
         if(host_defense.reversal_rearm) return 0;
-        host_defense.reversal=12;
-        host_defense.reversal_rearm=24;
+        host_defense.reversal=ARENA_REVERSAL_FRAMES;
+        host_defense.reversal_rearm=ARENA_REVERSAL_REARM;
     }else{
         if(host_defense.guard_rearm || host_defense.reversal_rearm) return 0;
         host_defense.guard=ARENA_GUARD_FRAMES;
@@ -54,8 +54,8 @@ static inline char mp_host_defense_sample(unsigned buttons,unsigned trigger,int 
 
 int mp_guest_reversal(int press){
     if(press && !reversal_rearm && !guard_window){
-        reversal_window=12;
-        reversal_rearm=24;
+        reversal_window=ARENA_REVERSAL_FRAMES;
+        reversal_rearm=ARENA_REVERSAL_REARM;
     }
     return reversal_window;
 }
@@ -66,7 +66,7 @@ void mp_guest_guard_tick(void){
     if(reversal_rearm) --reversal_rearm;
 }
 int mp_guest_guard(int press){
-    if(press && !guard_rearm && !reversal_window){
+    if(press && !guard_rearm && !reversal_rearm){
         guard_window=ARENA_GUARD_FRAMES;
         guard_rearm=ARENA_GUARD_REARM;
     }
@@ -153,7 +153,7 @@ int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){
     if(host_defense.reversal){
         float position[3];
         memcpy(position,(void *)(actor+0x670),sizeof position);
-        arena_reversal_delta(host_defense.path,position[0],position[2],13-host_defense.reversal,&x,&z);
+        arena_reversal_delta(host_defense.path,position[0],position[2],ARENA_REVERSAL_FRAMES+1-host_defense.reversal,&x,&z);
     }else if(host_defense.dash_frames){
         uintptr_t target=practice?practice_cpu:rd64(data_at(0x2a239b0));
         if(!target || target!=host_defense.dash_target || !mp_stock_dash_step(actor,target,&x,&z)){
