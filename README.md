@@ -110,7 +110,10 @@ The Arena Pack contains the mod assets for Friends Are Everything and Arena. It 
 
 1. Use the [build guide](BUILD.md) to prepare a matching runtime and your own English KH2 game data.
 2. Close the native app and back up its Documents folder, including Saves. Extract the ZIP and place its `rmc`, `looks`, and `logos` folders in Documents. Move the old copies of just those three folders aside first.
-3. Open Friends May Cry and choose **Arena** from the title screen.
+3. To enable Sora, run the [native Sora asset installer](BUILD.md#sora-in-practice-and-network-versus) with your clean English KH2 extraction.
+4. Open Friends May Cry and choose **Arena** from the title screen.
+
+The optional companion packs add Axel’s campaign-derived chakram moves and Kairi’s battle voice and motions in the opponent and guest slots. [Axel companion setup](BUILD.md#native-arena-axel) · [Kairi companion setup](BUILD.md#kairis-native-battle-voice)
 
 The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f778923ccc`.
 
