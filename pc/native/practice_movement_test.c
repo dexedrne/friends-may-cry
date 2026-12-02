@@ -211,6 +211,34 @@ static void test_roster_resume_buttons(void){
     assert(roster_input_key(pad,&input,1)=='J'); /* Released Cross can jump while Square stays held. */
 }
 
+static void test_guest_combo_resume(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],guest=(uintptr_t)actors[1];
+    const int fighters[]={MP_RIKU,MP_LARXENE};
+    practice=0;
+    network_roster=1;
+    assert(roster_load(0,0));
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+        assert(roster_load(1,fighters[i]));
+        roster_set(guest+0x670,0);
+        roster_set(host+0x670,150);
+        roster_step(1,guest,host,'F',2300);
+        u64 recovery=roster[1].until;
+        assert(roster[1].bank==0 && roster[1].start==2300 && recovery>2301);
+        roster_step(1,guest,host,'F',recovery-1);
+        assert(roster[1].queued_attack);
+
+        struct roster_input host_input={0};
+        roster_pause_network(&host_input);
+        assert(roster[1].bank==0 && roster[1].until==recovery);
+        roster_step(1,guest,host,'.',recovery);
+        assert(roster[1].bank==R_IDLE); /* The old follow-up was dropped. */
+        roster_step(1,guest,host,'F',recovery+1);
+        assert(roster[1].bank==0);
+    }
+    assert(roster_load(1,0));
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -524,6 +552,7 @@ int main(void){
         roster_step(side,actor,target,'.',2121);
         assert(roster[side].bank==R_IDLE && !roster[side].dagger_followup);
     }
+    test_guest_combo_resume();
     network_roster=0;
     practice=1;
     assert(roster_load(0,2));

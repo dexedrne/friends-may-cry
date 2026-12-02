@@ -116,6 +116,10 @@ static void roster_suspend_input(struct roster_input *input){
     input->blocked=XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y;
     roster[0].queued_attack=0;
 }
+static void roster_pause_network(struct roster_input *host_input){
+    if(roster_network_controlled(0)) roster_suspend_input(host_input);
+    if(roster_network_controlled(1)) roster[1].queued_attack=0;
+}
 static int roster_input_key(XINPUT_GAMEPAD pad,struct roster_input *input,int focused){
     if(!focused){
         roster_suspend_input(input);

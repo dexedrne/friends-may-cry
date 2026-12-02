@@ -429,7 +429,7 @@ void mp_round_clock(unsigned long long now,int ready){
         host_defense.dash_frames=host_defense.dash_pending=0;
         host_defense.square_held=1;
 #ifdef _WIN32
-        if(!practice && mp_until && roster_network_controlled(0)) roster_suspend_input(&network_host_input);
+        if(!practice && mp_until) roster_pause_network(&network_host_input);
 #endif
         guard_window=reversal_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
