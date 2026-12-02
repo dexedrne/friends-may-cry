@@ -23,7 +23,7 @@ static float arena_positions[2][3];
 static struct { float positions[2][3],yaw[2]; int saved; } practice_reset_mark;
 static float practice_dummy_anchor[2];
 static int roster_picks[2];
-static int roster_network_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE;}
+static int roster_profile_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE;}
 static int roster_load(int side,int pick){
     RFighter *f=&roster[side];
     memset(f,0,sizeof *f); f->bank=-1;roster_picks[side]=pick;
@@ -117,8 +117,8 @@ static void roster_suspend_input(struct roster_input *input){
     roster[0].queued_attack=0;
 }
 static void roster_pause_network(struct roster_input *host_input){
-    if(roster_network_controlled(0)) roster_suspend_input(host_input);
-    if(roster_network_controlled(1)) roster[1].queued_attack=0;
+    if(roster_profile_controlled(0)) roster_suspend_input(host_input);
+    if(roster_profile_controlled(1)) roster[1].queued_attack=0;
 }
 static int roster_input_key(XINPUT_GAMEPAD pad,struct roster_input *input,int focused){
     if(!focused){
@@ -298,7 +298,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         f->hurt_until=0;
     }
     int linked=0;
-    if((side==0 || f->shared_riku || (roster_picks[side]==MP_LARXENE && network_roster_active())) &&
+    if((side==0 || roster_profile_controlled(side)) &&
        f->bank>=0 && f->bank<3){
         if(key=='F' && frame<f->until) f->queued_attack=1;
         else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
@@ -399,20 +399,21 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         f->move_z=8.f*dz/n;
     }
 }
-static int riku_spar_input(int level,u64 cpu,u64 host,u64 frame){
+static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
     RFighter *f=&roster[1];
     float x=roster_float(host+0x670)-roster_float(cpu+0x670);
     float y=roster_float(host+0x674)-roster_float(cpu+0x674);
     float z=roster_float(host+0x678)-roster_float(cpu+0x678);
     if(level==3 && f->bank==R_GUARD && f->blocked && frame==f->until &&
        hypotf(x,z)<=165 && fabsf(y)<=110) return 'F';
-    if(f->bank==R_JUMP && frame<f->jump_end) return 'F';
+    if(f->shared_riku && f->bank==R_JUMP && frame<f->jump_end) return 'F';
     if(level>1 && f->bank>=0 && f->bank<2 && f->hit && frame-f->hit_frame<=18) return 'F';
-    if(level==3 && frame>=f->until && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host)){
+    if(frame<f->until) return '.';
+    if(level==3 && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host)){
         if(frame>=f->next_guard) return 'G';
         if(frame>=f->next_reversal) return 'V';
     }
-    if(y< -45 && y>= -145 && hypotf(x,z)<150 && frame>=f->until) return 'J';
+    if(f->shared_riku && y< -45 && y>= -145 && hypotf(x,z)<150) return 'J';
     return practice_cpu_input(level,x,y,z,f->hit_frame?(unsigned)(frame-f->hit_frame):120,frame>=f->next_dash);
 }
 static int roster_damage(int side,u64 attack){
@@ -430,13 +431,13 @@ static int roster_damage(int side,u64 attack){
 }
 static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){
     RFighter *source=&roster[1-defender],*target=&roster[defender];
-    if(roster_network_controlled(defender) && target->actor==victim &&
+    if(roster_profile_controlled(defender) && target->actor==victim &&
        (roster_blocks(target) || target->bank==R_DODGE)) return 0;
-    if(roster_network_controlled(1-defender)){
+    if(roster_profile_controlled(1-defender)){
         if(source->actor!=attacker) return 0;
         damage=roster_damage(1-defender,attack);
     }
     if(damage<=0) return 0;
-    if(roster_network_controlled(defender) && target->actor==victim) roster_hurt(target);
+    if(roster_profile_controlled(defender) && target->actor==victim) roster_hurt(target);
     return damage;
 }

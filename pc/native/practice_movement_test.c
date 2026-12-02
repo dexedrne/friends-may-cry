@@ -239,6 +239,60 @@ static void test_guest_combo_resume(void){
     assert(roster_load(1,0));
 }
 
+static void test_larxene_sparring(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
+    u64 previous_host=reset_actors[0],previous_cpu=reset_actors[1];
+    reset_actors[0]=host;reset_actors[1]=cpu;
+    practice=1;
+    network_roster=0;
+    assert(roster_load(0,0) && roster_load(1,MP_LARXENE));
+    roster_set(host+0x670,150);
+    roster_step(1,cpu,host,roster_spar_input(3,cpu,host,2300),2300);
+    assert(roster[1].bank==0);
+    assert(roster_spar_input(3,cpu,host,2319)=='.'); /* Wait for contact before choosing a follow-up. */
+    roster_step(1,cpu,host,roster_spar_input(3,cpu,host,2320),2320);
+    wr16((uintptr_t)attacks[0]+2,1561);
+    assert(!roster_damage(1,(uintptr_t)attacks[0]));
+    wr16((uintptr_t)attacks[0]+2,1847);
+    assert(roster_damage(1,(uintptr_t)attacks[0])==4);
+    assert(roster_spar_input(1,cpu,host,2321)=='.');
+    roster_step(1,cpu,host,roster_spar_input(3,cpu,host,2321),2321);
+    assert(roster[1].bank==1 && roster[1].dagger_followup);
+
+    roster_step(1,cpu,host,roster_spar_input(3,cpu,host,2347),2347);
+    wr16((uintptr_t)attacks[0]+2,1848);
+    assert(roster_damage(1,(uintptr_t)attacks[0])==4);
+    roster_step(1,cpu,host,roster_spar_input(3,cpu,host,2348),2348);
+    assert(roster[1].bank==2 && roster[1].dagger_followup);
+    wr16((uintptr_t)attacks[0]+2,1920);
+    assert(roster_damage(1,(uintptr_t)attacks[0])==4);
+    assert(!roster_damage(1,(uintptr_t)attacks[0]));
+
+    assert(roster_load(1,MP_LARXENE));
+    wr32(host+0x184,604);
+    roster_set(host+0x19c,13);
+    int input=roster_spar_input(3,cpu,host,2400);
+    assert(input=='G');
+    roster_step(1,cpu,host,input,2400);
+    assert(roster_blocks(&roster[1]));
+    roster_set(host+0x670,500);
+    assert(roster_spar_input(3,cpu,host,2401)!='F');
+    roster_set(host+0x670,150);
+    input=roster_spar_input(3,cpu,host,2401);
+    assert(input=='F');
+    roster_step(1,cpu,host,input,2401);
+    assert(roster[1].bank==0);
+
+    assert(roster_load(1,MP_LARXENE));
+    wr32(host+0x184,0);
+    roster_set(host+0x670,100);
+    roster_set(host+0x674,-75);
+    assert(roster_spar_input(3,cpu,host,2500)!='J');
+    assert(roster_load(1,0));
+    reset_actors[0]=previous_host;reset_actors[1]=previous_cpu;
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -425,7 +479,7 @@ int main(void){
     roster_set(b+0x670,roster_float(a+0x670)+100);
     for(unsigned tick=0;tick<43;tick++){
         unsigned frame=1450+tick;
-        roster_step(1,b,a,riku_spar_input(2,b,a,frame),frame);
+        roster_step(1,b,a,roster_spar_input(2,b,a,frame),frame);
         if(tick==10 || tick==25){
             wr16((uintptr_t)attacks[0]+2,128);
             assert(roster_damage(1,(uintptr_t)attacks[0])==(tick==10?4:5));
@@ -439,7 +493,7 @@ int main(void){
     assert(roster_load(1,15));
     roster_set(a+0x674,roster_float(b+0x674)-75);
     for(unsigned frame=1493;frame<1495;frame++)
-        roster_step(1,b,a,riku_spar_input(2,b,a,frame),frame);
+        roster_step(1,b,a,roster_spar_input(2,b,a,frame),frame);
     assert(roster[1].bank==R_AIR);
     wr16((uintptr_t)attacks[0]+2,1561);
     assert(roster_damage(1,(uintptr_t)attacks[0])==6 && !roster_damage(1,(uintptr_t)attacks[0]));
@@ -448,11 +502,11 @@ int main(void){
     assert(roster_load(1,15));
     roster_picks[0]=0;
     wr32(a+0x184,604);roster_set(a+0x19c,13);
-    assert(riku_spar_input(3,b,a,1500)=='G');
+    assert(roster_spar_input(3,b,a,1500)=='G');
     roster_step(1,b,a,'G',1500);
-    assert(riku_spar_input(3,b,a,1516)=='V');
+    assert(roster_spar_input(3,b,a,1516)=='V');
     roster_set(b+0x670,roster_float(a+0x670)+500);
-    assert(riku_spar_input(3,b,a,1516)=='H');
+    assert(roster_spar_input(3,b,a,1516)=='H');
     roster_set(b+0x670,roster_float(a+0x670)+100);
     for(int side=0;side<2;side++){
         u64 actor=side?b:a, target=side?a:b;
@@ -465,7 +519,7 @@ int main(void){
         assert(roster_blocks(&roster[side]) && roster_blocks(&roster[side]));
         if(side){
             roster_set(b+0x670,roster_float(a+0x670)+500);
-            assert(riku_spar_input(3,b,a,1556)!='F');
+            assert(roster_spar_input(3,b,a,1556)!='F');
             roster_set(b+0x670,roster_float(a+0x670)+100);
         }
         if(side){
@@ -473,7 +527,7 @@ int main(void){
             wr32(a+0x184,604);roster_set(a+0x19c,13);
             assert(practice_player_windup(a));
         }
-        int key=side?riku_spar_input(3,b,a,1556):'F';
+        int key=side?roster_spar_input(3,b,a,1556):'F';
         roster_step(side,actor,target,key,1556);
         assert(roster[side].bank==0 && !roster_blocks(&roster[side]));
     }
@@ -553,6 +607,7 @@ int main(void){
         assert(roster[side].bank==R_IDLE && !roster[side].dagger_followup);
     }
     test_guest_combo_resume();
+    test_larxene_sparring();
     network_roster=0;
     practice=1;
     assert(roster_load(0,2));

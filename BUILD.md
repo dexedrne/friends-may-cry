@@ -114,6 +114,10 @@ Run `python verification/check_riku_hp.py REPLAY_LOG FRAME_DIRECTORY` with full 
 
 In the recorded native opening Gauntlet fight, the top foe gauge used one 150-pixel track. It switched to full orange at 16/24 HP and full red at 8/24 HP. Each tier showed 75 pixels at its midpoint. At zero HP the live fill disappeared and the game recorded the win. [Slowed Gauntlet capture](verification/gauntlet-hp-tiers.webp)
 
+## Windows Larxene sparring
+
+Windows Larxene sparring uses the same `AG_B_EX400` companion assets and `AR_B_EX400.mset` motion bank as Network Versus. The OpenKH preview with Larxene Versus includes those assets and the Arena profile, `roster/B_EX400.bin`. Run `make -C pc/native check-settings` to verify the three contact IDs (1847, 1848, and 1920), four base damage per contact, and Hard’s Guard counter at close range. In Steam, check that the dagger animations connect at the intended spacing and apply damage at the selected difficulty.
+
 ## Gauntlet progression
 
 Run the native [full-clear route](verification/gauntlet-duo.route) and [defeat-and-retry route](verification/gauntlet-retry.route) with `KHNMC_TEST_CHEAT_LOG=1` and `KHNMC_ROUTE_TRACE=1`. Both routes start from the first-launch setup screens, so use a separate test home with fresh game settings for each replay. Pass the logs to `python verification/check_gauntlet_progression.py CLEAR_LOG RETRY_LOG`. The checker requires wins against Axel, Larxene and Marluxia in order, a return to title, and a fresh run with full level-one HP, zero EXP and a 1–0 win against Axel. It also checks that a loss to Larxene restarts the run at Axel.
