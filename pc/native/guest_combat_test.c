@@ -210,6 +210,16 @@ int main(void){
     memcpy(guest_data+0x670,&stop_distance,sizeof stop_distance);
     practice_companion(host,guest,2,0);
     assert(held=='F' && rd32(guest+0x184)==604);
+    phase(22);
+    practice_companion(host,guest,2,0);
+    assert(held=='.' && rd32(guest+0x184)==604);
+    phase(23);
+    memcpy(guest_data+0x670,(float[]){111.f},sizeof(float));
+    practice_companion(host,guest,2,0);
+    assert(held=='.' && rd32(guest+0x184)==604);
+    memcpy(guest_data+0x670,&stop_distance,sizeof stop_distance);
+    practice_companion(host,guest,2,0);
+    assert(held=='F' && rd32(guest+0x184)==612);
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     return 0;
 }
