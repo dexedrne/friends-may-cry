@@ -872,6 +872,36 @@ static void test_four_rows(void) {
         assert(!strcmp((char *)row+40,"AR_B_EX400.mset"));
     }
     mp_larxene_ready=0;
+    mp=(typeof(mp)){.screen=MP_VERSUS,.fighter=MP_SORA};
+    mp_partner=-1;
+    mp_local=MP_SORA;
+    mp_pc_lobby(SORA_PICK);
+    assert(mp_partner==-1 && !mp_load_network_fighter(0,MP_SORA,0));
+    mp_sora_ready=1;
+    assert(mp_select(2)==MP_STAY && mp.screen==MP_SETUP && mp.fighter==MP_SORA);
+    assert(mp_browse_fighter(0,1) && mp.fighter==0);
+    mp.coop=1;
+    mp_pc_lobby(SORA_PICK);
+    assert(mp_partner==-1);
+    mp.coop=0;
+    assert(mp_browse_fighter(0,-1) && mp.fighter==MP_SORA);
+    mp_pc_lobby(SORA_PICK);
+    assert(mp_partner==MP_SORA && mp_pc_pick()==SORA_PICK && mp_pc_lobby_state()==16+MP_SORA);
+    {
+        int previous_session=pc_session,previous_arena=pc_arena,previous_joined=mp_joined,previous_room=mp_room;
+        pc_session=pc_arena=mp_joined=1;
+        mp_room=0;
+        assert(mp_pc_sora_guest());
+        assert(!mp_pc_snapshot(16+2,0,0,0) && !mp_room);
+        assert(!mp_pc_snapshot(16+MP_SORA,0,0,0) && mp_room==mp_places[mp.arena]);
+        pc_session=previous_session; pc_arena=previous_arena; mp_joined=previous_joined; mp_room=previous_room;
+    }
+    unsigned char guest_sora[96]={1,2,3,4,1,0,0,6}, stock_sora[96]={0};
+    stock_sora[7]=1;
+    mp_sora_guest_bank((uintptr_t)guest_sora,(uintptr_t)stock_sora);
+    assert(guest_sora[4]==1 && guest_sora[7]==1 && !strcmp((char *)guest_sora+8,"AR_SORA") &&
+           !strcmp((char *)guest_sora+40,"AR_SORA.mset"));
+    mp_sora_ready=0;
     unsigned char kairi_row[96]={0};
     mp_kairi_guest_bank((uintptr_t)kairi_row);
     assert(!strcmp((char *)kairi_row+8,"MP_KAIRI_RTN"));

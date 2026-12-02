@@ -91,6 +91,7 @@ static void mp_cleanup(void);
 static int mp_load_network_fighter(int side,int fighter,int appearance){
     if(fighter==MP_RIKU && !mp_riku_look_ready(appearance)) return 0;
     if(fighter==MP_LARXENE && !mp_larxene_versus_ready()) return 0;
+    if(fighter==MP_SORA && !mp_sora_versus_ready()) return 0;
 #ifdef _WIN32
     return roster_load(side,fighter) && (fighter!=MP_RIKU || roster[side].shared_riku);
 #else
@@ -102,6 +103,7 @@ int mp_pc_arena(void){return pc_arena;}
 int mp_pc_pick(void){
     if(mp_local==MP_RIKU) return RIKU_PICK+mp.riku_look[1];
     if(mp_local==MP_LARXENE) return LARXENE_PICK;
+    if(mp_local==MP_SORA) return SORA_PICK;
     return mp_local==MP_KAIRI?KAIRI_PICK:'0'+mp_local;
 }
 int mp_pc_lobby_state(void){
@@ -115,6 +117,7 @@ void mp_pc_lobby(int pick){
     if(pick>='0' && pick<='2') mp_partner=pick-'0';
     else if(pick==KAIRI_PICK && mp_kairi_versus_ready()) mp_partner=MP_KAIRI;
     else if(pick==LARXENE_PICK && mp_load_network_fighter(1,MP_LARXENE,0)) mp_partner=MP_LARXENE;
+    else if(pick==SORA_PICK && mp_load_network_fighter(1,MP_SORA,0)) mp_partner=MP_SORA;
     else if(pick>=RIKU_PICK && pick<RIKU_PICK+RIKU_LOOKS && !mp.coop &&
             mp_load_network_fighter(1,MP_RIKU,pick-RIKU_PICK)){
         mp_partner=MP_RIKU;
@@ -140,7 +143,12 @@ static void mp_player_bank(uintptr_t row,int fighter,int shared){
     }else if(shared) mp_riku_bank(row,0);
     else mp_boss_bank(row,fighter,0);
 }
+static void mp_sora_guest_bank(uintptr_t row,uintptr_t player){
+    wr8(row+7,rd8(player+7));
+    mp_player_bank(row,MP_SORA,0);
+}
 int mp_pc_partner(void){return mp_partner;}
+int mp_pc_sora_guest(void){return pc_arena && (mp_joined?mp_local:mp_partner)==MP_SORA;}
 int mp_pc_custom_guest(void){return pc_arena && (mp_partner==MP_RIKU || mp_partner==MP_LARXENE);}
 static void mp_next_round(void){
     if(practice)practice_reset=1;
@@ -444,7 +452,8 @@ static void mp_refresh_fighters(void){
     mp_kairi_ready=look_available(5);
     mp_kairi_companion_ready=0;
 #ifdef _WIN32
-    if(mp.screen==MP_PRACTICE || mp.screen==MP_OPTIONS)
+    if(mp.screen==MP_VERSUS || mp.screen==MP_PRACTICE || mp.screen==MP_OPTIONS || mp.screen==MP_SETUP ||
+       mp.screen==MP_HOST || mp.screen==MP_JOIN)
         mp_sora_ready=mp_is_bar("obj/AR_SORA.mdlx") && mp_is_bar("obj/AR_SORA.mset") && mp_is_bar("obj/AR_SORA.a.us");
     mp_kairi_companion_ready=mp_kairi_ready && mp_is_bar("obj/MP_KAIRI_RTN.mdlx") &&
         mp_is_bar("obj/MP_KAIRI_RTN.mset") && mp_is_bar("obj/MP_KAIRI_RTN.a.us");
@@ -853,6 +862,8 @@ static int select_row(int row) {
                 mp_local=mp.fighter;
                 if(guest && !mp_decode()) feedback="Invalid invite";
                 else if(mp.screen==MP_OPTIONS && mp.fighter==MP_SORA && !mp_sora_ready) feedback="Missing Sora Practice data";
+                else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp.fighter==MP_SORA || mp_local==MP_SORA) &&
+                        !mp_sora_versus_ready()) feedback="Missing Sora Versus data";
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&
                         !mp_kairi_versus_ready()) feedback="Missing Kairi Versus data";
                 else{
@@ -1158,8 +1169,10 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             uintptr_t row=call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0);
             uintptr_t ally=call4(0x3e0f10,0x63,0,0,0),model=call4(0x3e0f10,partner==0?0xa41:0x428,0,0,0);
             int axel_guest=!mp.coop && !practice && partner==2;
+            int sora_guest=!mp.coop && !practice && partner==MP_SORA;
             uintptr_t blade_row=axel_guest?call4(0x3e0f10,0x872,0,0,0):0;
-            if(!row || !ally || !model || (axel_guest && !blade_row)){mp_cleanup();return 0;}
+            uintptr_t sora_row=sora_guest?call4(0x3e0f10,0x54,0,0,0):0;
+            if(!row || !ally || !model || (axel_guest && !blade_row) || (sora_guest && !sora_row)){mp_cleanup();return 0;}
             if(gauntlet_stage==GAUNTLET_STAGES){
                 gauntlet_partner_slot=call4(0x3e0f10,practice_boss[12],0,0,0);
                 if(!gauntlet_partner_slot){mp_cleanup();return 0;}
@@ -1183,7 +1196,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                 }
             }
             int network_boss=!mp.coop && !practice && (mp.fighter==MP_RIKU || mp.fighter==MP_LARXENE);
-            if((practice && (mp_is_boss(mp.fighter) || mp.fighter==MP_SORA)) || network_boss){
+            if((practice && mp_is_boss(mp.fighter)) || (!mp.coop && mp.fighter==MP_SORA) || network_boss){
                 practice_player=call4(0x3e0f10,0x54,0,0,0);
                 if(!practice_player){mp_cleanup();return 0;}
                 memcpy(practice_names,(void *)(practice_player+8),64);
@@ -1198,6 +1211,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             if(!mp.coop && !practice && partner==MP_KAIRI) mp_kairi_guest_bank(row);
             if(!mp.coop && !practice && partner==MP_RIKU) mp_riku_bank(row,1);
             if(!mp.coop && !practice && partner==MP_LARXENE) mp_boss_bank(row,partner,1);
+            if(sora_guest) mp_sora_guest_bank(row,sora_row);
 
             if(mp.coop && !mp_joined){
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);

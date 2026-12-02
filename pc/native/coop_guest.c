@@ -12,6 +12,7 @@
 #include "guest_dash.h"
 #include "arena_snapshot.h"
 #include "arena_defense.h"
+#include "../../fl/runtime/sora_combo.h"
 
 /* Mirror only the two disposable field fixtures with live native party sheets. */
 static int live_replica(uintptr_t actor) {
@@ -31,7 +32,7 @@ static uint32_t host_tick,held_tick;
 static uint16_t driven_room;
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
-int mp_pc_lobby_state(void),mp_pc_custom_guest(void);
+int mp_pc_lobby_state(void),mp_pc_custom_guest(void),mp_pc_sora_guest(void);
 void mp_pc_roster_input(uintptr_t,uintptr_t,int);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
@@ -60,7 +61,9 @@ static void advance_dash(void){
     if(dash_recovery) --dash_recovery;
 }
 static int guest_action_locked(uintptr_t actor){
-    return guest_motion_locked(rd32(actor+0x184),rd64(actor+0x4b0)!=0);
+    unsigned motion=rd32(actor+0x184);
+    return guest_motion_locked(motion,rd64(actor+0x4b0)!=0) ||
+           (mp_pc_sora_guest() && sora_guest_strike(motion));
 }
 
 static int guest_dash_motion(uintptr_t actor,uintptr_t target,int starting,float *x,float *z){
@@ -79,6 +82,7 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&
        live_replica(actor) && in_friends_field(driven_room) && !practice_dummy_released()){
         if(mp_pc_custom_guest()) return result;
+        if(!dash_frames && mp_pc_sora_guest() && sora_guest_strike(rd32(actor+0x184))) return result;
         float x=2.f*((held=='D')-(held=='A')), z=2.f*((held=='W')-(held=='S'));
         int left=mp_pc_arena()?mp_guest_reversal(0):0;
         if(dash_frames){
@@ -142,17 +146,41 @@ static void duel_team(uintptr_t actor){
     }
     wr32(actor+0x4dc,2);
 }
+static void sora_guest_input(uintptr_t host,uintptr_t actor){
+    unsigned motion=rd32(actor+0x184);
+    if(dash_frames || guest_motion_locked(motion,0)) return;
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    float phase;
+    memcpy(&phase,(void *)(actor+0x19c),sizeof phase);
+    int air=duel_airborne(actor);
+    if(!queued_attack){
+        if((strike && phase>=strike->end-1) || motion==692 || motion==814)
+            ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,air?18:0,0.f,0.f);
+        return;
+    }
+    unsigned next=sora_guest_next_strike(motion,phase,air);
+    if(!next) return;
+    float from[3],to[3];
+    memcpy(from,(void *)(actor+0x670),sizeof from);
+    memcpy(to,(void *)(host+0x670),sizeof to);
+    float dx=to[0]-from[0],dz=to[2]-from[2];
+    if(isfinite(dx) && isfinite(dz) && (dx || dz))
+        ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
+    ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,next,0.f,0.f);
+    queued_attack=0;
+}
 static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest){
     uintptr_t row=call4(0x4ad270,rd32(actor+8),0,0,0);
     if(!row){ queued_attack=0; return; }
     const char *name=(const char *)(row+8);
-    if(mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN") &&
-                      strcmp(name,"MP_KAIRI_RTN")):strcmp(name,"N_PO010_BTL")) return;
+    int sora=network_guest && mp_pc_sora_guest() && !strcmp(name,"AR_SORA");
+    if(!sora && (mp_pc_arena()?(strcmp(name,"N_PO010_RTN") && strcmp(name,"HM_ROX_RTN") && strcmp(name,"MP_AXEL_RTN") &&
+                      strcmp(name,"MP_KAIRI_RTN")):strcmp(name,"N_PO010_BTL"))) return;
     duel_team(actor);
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
     if(key=='V' || key=='G' || key=='J') queued_attack=0;
-    if(network_guest && arena && key=='F') queued_attack=1;
+    if(network_guest && arena && key=='F' && (!sora || held!='F')) queued_attack=1;
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
         if(guest_action_locked(actor)) return;
@@ -166,7 +194,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         dash_frames=0;
         reversal_path=arena_reversal_path(a[0],a[2],heading);
         ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,heading);
-        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,2,0.f,0.f);
+        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,sora?814:2,0.f,0.f);
         last_attack=host_tick-45;
         return;
     }
@@ -179,10 +207,11 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
             float dx=target[0]-position[0],dz=target[2]-position[2];
             if(isfinite(dx) && isfinite(dz) && (dx || dz))
                 ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
-            if(!strcmp(name,"MP_AXEL_RTN")){
+            if(sora || !strcmp(name,"MP_AXEL_RTN")){
                 u64 bank=rd64(actor+0x158);
-                if(bank && call4(0x40d7a0,bank,215,0,0))
-                    ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,215,0.f,0.f);
+                unsigned motion=sora?692:215;
+                if(bank && call4(0x40d7a0,bank,motion,0,0))
+                    ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,motion,0.f,0.f);
             }
         }
         return;
@@ -193,14 +222,18 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
         ((void (*)(uintptr_t,float))rmc_site(0x3cbc30))(actor,140.f);
-        call4(0x3b4da0,actor,0x14,0,0);
-        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
+        call4(0x3b4da0,actor,sora?1:0x14,0,0);
+        if(!sora) ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
     int manual_dash=arena && key=='H';
     if(manual_dash) queued_attack=0;
+    if(sora && !manual_dash){
+        sora_guest_input(host,actor);
+        return;
+    }
     if((!manual_dash && !cpu_aerial && key!='F' && !(network_guest && arena && queued_attack)) ||
-       (!manual_dash && host_tick-last_attack<45) || !rd64(actor+0x4a0)) return;
+       (!manual_dash && host_tick-last_attack<45) || (!sora && !rd64(actor+0x4a0))) return;
     if(manual_dash || (network_guest && arena)){
         float dx,dz;
         if(dash_frames || guest_action_locked(actor)) return;
@@ -209,7 +242,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
             dash_frames=GUEST_DASH_FRAMES;
             dash_recovery=GUEST_DASH_RECOVERY;
             ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
-            ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,2,0.f,0.f);
+            ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,sora?8:2,0.f,0.f);
             return;
         }
     }
@@ -292,7 +325,7 @@ static void host_frame(SOCKET link,const char *header){
                     memmove(roster_actions,roster_actions+1,--roster_action_count);
                 }
             }
-            else if(queued_attack) duel_input(host,guest,'.',1);
+            else if(queued_attack || mp_pc_sora_guest()) duel_input(host,guest,'.',1);
             mp_pc_roster_input(host,guest,key);
         }
     }

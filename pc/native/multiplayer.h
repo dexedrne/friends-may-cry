@@ -13,7 +13,7 @@ enum { NETWORK_ARENAS=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
 _Static_assert(sizeof(mp_arenas)/sizeof(*mp_arenas)==PRACTICE_ARENAS,"arena labels must match rooms");
 enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
 enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, SORA_INVITES=0xb00, LARXENE_INVITES=0xb80, RIKU_INVITES=0xc00, KAIRI_INVITES=0xe00,
-       FIGHTER_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', RIKU_READY=64 };
+       FIGHTER_RULES=NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', SORA_PICK='z', RIKU_READY=64 };
 _Static_assert(SORA_INVITES+FIGHTER_RULES<=LARXENE_INVITES,"Sora and Larxene invite ranges overlap");
 _Static_assert(LARXENE_INVITES+FIGHTER_RULES<=RIKU_INVITES,"Larxene and Riku invite ranges overlap");
 static const int mp_hp[]={40,80,120,PRACTICE_HP}, mp_seconds[]={30,60,120};
@@ -182,6 +182,7 @@ static void mp_label(int row,char *s,size_t n){
 }
 static int mp_kairi_ready,mp_kairi_companion_ready,mp_sora_ready;
 static int mp_kairi_versus_ready(void){return mp_kairi_ready && mp_kairi_companion_ready && !mp.coop;}
+static int mp_sora_versus_ready(void){return mp_sora_ready && !mp.coop;}
 /* Keep the same roster and eligibility for confirm and both browse directions. */
 static int mp_browse_fighter(int row,int step){
     int *fighter, count;
@@ -200,6 +201,7 @@ static int mp_browse_fighter(int row,int step){
         if(mp.screen==MP_GAUNTLET?mp_kairi_ready:mp_kairi_versus_ready()) lineup[count++]=MP_KAIRI;
         if(mp.screen==MP_SETUP && !mp.coop && mp_riku_ready) lineup[count++]=MP_RIKU;
         if(mp.screen==MP_SETUP && mp_larxene_versus_ready()) lineup[count++]=MP_LARXENE;
+        if(mp.screen==MP_SETUP && mp_sora_versus_ready()) lineup[count++]=MP_SORA;
     }else return 0;
     int index=0;
     while(index<count && lineup[index]!=*fighter) index++;
@@ -219,6 +221,7 @@ static enum mp_action mp_select(int row){
             memcpy(saved_practice_looks,mp.riku_look,sizeof mp.riku_look);
             if(mp.fighter>=3 && !(mp.fighter==MP_KAIRI && mp_kairi_versus_ready()) &&
                !(mp.fighter==MP_RIKU && !mp.coop && mp_riku_ready) &&
+               !(mp.fighter==MP_SORA && mp_sora_versus_ready()) &&
                !(mp.fighter==MP_LARXENE && mp_larxene_versus_ready())) mp.fighter=0;
             if(mp.arena>=NETWORK_ARENAS) mp.arena=0;
             mp.screen=MP_SETUP;
