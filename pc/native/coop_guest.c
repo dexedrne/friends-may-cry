@@ -511,11 +511,13 @@ void coop_guest_frame(void) {
     static char command[31] = {'G','1'};
     static struct guest_pad pad_state;
     static uint32_t sequence, tick, pose_tick;
-    static ULONGLONG sent, reported;
+    /* Snapshots are sent every three host frames. Allow for arrival jitter. */
+    enum { GUEST_SNAPSHOT_GRACE_MS = 250 };
+    static ULONGLONG sent, reported, received;
     if (!initialized) {
         char ip[16], invite[17];
         pad_state=(struct guest_pad){0};
-        sequence=tick=pose_tick=0;sent=reported=0;initialized = 1;
+        sequence=tick=pose_tick=0;sent=reported=received=0;initialized = 1;
         if (GetEnvironmentVariableA("KHNMC_COOP_INVITE", invite, sizeof invite) != 16 ||
             strspn(invite, "0123456789abcdef") != 16) return;
         DWORD size = GetEnvironmentVariableA("KHNMC_COOP_RELAY", ip, sizeof ip);
@@ -540,6 +542,7 @@ void coop_guest_frame(void) {
     if(host_role){ host_frame(link,command); return; }
     if(!friends_network_mode) return;
     ULONGLONG now = GetTickCount64();
+    int snapshot_fresh=tick && now-received<GUEST_SNAPSHOT_GRACE_MS;
     for (int i = 0; i < 32; i++) {
         char p[POSE_SNAPSHOT_SIZE+1];
         int n = recv(link, p, sizeof p, 0);
@@ -554,6 +557,10 @@ void coop_guest_frame(void) {
             pose_tick=incoming;
         }
         if(incoming<=tick) continue;
+        /* A snapshot can arrive on the first callback after the gap. */
+        if(!snapshot_fresh) guest_suspend_buttons(&pad_state);
+        snapshot_fresh=1;
+        received=now;
         tick=incoming;
         if(mp_pc_snapshot((unsigned char)p[32],((unsigned char)p[30]<<8)|(unsigned char)p[31],
                           ntohl(rd32((uintptr_t)p+45)),ntohl(rd32((uintptr_t)p+61))))
@@ -577,7 +584,7 @@ void coop_guest_frame(void) {
     int field_ready=arena && room && in_friends_field(room) && live_replica(rd64(data_at(0x2a239b0)));
     if(focused && arena) arena_keyboard(&pad);
     int coop_attack=!arena && focused && ((pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState('F')<0);
-    if(focused && field_ready && !mp_pc_result()){
+    if(focused && field_ready && snapshot_fresh && !mp_pc_result()){
         guest_sample_arena(&pad_state,pad.wButtons,pad.bLeftTrigger,pad.bRightTrigger);
     }else guest_suspend_buttons(&pad_state);
     if (now-sent < 33) return;

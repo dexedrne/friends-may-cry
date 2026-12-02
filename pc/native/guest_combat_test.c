@@ -6,9 +6,11 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags);
 #define send fixture_send
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 #define htonl __builtin_bswap32
+#define htons __builtin_bswap16
 #define ntohl __builtin_bswap32
 #else
 #define htonl(value) (value)
+#define htons(value) (value)
 #define ntohl(value) (value)
 #endif
 #include "coop_guest.c"
@@ -20,6 +22,9 @@ static unsigned defense_ticks,active_ticks,packet_sequence;
 static int relay_ready,guard_tick_seen,round_result;
 static const char invite_header[]="G10123456789abcdef";
 static const char *incoming;
+static uint32_t guest_snapshot;
+static int test_guest_client,test_guest_key,test_coop_client;
+static char guest_sent;
 int friends_network_mode;
 static unsigned attacks;
 static const char *last_action;
@@ -29,7 +34,7 @@ static unsigned last_motion,jump_action,jumps;
 static float jump_height;
 static uint16_t room;
 
-int mp_pc_arena(void){ return 1; }
+int mp_pc_arena(void){ return !test_coop_client; }
 int mp_pc_sora_guest(void){ return sora; }
 void mp_update_guest_blade(uintptr_t actor){ assert(actor==(uintptr_t)guest_data); }
 int mp_guest_guard(int press){
@@ -45,6 +50,14 @@ void mp_guest_guard_tick(void){ ++defense_ticks; }
 int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
 
 int mp_pc_active(void){ return 1; }
+int mp_pc_pick(void){ assert(!"unexpected lobby input"); return 0; }
+int mp_pc_room(void){ return room; }
+int mp_pc_snapshot(unsigned state,unsigned place,unsigned host,unsigned guest){
+    assert(state==1 && place==room && host==360 && guest==360);
+    return 0;
+}
+void mp_pc_guest_gauges(uintptr_t host,uintptr_t guest){ (void)host; (void)guest; assert(!"unexpected mirror"); }
+int practice_frame(void){ return 0; }
 int mp_pc_result(void){ return round_result; }
 int mp_pc_partner(void){ return 1; }
 int mp_pc_lobby_state(void){ return 0; }
@@ -67,6 +80,34 @@ void mp_round_clock(unsigned long long now,int ready){
     relay_ready=ready;
 }
 ULONGLONG WINAPI GetTickCount64(void){ return host_tick; }
+DWORD WINAPI GetEnvironmentVariableA(LPCSTR name,LPSTR value,DWORD capacity){
+    const char *text;
+    if(!strcmp(name,"KHNMC_COOP_INVITE")) text=invite_header+2;
+    else { assert(!strcmp(name,"KHNMC_COOP_RELAY")); text="127.0.0.1"; }
+    assert(strlen(text)<capacity);
+    strcpy(value,text);
+    return (DWORD)strlen(text);
+}
+int WINAPI WSAStartup(WORD version,WSADATA *data){ assert(version==MAKEWORD(2,2) && data); return 0; }
+int WINAPI WSACleanup(void){ assert(!"unexpected cleanup"); return 0; }
+SOCKET WINAPI socket(int family,int type,int protocol){ assert(family==AF_INET && type==SOCK_DGRAM && !protocol); return 1; }
+int WINAPI inet_pton(int family,PCSTR address,PVOID output){
+    assert(family==AF_INET && !strcmp(address,"127.0.0.1") && output);
+    return 1;
+}
+int WINAPI connect(SOCKET s,const struct sockaddr *address,int length){
+    assert(s==1 && address->sa_family==AF_INET && length==sizeof(struct sockaddr_in));
+    return 0;
+}
+int WINAPI ioctlsocket(SOCKET s,LONG command,u_long *blocking){ assert(s==1 && command==(LONG)FIONBIO && *blocking==1); return 0; }
+int WINAPI closesocket(SOCKET s){ (void)s; assert(!"unexpected socket close"); return 0; }
+HWND WINAPI GetForegroundWindow(void){ return (HWND)1; }
+DWORD WINAPI GetCurrentProcessId(void){ return 1; }
+DWORD WINAPI GetWindowThreadProcessId(HWND hwnd,LPDWORD process){ assert(hwnd==(HWND)1); *process=1; return 1; }
+SHORT WINAPI GetAsyncKeyState(INT key){ return key==test_guest_key?-1:0; }
+HMODULE WINAPI GetModuleHandleW(LPCWSTR library){ assert(library); return 0; }
+FARPROC WINAPI GetProcAddress(HMODULE module,LPCSTR name){ (void)module; (void)name; assert(!"unexpected XInput lookup"); return 0; }
+void WINAPI OutputDebugStringA(LPCSTR message){ assert(message); }
 SIZE_T WINAPI VirtualQuery(LPCVOID actor,PMEMORY_BASIC_INFORMATION memory,SIZE_T size){
     assert(actor==host_data || actor==guest_data);
     *memory=(MEMORY_BASIC_INFORMATION){.BaseAddress=(void *)actor,.RegionSize=0xa00,
@@ -75,6 +116,20 @@ SIZE_T WINAPI VirtualQuery(LPCVOID actor,PMEMORY_BASIC_INFORMATION memory,SIZE_T
 }
 static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
     assert(link==1 && capacity>=31 && !flags);
+    if(test_guest_client){
+        if(!guest_snapshot) return SOCKET_ERROR;
+        assert(capacity>=HOST_SNAPSHOT_SIZE);
+        memset(packet,0,HOST_SNAPSHOT_SIZE);
+        memcpy(packet,invite_header,18);
+        packet[0]='H';
+        wr32((uintptr_t)(packet+18),htonl(1));
+        wr32((uintptr_t)(packet+22),htonl(guest_snapshot));
+        packet[30]=room>>8; packet[31]=room&255; packet[32]=1;
+        wr32((uintptr_t)(packet+45),htonl(360));
+        wr32((uintptr_t)(packet+61),htonl(360));
+        guest_snapshot=0;
+        return HOST_SNAPSHOT_SIZE;
+    }
     if(!*incoming) return SOCKET_ERROR;
     memcpy(packet,invite_header,18);
     wr32((uintptr_t)(packet+18),htonl(1));
@@ -84,7 +139,11 @@ static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
     return 31;
 }
 static int fixture_send(SOCKET link,const char *packet,int size,int flags){
-    assert(link==1 && packet[0]=='H' && !flags);
+    assert(link==1 && !flags);
+    if(test_guest_client){
+        assert(size==31 && !memcmp(packet,invite_header,18));
+        guest_sent=packet[30];
+    }else assert(packet[0]=='H');
     return size;
 }
 
@@ -205,6 +264,46 @@ static void test_relay_defense_clock(void){
     incoming="G";
     host_frame(1,invite_header);
     assert(defense_ticks==10 && active_ticks==10 && !guard && !dash_frames);
+}
+
+static char guest_frame_at(unsigned now,uint32_t snapshot,int key){
+    host_tick=now;
+    guest_snapshot=snapshot;
+    test_guest_key=key;
+    guest_sent=0;
+    coop_guest_frame();
+    return guest_sent;
+}
+
+static void test_guest_input_after_snapshot_gap(void){
+    test_guest_client=1;
+    host_role=0;
+    friends_network_mode=2;
+    round_result=0;
+    room=0x0802;
+    wr64(field_guest+0x5c0,(uintptr_t)sheets[1]);
+    wr32((uintptr_t)sheets[1],360);
+    assert(guest_frame_at(100,1,0)=='.');
+    assert(!guest_frame_at(110,0,VK_RETURN));
+    assert(guest_frame_at(140,0,0)=='F'); /* Healthy link keeps a tap between sends. */
+
+    assert(guest_frame_at(1000,2,0)=='.');
+    assert(!guest_frame_at(1010,0,VK_RETURN));
+    assert(guest_frame_at(2000,3,0)=='.'); /* The first returning snapshot must not flush the old tap. */
+    assert(guest_frame_at(2040,0,VK_RETURN)=='F');
+    assert(guest_frame_at(2080,0,0)=='.');
+
+    assert(guest_frame_at(2249,0,VK_RETURN)=='F'); /* A brief gap is still within the grace period. */
+    assert(guest_frame_at(2284,3,VK_RSHIFT)=='.'); /* A duplicate snapshot leaves the link stale. */
+    assert(guest_frame_at(2320,4,VK_RSHIFT)=='.'); /* Guard held through the first new snapshot. */
+    assert(guest_frame_at(2360,0,0)=='.');
+    assert(guest_frame_at(2400,0,VK_RSHIFT)=='G');
+
+    test_coop_client=1;
+    friends_network_mode=1;
+    initialized=0;
+    link=INVALID_SOCKET;
+    assert(guest_frame_at(3000,0,'F')=='F'); /* Co-op dispatch does not require an Arena snapshot. */
 }
 
 int main(void){
@@ -385,6 +484,8 @@ int main(void){
     practice_companion(host,guest,3,1);
     assert(held=='J' && attacks==7 && !strcmp(last_action,"atk_combo_a") && !dash_frames);
     test_relay_defense_clock();
+    test_guest_input_after_snapshot_gap();
+    puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
     puts("Windows guest defense ticks once per active relay frame and stops during a pause.");
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     puts("Guest aerial Attack, explicit Light Dash, and the Hard Practice aerial response passed.");
