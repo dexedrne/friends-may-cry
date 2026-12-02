@@ -118,7 +118,7 @@ static unsigned arena_shadow_hud_status(int side){
 }
 
 static _Atomic int guest_controls,guest_pad,guest_action_pending,guest_attack_pending;
-static _Atomic int guest_jump_held;
+static _Atomic int guest_jump_held,guest_jump_pending;
 static _Atomic unsigned guest_attack_button_state;
 static _Atomic int guest_heading_support;
 static _Atomic int guest_blizzard_supported;
@@ -144,6 +144,21 @@ static unsigned guest_action_code(int action){
 
 static int guest_defense_press(int action){ return action=='G' || action=='V'; }
 
+static void guest_queue_jump(unsigned buttons,int previous,int action){
+    int held=(buttons&0x1000)!=0;
+    int previous_hold=atomic_exchange(&guest_jump_held,held);
+    int pressed=held && !previous_hold;
+    if(pressed && !(buttons&0x100) &&
+       (action=='J' || !guest_action_code(action) || (guest_defense_press(action) && previous==action)))
+        atomic_store(&guest_jump_pending,1);
+}
+
+static int guest_next_action(int jump_ready){
+    int action=atomic_exchange(&guest_action_pending,0);
+    if(action) return action;
+    return jump_ready && atomic_exchange(&guest_jump_pending,0)?'J':0;
+}
+
 static unsigned guest_attack_buttons(unsigned buttons){
     enum { CIRCLE=0x2000, SQUARE=0x4000, SHORTCUT=0x100, NEED_RELEASE=1 };
     unsigned previous=atomic_load(&guest_attack_button_state);
@@ -168,7 +183,10 @@ static void guest_queue_press(int previous,int direction,int arena){
     else if(direction=='M') atomic_store(&guest_attack_pending,GUEST_BLIZZARD_TAP);
     else if(arena && direction=='U') atomic_store(&guest_attack_pending,GUEST_HOODED_SPECIAL_TAP);
     else if(guest_action_code(direction)){
-        if(arena && guest_defense_press(direction)) atomic_store(&guest_attack_pending,0);
+        if(arena && guest_defense_press(direction)){
+            atomic_store(&guest_attack_pending,0);
+            atomic_store(&guest_jump_pending,0);
+        }
         atomic_store(&guest_action_pending,direction);
     }
 }
@@ -309,6 +327,7 @@ static void arena_watch_lock_frame(KCtx *g,u64 host,u64 member){
 unsigned kh_coop_guest_pad(KCtx *g,int buttons,u8 *lt,int rt,int x,int y){
     if(roster_local || !atomic_load(&guest_controls)) return 0;
     int arena=kh_mp_arena_active();
+    unsigned raw_buttons=buttons;
     int direction='.';
     if(arena) buttons=guest_attack_buttons(buttons);
     if(arena && (buttons&0x100)) buttons&=~0xf000;
@@ -328,9 +347,7 @@ unsigned kh_coop_guest_pad(KCtx *g,int buttons,u8 *lt,int rt,int x,int y){
     }
     int previous=atomic_exchange(&guest_pad,direction);
     guest_queue_press(previous,direction,arena);
-    int jump=arena && (buttons&0x1000);
-    if(!atomic_exchange(&guest_jump_held,jump) && jump && !guest_action_code(direction))
-        atomic_store(&guest_action_pending,'J');
+    if(arena) guest_queue_jump(raw_buttons,previous,direction);
     if(direction=='G') return 0x7000|(buttons&0x100);
     return arena?0x7000:0x1000;
 }
@@ -724,7 +741,7 @@ static int arena_host_has_peer(u64 member,u16 place){
 }
 
 static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
-    static u32 epoch,tick,seq,last_seen,camera_sample,mirror_sample;
+    static u32 epoch,tick,seq,last_seen,camera_sample,mirror_sample,defense_sent;
     static char latest[65];
     static struct { u32 started; char packet[31]; } retry[2];
     static u16 room;
@@ -734,7 +751,9 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
         tick=seq=epoch=last_seen=camera_sample=mirror_sample=0;ready=retry_supported=0;room=0;generation=mp_generation;
         memset(&guest_round_clock,0,sizeof guest_round_clock);
         memset(retry,0,sizeof retry);
+        defense_sent=0;
         atomic_store(&guest_attack_pending,0);
+        atomic_store(&guest_jump_pending,0);
         atomic_store(&guest_attack_button_state,0);
         arena_guest_air_motion=-1;
         memset(guest_motion_actor,0,sizeof guest_motion_actor);
@@ -873,8 +892,10 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
             memset(&guest_round_clock,0,sizeof guest_round_clock);
             clock_received=0;
             memset(retry,0,sizeof retry);
+            defense_sent=0;
             atomic_store(&guest_action_pending,0);
             atomic_store(&guest_attack_pending,0);
+            atomic_store(&guest_jump_pending,0);
             arena_guest_air_motion=-1;
             memset(guest_motion_actor,0,sizeof guest_motion_actor);
         }
@@ -1011,10 +1032,12 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
     }
     if(!controlling){
         memset(retry,0,sizeof retry);
+        defense_sent=0;
         atomic_store(&guest_pad,'.');
         atomic_store(&guest_action_pending,0);
         atomic_store(&guest_attack_pending,0);
         atomic_store(&guest_jump_held,0);
+        atomic_store(&guest_jump_pending,0);
     }
     /* Slow guests must acknowledge snapshots on every frame to keep the match live. */
     int offer_clock=kh_mp_arena_active() && mp_remote_room &&
@@ -1028,7 +1051,10 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
         p[30]=picking?pick:mp_session && !member?'?':atomic_load(&guest_pad)?:'.';
         /* A pick is processed before the host checks its ack. Keep the legacy fighter byte. */
         if(picking && mp_riku_companion_kit_ready) put32(p+26,ARENA_RIKU_KIT_WIRE);
-        int action=controlling?atomic_exchange(&guest_action_pending,0):0;
+        /* Give Guard or Reversal its retry window before sending a newer Jump. */
+        int jump_ready=!defense_sent || frame-defense_sent>=GUEST_ACTION_RETRY_FRAMES;
+        int action=controlling?guest_next_action(jump_ready):0;
+        if(guest_defense_press(action)) defense_sent=frame;
         int attack=controlling?atomic_exchange(&guest_attack_pending,0):0;
         if(retry_supported && controlling){
             if(guest_defense_press(action)) retry[1].packet[30]=0;

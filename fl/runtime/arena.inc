@@ -3254,7 +3254,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
             kh_input_host_pad_set(0,0,0,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
-            int first=guest?atomic_exchange(&guest_action_pending,0):rd16(g,delta+4)==0x2000?'J':
+            int first=guest?guest_next_action(1):rd16(g,delta+4)==0x2000?'J':
                 atomic_load(&arena_guard_pressed)?'G':atomic_load(&arena_reversal_pressed)?'V':0;
             if(first!=followups[i].move || atomic_load(&guest_attack_pending))
                 kh_fatal(g,"Arena lost a short %c before Attack on seat %d",followups[i].move,guest);
@@ -3275,13 +3275,13 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             arena_intro_frames=0;
             atomic_store(&arena_reconnecting,ARENA_LINK_READY);
             kh_input_state(g,0,delta,kh_game_frames());
-            if(rd16(g,delta+4) || atomic_load(&guest_action_pending) || atomic_load(&arena_reversal_pressed))
+            if(rd16(g,delta+4) || guest_next_action(1) || atomic_load(&arena_reversal_pressed))
                 kh_fatal(g,"Arena %s fired a held Jump or Reversal on seat %d",phase,guest);
             kh_input_host_pad_set(0x4000,0,255,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
             kh_input_host_pad_set(0x5000,0,255,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
-            int jump=guest?atomic_exchange(&guest_action_pending,0)=='J':rd16(g,delta+4)==0x2000;
+            int jump=guest?guest_next_action(1)=='J':rd16(g,delta+4)==0x2000;
             if(!jump || atomic_load(&arena_reversal_pressed))
                 kh_fatal(g,"Arena %s must release Jump separately from Reversal on seat %d",phase,guest);
             kh_input_host_pad_set(0,0,0,0,0,0,0);
@@ -3379,11 +3379,28 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
                 kh_fatal(g,"Arena guest replayed Circle already pressed during defense, custom %d",custom);
             kh_input_host_pad_set(0,0,0,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x4000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x5000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(guest_next_action(1)!=(rt?'V':'G'))
+                kh_fatal(g,"Arena guest replaced pending defense with Cross, custom %d",custom);
+            if(guest_next_action(0))
+                kh_fatal(g,"Arena guest sent Cross before the defense retry window, custom %d",custom);
+            if(guest_next_action(1)!='J')
+                kh_fatal(g,"Arena guest lost a fresh Cross press during held defense, custom %d",custom);
+            kh_input_host_pad_set(0x1000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(guest_next_action(1) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest replayed Cross on Square release, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
         }
     }
     roster_local=0;
     mp_pick=previous_pick;
     fprintf(stderr,"Arena guest input fixture verified held Circle stays released after Guard and Reversal\n");
+    fprintf(stderr,"Arena guest input fixture verified a fresh Cross after queued Guard and Reversal on both rigs\n");
     mp_guest=arena_guest_hp_ready=0;
     atomic_store(&guest_controls,0);
     kh_input_host_pad_set(0x2000,0,0,0,0,0,0);

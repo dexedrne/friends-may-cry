@@ -98,10 +98,15 @@ int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
         else if(key=='F' && *lt>=128){ key='H'; *lt=0; }
         else if(key=='F' && *rt>=128){ key='U'; *rt=0; }
         else if(key=='L') *rt=0;
-        if(mp_guest && atomic_load(&guest_controls)) guest_queue_press(atomic_load(&guest_pad),key,1);
     }else if(key=='F' && roster_local_attack_buffer(mp.fighter)){
         if(*lt>=128){ key='H'; *lt=0; }
         else if(*rt>=128){ key='U'; *rt=0; }
+    }
+    if(mp_guest && atomic_load(&guest_controls)){
+        int previous=atomic_load(&guest_pad);
+        guest_queue_jump(buttons,previous,key);
+        if(key=='J') key=dir;
+        if(uses_tech) guest_queue_press(previous,key,1);
     }
     if(!mp_guest && roster_local_attack_buffer(mp.fighter) && (key=='F' || key=='U') && atomic_load(&roster_pad)!=key &&
        arena_deadline && !arena_intro_frames && !atomic_load(&arena_reconnecting) && !arena_practice_paused())
