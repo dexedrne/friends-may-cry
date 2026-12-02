@@ -31,6 +31,12 @@ For the combined patch fixture, extract `dll/rmc.ini` from the matching OpenKH p
 make -C pc/native EDITION=friends KH_EXE=/path/to/kh2fm.exe all test
 ```
 
+### Sora in Practice
+
+Build the current Friends DLL and add [the Sora overlay](pc/sora-practice/mod.yml) as a local OpenKH mod alongside Friends May Cry. OpenKH builds `obj/AR_SORA.mdlx`, `obj/AR_SORA.mset`, and `obj/AR_SORA.a.us` from the stock `P_EX100` files in your local KH2 extraction. In a native build, place those three aliases under `Documents/rmc/obj/`.
+
+Open **Arena → Practice** or **Combo Dummy** and choose Sora on the player row. The picker requires all three aliases. This build uses Sora’s base form for the player seat.
+
 To add Kairi to the Windows Versus roster in an OpenKH build, stage her native companion model, motion and voice alongside the Windows player look.
 
 ```sh

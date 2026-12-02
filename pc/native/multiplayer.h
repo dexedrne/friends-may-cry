@@ -176,18 +176,19 @@ static void mp_label(int row,char *s,size_t n){
     case MP_DIGIT: snprintf(s,n,"%c",mp_hex[4*mp.bank+row]); break;
     }
 }
-static int mp_kairi_ready,mp_kairi_companion_ready;
+static int mp_kairi_ready,mp_kairi_companion_ready,mp_sora_ready;
 static int mp_kairi_versus_ready(void){return mp_kairi_ready && mp_kairi_companion_ready && !mp.coop;}
 /* Keep the same roster and eligibility for confirm and both browse directions. */
 static int mp_browse_fighter(int row,int step){
     int *fighter, count;
-    int lineup[MP_FIGHTERS+1];
+    int lineup[MP_FIGHTERS+2];
     if(mp.screen==MP_PRACTICE && (row==0 || row==1)){
         fighter=row?&mp.cpu:&mp.fighter;
         count=0;
         for(int i=0;i<MP_FIGHTERS;i++){
             lineup[count++]=mp_order[i];
             if(!row && mp_order[i]==2 && mp_kairi_ready) lineup[count++]=MP_KAIRI;
+            if(!row && mp_order[i]==2 && mp_sora_ready) lineup[count++]=MP_SORA;
         }
     }else if(row==0 && (mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP)){
         fighter=mp.screen==MP_GAUNTLET?&mp.gauntlet_fighter:&mp.fighter;

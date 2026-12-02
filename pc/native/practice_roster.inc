@@ -22,7 +22,7 @@ static int roster_network_controlled(int side){return roster[side].shared_riku |
 static int roster_load(int side,int pick){
     RFighter *f=&roster[side];
     memset(f,0,sizeof *f); f->bank=-1;roster_picks[side]=pick;
-    if(pick<0 || pick>MP_KAIRI)return 0;
+    if(pick<0 || pick>MP_SORA)return 0;
     if(!mp_is_boss(pick))return 1;
     char rel[96],magic[4];
     snprintf(rel,sizeof rel,"roster/%s.bin",mp_objects[pick]);

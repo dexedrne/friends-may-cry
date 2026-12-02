@@ -1477,6 +1477,7 @@ static const char *arena_prepare_connection(int watch,int guest,int pick,int off
     if(mp.screen==MP_CHALLENGE && !kh_rmc_find("arena-duo-tt04.ard")) return "Arena update data missing";
     if(mp.screen==MP_SOLO && (!mp_riku_kit_ready || !mp_is_riku(mp.fighter))) return "Riku Arena data missing";
     if(mp.screen==MP_OPTIONS){
+        if(mp.fighter==MP_SORA && !mp_sora_ready) return "Sora Practice data missing";
         if(mp_spar_level() && !mp_network_fighter(mp.cpu))
             return "Choose a playable fighter as CPU";
         if((mp_spar_level() || mp.cpu>=MP_KAIRI) && !mp_network_ready(mp.cpu))
@@ -1648,9 +1649,10 @@ int kh_mp_depart(KCtx *g){
     memcpy(hp(g,slot+88),hp(g,model+88),8);
     roster_local=0;
     int riku=kh_arena_riku_active();
+    int sora=practice && mp.fighter==MP_SORA;
     int shared_player=arena_riku_uses_shared(mp.fighter,0);
     int shared_opponent=arena_riku_uses_shared(peer,1);
-    if(!mp.coop && (!roster_load(0,riku && !shared_player?0:mp.fighter==MP_KAIRI?1:mp.fighter) ||
+    if(!mp.coop && (!roster_load(0,sora || (riku && !shared_player)?0:mp.fighter==MP_KAIRI?1:mp.fighter) ||
                    !roster_load(1,!shared_opponent && mp_is_riku(peer) && peer!=MP_HOODED_RIKU?0:peer==MP_KAIRI?1:peer))){
         memcpy(hp(g,slot),mp_saved_row,96);mp_saved_slot=0;mp_session=0;kh_warn("arena: missing fighter data");return 0;
     }
@@ -1662,11 +1664,14 @@ int kh_mp_depart(KCtx *g){
         snprintf(hp(g,slot+8),32,"AG_%s",mp_objects[peer]);
         snprintf(hp(g,slot+40),32,roster_mset_format(1,peer),mp_objects[peer]);
     }
-    if(!mp.coop && (roster[0].shared_riku || mp_is_boss(mp.fighter))){
+    if(!mp.coop && (sora || roster[0].shared_riku || mp_is_boss(mp.fighter))){
         roster_player=kh_call(&lookup,GS_BASE+0x3e0f10,0x54,0,0,0);
         if(!roster_player){memcpy(hp(g,slot),mp_saved_row,96);mp_saved_slot=0;mp_session=0;return 0;}
         memcpy(roster_names,hp(g,roster_player+8),64);
-        if(roster[0].shared_riku){
+        if(sora){
+            snprintf(hp(g,roster_player+8),32,"AR_SORA");
+            snprintf(hp(g,roster_player+40),32,"AR_SORA.mset");
+        }else if(roster[0].shared_riku){
             snprintf(hp(g,roster_player+8),32,"%s",shared_riku_body(mp.fighter,0));
             snprintf(hp(g,roster_player+40),32,"riku-shared.mset");
         }else{
@@ -1711,7 +1716,7 @@ int kh_mp_depart(KCtx *g){
     }
     memcpy(hp(g,save),arena_start,sizeof arena_start);
     if(arena_nmc_room) arena_equip_reversal(g,save);
-    int look=mp.fighter==MP_KAIRI?KH_LOOK_KAIRI:mp.fighter==2?KH_LOOK_AXEL:riku || mp_is_boss(mp.fighter)?0:mp.fighter;
+    int look=mp.fighter==MP_KAIRI?KH_LOOK_KAIRI:mp.fighter==2?KH_LOOK_AXEL:sora || riku || mp_is_boss(mp.fighter)?0:mp.fighter;
     wr32(g,save+0x419c,KH_FRIENDS_MARK|(look<<9));
     u16 place=mp.coop?mp_remote_room:mp_places[arena_map()];
     wr16(g,save+12,place);

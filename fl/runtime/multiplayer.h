@@ -11,7 +11,7 @@ static int mp_kairi_ready,mp_kairi_companion_ready,mp_riku_ready,mp_riku_compani
 static int mp_kh2_riku_companion_ready,mp_hooded_riku_ready,mp_hooded_riku_companion_ready;
 static int mp_dark_riku_ready,mp_dark_riku_companion_ready;
 static int mp_riku_kit_ready,mp_riku_companion_kit_ready;
-static int mp_larxene_ready;
+static int mp_larxene_ready,mp_sora_ready;
 static const char *shared_riku_body(int fighter,int side){
     switch(fighter){
     case MP_RIKU: return side?"AG_SOLO_RIKU":"AR_SOLO_RIKU";
@@ -47,7 +47,7 @@ enum {
     MP_HERO_COUNT=MP_RIKU_DARK-MP_KAIRI+1,
     MP_HIGH_HP_CODE_BASE=MP_KAIRI_CODE_BASE+MP_HERO_COUNT*MP_HERO_CODES,
     MP_HIGH_HP_CODES=(MP_FIGHTERS+MP_HERO_COUNT)*MP_ARENAS*3*3*2,
-    MP_PLAYER_PICKS=MP_NETWORK_PLAYABLE+MP_HERO_COUNT+2,
+    MP_PLAYER_PICKS=MP_NETWORK_PLAYABLE+MP_HERO_COUNT+3,
     MP_CPU_PICKS=MP_FIGHTERS+MP_HERO_COUNT,
     MP_EXT_SUFFIXES=0x1000-MP_LEGACY_CODES
 };
@@ -104,6 +104,7 @@ static int mp_player_picks(enum mp_page page,int picks[MP_PLAYER_PICKS]){
     if(duel?mp_network_ready(MP_RIKU_KH2):page==MP_PRACTICE && mp_kh2_riku_ready) picks[count++]=MP_RIKU_KH2;
     if(duel?mp_network_ready(MP_HOODED_RIKU):page==MP_PRACTICE && mp_hooded_riku_ready) picks[count++]=MP_HOODED_RIKU;
     if(duel?mp_network_ready(MP_RIKU_DARK):page==MP_PRACTICE && mp_dark_riku_ready) picks[count++]=MP_RIKU_DARK;
+    if(page==MP_PRACTICE && mp_sora_ready) picks[count++]=MP_SORA;
     if(page==MP_PRACTICE || (duel && mp_network_ready(MP_LARXENE))) picks[count++]=MP_LARXENE;
     return count;
 }

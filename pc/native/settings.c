@@ -133,6 +133,13 @@ static void mp_boss_bank(uintptr_t row,int fighter,int side){
     snprintf((char *)(row+8),32,"%s_%s",side?"AG":"AR",mp_objects[fighter]);
     snprintf((char *)(row+40),32,"AR_%s.mset",mp_objects[fighter]);
 }
+static void mp_player_bank(uintptr_t row,int fighter,int shared){
+    if(fighter==MP_SORA){
+        snprintf((char *)(row+8),32,"AR_SORA");
+        snprintf((char *)(row+40),32,"AR_SORA.mset");
+    }else if(shared) mp_riku_bank(row,0);
+    else mp_boss_bank(row,fighter,0);
+}
 int mp_pc_partner(void){return mp_partner;}
 int mp_pc_custom_guest(void){return pc_arena && (mp_partner==MP_RIKU || mp_partner==MP_LARXENE);}
 static void mp_next_round(void){
@@ -437,6 +444,8 @@ static void mp_refresh_fighters(void){
     mp_kairi_ready=look_available(5);
     mp_kairi_companion_ready=0;
 #ifdef _WIN32
+    if(mp.screen==MP_PRACTICE || mp.screen==MP_OPTIONS)
+        mp_sora_ready=mp_is_bar("obj/AR_SORA.mdlx") && mp_is_bar("obj/AR_SORA.mset") && mp_is_bar("obj/AR_SORA.a.us");
     mp_kairi_companion_ready=mp_kairi_ready && mp_is_bar("obj/MP_KAIRI_RTN.mdlx") &&
         mp_is_bar("obj/MP_KAIRI_RTN.mset") && mp_is_bar("obj/MP_KAIRI_RTN.a.us");
     if(mp.screen!=MP_VERSUS && mp.screen!=MP_SETUP && mp.screen!=MP_NETWORK_APPEARANCE &&
@@ -843,6 +852,7 @@ static int select_row(int row) {
                 struct mp_settings before_join=mp;
                 mp_local=mp.fighter;
                 if(guest && !mp_decode()) feedback="Invalid invite";
+                else if(mp.screen==MP_OPTIONS && mp.fighter==MP_SORA && !mp_sora_ready) feedback="Missing Sora Practice data";
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&
                         !mp_kairi_versus_ready()) feedback="Missing Kairi Versus data";
                 else{
@@ -1173,7 +1183,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
                 }
             }
             int network_boss=!mp.coop && !practice && (mp.fighter==MP_RIKU || mp.fighter==MP_LARXENE);
-            if((practice && mp_is_boss(mp.fighter)) || network_boss){
+            if((practice && (mp_is_boss(mp.fighter) || mp.fighter==MP_SORA)) || network_boss){
                 practice_player=call4(0x3e0f10,0x54,0,0,0);
                 if(!practice_player){mp_cleanup();return 0;}
                 memcpy(practice_names,(void *)(practice_player+8),64);
@@ -1181,8 +1191,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
 #ifdef _WIN32
                 shared|=roster[0].shared_riku;
 #endif
-                if(shared) mp_riku_bank(practice_player,0);
-                else mp_boss_bank(practice_player,mp.fighter,0);
+                mp_player_bank(practice_player,mp.fighter,shared);
             }
             if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
             if(axel_guest) mp_axel_guest_banks(row,blade_row);

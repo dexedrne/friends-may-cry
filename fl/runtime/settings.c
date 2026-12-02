@@ -1527,6 +1527,8 @@ int kh_menu_pad(struct KCtx *g,unsigned buttons,int lt,int rt,int lx,int ly,int 
         preview_look=kh_settings_look();
         reader=(struct guide_view){0};
         if(multi_open){
+            mp_sora_ready=kh_rmc_find("obj/AR_SORA.mdlx") && kh_rmc_find("obj/AR_SORA.mset") &&
+                          kh_rmc_find("obj/AR_SORA.a.us");
             mp_larxene_ready=kh_rmc_find("obj/AR_B_EX400.mdlx") && kh_rmc_find("obj/AR_B_EX400.a.us") &&
                              kh_rmc_find("obj/AG_B_EX400.mdlx") && kh_rmc_find("obj/AG_B_EX400.a.us") &&
                              kh_rmc_find("obj/AR_B_EX400.mset") && kh_rmc_find("roster/B_EX400.bin");

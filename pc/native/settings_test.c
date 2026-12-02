@@ -639,6 +639,19 @@ static void test_four_rows(void) {
     assert(mp_browse_fighter(1,-1) && mp.cpu==mp_order[MP_FIGHTERS-1]);
     assert(mp_browse_fighter(1,1) && mp.cpu==0);
     assert(!mp_browse_fighter(3,-1) && mp.screen==MP_PRACTICE);
+    mp_sora_ready=1;
+    mp.fighter=2;
+    assert(mp_browse_fighter(0,1) && mp.fighter==MP_KAIRI);
+    assert(mp_browse_fighter(0,1) && mp.fighter==MP_SORA);
+    mp_label(0,arena_name,sizeof arena_name);
+    assert(!strcmp(arena_name,"Player  Sora"));
+    assert(mp_browse_fighter(0,1) && mp.fighter==3);
+    mp.cpu=2;
+    assert(mp_browse_fighter(1,1) && mp.cpu==3);
+    unsigned char sora_row[96]={0};
+    mp_player_bank((uintptr_t)sora_row,MP_SORA,0);
+    assert(!strcmp((char *)sora_row+8,"AR_SORA") && !strcmp((char *)sora_row+40,"AR_SORA.mset"));
+    mp_sora_ready=0;
     mp.fighter=MP_RIKU; mp.cpu=0;
     select_row(3);assert(mp.screen==MP_APPEARANCE && mp_count()==2);
     for(int i=0;i<4;i++){select_row(0);assert(mp.riku_look[0]==(i+1)%4);}

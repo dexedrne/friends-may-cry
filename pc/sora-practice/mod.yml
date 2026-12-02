@@ -1,0 +1,19 @@
+title: Friends May Cry Sora Practice Assets
+game: kh2
+description: Uses Sora's base-form assets from the local KH2 extraction.
+assets:
+- name: obj/AR_SORA.mdlx
+  method: copy
+  source:
+  - name: obj/P_EX100.mdlx
+    type: internal
+- name: obj/AR_SORA.mset
+  method: copy
+  source:
+  - name: obj/P_EX100.mset
+    type: internal
+- name: obj/AR_SORA.a.us
+  method: copy
+  source:
+  - name: obj/P_EX100.a.us
+    type: internal
