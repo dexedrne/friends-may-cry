@@ -159,7 +159,7 @@ static const char *arena_watch_name(int side){
     return mp_fighters[side?mp.cpu:mp.fighter];
 }
 static int arena_duel_rules(void){return !practice || arena_cpu_duel();}
-static int arena_uses_guard_motion(void){return mp.fighter==1 || mp.fighter==2 || mp.fighter==MP_KAIRI;}
+static int arena_uses_guard_motion(void){return mp.fighter==1 || mp.fighter==2 || mp.fighter==MP_KAIRI || mp.fighter==MP_SORA;}
 static int arena_player_tech(void){return arena_duel_rules() || challenge_stage || arena_combo_dummy() || arena_uses_guard_motion();}
 static int arena_awaiting_round(void){return !practice && (mp_guest?!arena_guest_hp_ready:!arena_deadline);}
 static int arena_local_attack_buffer(void){return !arena_watch && (arena_duel_rules() || arena_combo_dummy());}

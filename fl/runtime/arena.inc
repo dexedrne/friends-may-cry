@@ -2525,6 +2525,13 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     typeof(mp) saved=mp;
     int saved_guest_pick=mp_pick;
     {
+        int was_practice=practice,was_challenge=challenge_stage;
+        practice=1;challenge_stage=0;
+        mp.fighter=MP_SORA;mp.level=3;
+        if(!arena_player_tech()) kh_fatal(g,"Sora must have Arena defenses in ordinary Practice");
+        mp=saved;practice=was_practice;challenge_stage=was_challenge;
+    }
+    {
         int was_practice=practice;
         int was_ready=mp_larxene_ready;
         practice=0;
