@@ -409,12 +409,12 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
     if(f->shared_riku && f->bank==R_JUMP && frame<f->jump_end) return 'F';
     if(level>1 && f->bank>=0 && f->bank<2 && f->hit && frame-f->hit_frame<=18) return 'F';
     if(frame<f->until) return '.';
-    if(level==3 && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host)){
-        if(frame>=f->next_guard) return 'G';
-        if(frame>=f->next_reversal) return 'V';
-    }
+    int reversal_ready=frame>=f->next_reversal;
+    if(level==3 && reversal_ready && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host))
+        return frame>=f->next_guard?'G':'V';
     if(f->shared_riku && y< -45 && y>= -145 && hypotf(x,z)<150) return 'J';
-    return practice_cpu_input(level,x,y,z,f->hit_frame?(unsigned)(frame-f->hit_frame):120,frame>=f->next_dash);
+    return practice_cpu_input(level,x,y,z,f->hit_frame?(unsigned)(frame-f->hit_frame):120,
+                              reversal_ready && frame>=f->next_dash);
 }
 static int roster_damage(int side,u64 attack){
     RFighter *f=&roster[side];

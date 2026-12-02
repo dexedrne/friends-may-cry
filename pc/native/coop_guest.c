@@ -471,7 +471,8 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     memcpy(cpu,(void *)(guest+0x670),sizeof cpu);
     float x=player[0]-cpu[0],z=player[2]-cpu[2];
     unsigned elapsed=duel_actor==guest?host_tick+1-last_attack:120;
-    char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed,!dash_recovery);
+    int dash_ready=!dash_recovery && mp_guest_reversal_ready();
+    char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed,dash_ready);
     if(level==3 && host_tick-last_defense>=26 && hypotf(x,z)<230.f &&
        fabsf(player[1]-cpu[1])<=185.f && !guest_action_locked(guest) &&
        !duel_airborne(guest) && practice_player_windup(host)) key=defense;

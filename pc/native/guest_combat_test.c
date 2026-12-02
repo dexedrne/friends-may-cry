@@ -266,6 +266,21 @@ static void test_relay_defense_clock(void){
     assert(defense_ticks==10 && active_ticks==10 && !guard && !dash_frames);
 }
 
+static void test_companion_reversal_recovery(void){
+    sora=guard=reversal=0;
+    strcpy((char *)row+8,"N_PO010_RTN");
+    wr32(field_guest+0x184,0);
+    memcpy(host_data+0x670,(float[]){500,0,0},12);
+    memcpy(guest_data+0x670,(float[]){0,0,0},12);
+
+    reversal_rearming=1;
+    practice_companion(field_host,field_guest,3,1);
+    assert(held=='D' && !dash_frames);
+    reversal_rearming=0;
+    practice_companion(field_host,field_guest,3,0);
+    assert(held=='H' && dash_frames);
+}
+
 static char guest_frame_at(unsigned now,uint32_t snapshot,int key){
     host_tick=now;
     guest_snapshot=snapshot;
@@ -484,6 +499,7 @@ int main(void){
     practice_companion(host,guest,3,1);
     assert(held=='J' && attacks==7 && !strcmp(last_action,"atk_combo_a") && !dash_frames);
     test_relay_defense_clock();
+    test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
     puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
     puts("Windows guest defense ticks once per active relay frame and stops during a pause.");

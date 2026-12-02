@@ -293,6 +293,37 @@ static void test_larxene_sparring(void){
     reset_actors[0]=previous_host;reset_actors[1]=previous_cpu;
 }
 
+static void test_sparring_reversal_recovery(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
+    const int fighters[]={MP_RIKU,MP_LARXENE};
+    practice=1;
+    network_roster=0;
+    assert(roster_load(0,0));
+    wr32(host+0x184,604);
+    roster_set(host+0x19c,13);
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+        assert(roster_load(1,fighters[i]));
+        roster_set(host+0x670,150);
+        roster_set(cpu+0x670,0);
+        roster_step(1,cpu,host,'V',2600);
+        assert(roster[1].reversing && roster[1].bank==R_DODGE);
+        assert(roster[1].until==2612 && roster[1].next_reversal==2624 && !roster[1].next_dash);
+        assert(roster_spar_input(3,cpu,host,2611)=='.');
+        assert(roster_spar_input(3,cpu,host,2612)=='F');
+        assert(roster_spar_input(3,cpu,host,2623)=='F');
+        roster_set(host+0x670,500);
+        int input=roster_spar_input(3,cpu,host,2623);
+        assert(input=='D');
+        roster_step(1,cpu,host,input,2623);
+        assert(roster[1].bank==R_RUN && roster[1].move_x==12.f);
+        assert(roster_spar_input(3,cpu,host,2624)=='H');
+        roster_set(host+0x670,150);
+        assert(roster_spar_input(3,cpu,host,2624)=='G');
+    }
+    assert(roster_load(1,0));
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -608,6 +639,7 @@ int main(void){
     }
     test_guest_combo_resume();
     test_larxene_sparring();
+    test_sparring_reversal_recovery();
     network_roster=0;
     practice=1;
     assert(roster_load(0,2));
