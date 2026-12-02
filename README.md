@@ -4,11 +4,11 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-**[Download Windows Arena Preview 38 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.38/friends-may-cry-v0.1.6-preview.38-openkh.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
+**[Download Windows Arena Preview 39 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.39/friends-may-cry-v0.1.6-preview.39-openkh.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
 
 On a fighter row, use LB and RB or F1 and F2 to browse in either direction. Returning from Network Versus restores your Practice fighter and arena. If joining fails, you can retry with your selected guest fighter.
 
-**Windows Arena Preview 38** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
+**Windows Arena Preview 39** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
 A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right Ctrl + Right Shift for Reversal. Press the modifier first. A quick tap between network updates still counts.
 
 Xion’s close-range ground string links her opener and two-hit follow-up into the finisher.
@@ -21,7 +21,9 @@ In Practice, Riku steps into his first two ground swings. Tap Attack again durin
 
 B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still to Guard for eight frames, or twelve with Riku. Hard CPU Riku can counter a successful block on the next frame if you are within reach. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
 
-Larxene can host or join in Network Versus using her Practice dagger chain, Guard, and Reversal. Use Preview 38 on both PCs for Larxene matches.
+Sora can host or join in Network Versus, and can be selected as the player in Practice and Combo Dummy. Use Preview 39 and rebuild in OpenKH on both PCs. The build takes his base-form body, motions, and effects from your English game extraction. Tap Attack for each link of his ground or aerial combo.
+
+Larxene can host or join in Network Versus using her Practice dagger chain, Guard, and Reversal. Larxene requires Preview 38 or later on both PCs.
 
 Riku can host or join in Network Versus with the shared Practice moveset. Choose Hooded, KH3, KH2, or Dark on the Riku appearance page before hosting or entering your invite. Use Preview 37 or later on both PCs for Riku matches. Kairi can also host or join. Both PCs need Preview 36 or later for Kairi matches. Her guest seat uses the companion rig with Kairi’s voice and the shared companion combo. Network Versus syncs both fighters’ facing, combat motions and HP at 40, 80, 120 and 360 HP. Results list final HP in host–guest order. With a current Windows host, the guest checks the winner against both HP totals before displaying the result. Guest Axel uses his right chakram. His ground chain has a close opener, a moving link and a short step into the finisher. Tap Attack during a swing to queue a follow-up. Guard, Reversal or Jump cancels it. An attack at range starts Light Dash, and a fresh press at close range starts the combo. Detached weapon hits that score no damage leave the fighter’s HP alone.
 
@@ -46,17 +48,17 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** for the campaign or **Arena** for a match.
 
-### Windows Preview 38 fighters
+### Windows Preview 39 fighters
 
 | Mode | Playable fighters |
 | --- | --- |
 | Friends Are Everything and Level 1 Gauntlet | Roxas, Xion, Axel, Kairi |
-| Network Versus | Roxas, Xion, Axel, Kairi, Riku, Larxene |
-| Practice and Combo Dummy | 21 player selections, including Roxas, Xion, Axel, Kairi, Riku and Larxene |
+| Network Versus | Roxas, Xion, Axel, Kairi, Riku, Larxene, Sora |
+| Practice and Combo Dummy | Roxas, Xion, Axel, Kairi, Riku, Larxene, Sora and the boss roster |
 
 In campaign, choose **SWITCH → Cycle** while playing as Axel to switch to Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry. With Riku selected as Player or CPU, choose **Options / Start** and pick **Hooded**, **KH3**, **KH2**, or **Dark** for each side. Both fighters use the shared Riku moveset. [Compare all four appearances during the opening swing](verification/riku-practice-appearances.webp).
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 38 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.38/friends-may-cry-v0.1.6-preview.38-openkh.zip.sha256)
+This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 39 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.39/friends-may-cry-v0.1.6-preview.39-openkh.zip.sha256)
 
 ### Try Network Versus on a LAN
 
