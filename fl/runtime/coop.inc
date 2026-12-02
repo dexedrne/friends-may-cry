@@ -33,14 +33,16 @@ enum { GUEST_HEADING_FIRST=0x80, GUEST_HEADING_LAST=0x8f, GUEST_HEADING_CAP=1<<2
        GUEST_REMATCH_CAP=0xd1, GUEST_RESULT_VOTE=0xd2,
        ARENA_INTRO_PACKET=0xd3, GUEST_NEXT_ROUND_CAP=0xd4,
        ARENA_WIRE_RESULT=1<<23,
-       GUEST_HOODED_RIKU_PICK='n', GUEST_LARXENE_PICK='y' };
+       GUEST_HOODED_RIKU_PICK='n', GUEST_LARXENE_PICK='y', GUEST_SORA_PICK='z' };
 enum { ARENA_WIDE_STATE=0x40, ARENA_WIDE_INTRO=6, ARENA_WIDE_LEAVE=7 };
 
 static int roster_pick_byte(int fighter){
+    if(fighter==MP_SORA) return GUEST_SORA_PICK;
     if(fighter==MP_LARXENE) return GUEST_LARXENE_PICK;
     return fighter==MP_HOODED_RIKU?GUEST_HOODED_RIKU_PICK:mp_ids[fighter];
 }
 static int roster_pick_from_byte(char byte){
+    if(byte==GUEST_SORA_PICK) return mp_network_ready(MP_SORA)?MP_SORA:-1;
     if(byte==GUEST_LARXENE_PICK) return mp_network_ready(MP_LARXENE)?MP_LARXENE:-1;
     if(byte==GUEST_HOODED_RIKU_PICK) return mp_network_ready(MP_HOODED_RIKU)?MP_HOODED_RIKU:-1;
     const char *pick=memchr(mp_ids,byte,MP_RIKU_DARK+1);
@@ -427,6 +429,53 @@ static int duel_airborne(KCtx *g,u64 actor){
 static int duel_attack_motion(unsigned motion){return motion>=201 && motion<=206;}
 static int duel_hit_motion(unsigned motion){return motion>=10 && motion<=19;}
 
+/* Base Sora follows the stationary ground chain and the stock aerial links. */
+typedef struct {unsigned motion,next;float link,end;} SoraGuestStrike;
+static const SoraGuestStrike sora_guest_strikes[]={
+    {604,612,23,48},{612,616,44,72},{616,0,0,80},
+    {724,728,22,60},{728,732,20,60},{732,0,0,66}
+};
+
+static const SoraGuestStrike *sora_guest_strike(unsigned motion){
+    for(unsigned i=0;i<sizeof sora_guest_strikes/sizeof *sora_guest_strikes;i++)
+        if(motion==sora_guest_strikes[i].motion) return &sora_guest_strikes[i];
+    return NULL;
+}
+
+static unsigned sora_guest_next_strike(unsigned motion,float phase,int air){
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(strike && (motion>=724)==air && phase<strike->end-1)
+        return phase>=strike->link?strike->next:0;
+    return air?724:604;
+}
+
+static void duel_sora_attack(KCtx *g,u64 frame,u64 host,u64 actor){
+    int queued=frame<duel_attack_until && duel_buffered_attack=='F';
+    if(queued && (arena_attack_locked(1,frame) || arena_guest_hit_recovery(g,actor))){
+        duel_attack_until=frame+ARENA_ATTACK_BUFFER_FRAMES;
+        return;
+    }
+    unsigned motion=rd32(g,actor+0x184);
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(!queued && !strike) return;
+    float phase;
+    memcpy(&phase,hp(g,actor+0x19c),sizeof phase);
+    int air=duel_airborne(g,actor);
+    if(!queued){
+        /* A direct attack motion has no player action to restore the neutral pose. */
+        if(phase>=strike->end-1) arena_play_motion(g,actor,air?18:0);
+        return;
+    }
+    unsigned next=sora_guest_next_strike(motion,phase,air);
+    if(!next) return;
+    roster_face(g,actor,host);
+    arena_play_motion(g,actor,next);
+    if(coop_trace) fprintf(stderr,"arena Sora guest strike motion=%u previous=%u phase=%.1f frame=%llu\n",
+                           next,motion,phase,(unsigned long long)frame);
+    duel_last_attack=frame;
+    duel_attack_until=0;
+}
+
 static int duel_attack_pose(unsigned motion){
     return duel_attack_motion(motion) || (mp_peer==MP_KAIRI && motion==GUEST_BLIZZARD_MOTION);
 }
@@ -474,17 +523,22 @@ static void duel_input(KCtx *g,u64 frame,u64 host,u64 actor,u64 sheet,char direc
     u64 row=kh_call(g,GS_BASE+0x4ad270,rd32(g,actor+8),0,0,0);
     if(!GA_OK(row) || !GA_OK(row+40)) return;
     const char *name=hp(g,row+8);
-    if(mp_session?strncmp(name,"N_PO010_RTN",12) && strncmp(name,"HM_ROX_RTN",11) &&
+    int sora=mp_session && !strcmp(name,"AR_SORA");
+    if(!sora && (mp_session?strncmp(name,"N_PO010_RTN",12) && strncmp(name,"HM_ROX_RTN",11) &&
                   strncmp(name,"MP_AXEL_RTN",12) && strncmp(name,"MP_KAIRI_RTN",13) &&
                   strncmp(name,"MP_RIKU_RTN",12) && strncmp(name,"MP_RIKU_KH2_RTN",16) &&
                   strncmp(name,"MP_RIKU_DARK_RTN",sizeof "MP_RIKU_DARK_RTN"):
-                  memcmp(name,"N_PO010_BTL",12)) return;
+                  memcmp(name,"N_PO010_BTL",12))) return;
     if(!duel_actor){
         duel_actor=actor; duel_sheet=sheet; duel_old_team=rd32(g,actor+0x4dc);
         duel_last_attack=0;
     }
     duel_last_input=frame;
     wr32(g,actor+0x4dc,2);
+    if(sora){
+        if(!arena_intro_frames) duel_sora_attack(g,frame,host,actor);
+        return;
+    }
     if(mp_session && (arena_duel_rules() || arena_cpu_level())) duel_update_blade(g,actor);
     if(arena_intro_frames) return;
     int buffered=frame<duel_attack_until;

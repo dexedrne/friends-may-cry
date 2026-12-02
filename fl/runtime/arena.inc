@@ -984,7 +984,7 @@ static int arena_mirror_motion(KCtx *g,u64 actor,unsigned motion){
 
 static void arena_dash_motion(KCtx *g,int side,u64 actor,u64 opponent){
     roster_face(g,actor,opponent);
-    arena_play_motion(g,actor,side?2:8);
+    arena_play_motion(g,actor,side && arena_fighter(side)!=MP_SORA?2:8);
 }
 
 static int arena_guest_gait_heading=-1;
@@ -1129,7 +1129,8 @@ static void arena_mirror_combat(KCtx *g,int side,u64 actor,u64 opponent,unsigned
         arena_guest_reversal[side]=state;
         if(state && !dash) roster_face_direction(g,actor,(word>>24)*(6.2831853f/256));
         if(state&ARENA_WIRE_REVERSAL_ACTIVE){
-            if(side) arena_play_motion(g,actor,2);
+            if(arena_fighter(side)==MP_SORA) arena_play_motion(g,actor,814);
+            else if(side) arena_play_motion(g,actor,2);
             else arena_player_evade_motion(g,actor,roster_picks[0]==0?696:814);
             if(test_log) fprintf(stderr,"arena reversal mirrored side=%d frame=%llu\n",side,(unsigned long long)frame);
         }
@@ -1469,7 +1470,6 @@ static const char *arena_prepare_connection(int watch,int guest,int pick,int off
         return "Fighter Arena data missing";
     if(guest && !mp_decode(&mp)) return "Invalid invite";
     if(mp.coop) return "Co-op is paused";
-    if(guest && pick==MP_SORA) return "Sora can host Arena matches";
     if(guest && !mp.coop && !mp_network_fighter(mp.fighter))
         return "Invite uses an older Arena roster";
     if(!mp.coop && (mp.screen==MP_HOST || guest) &&
@@ -1654,7 +1654,7 @@ int kh_mp_depart(KCtx *g){
     int shared_player=arena_riku_uses_shared(mp.fighter,0);
     int shared_opponent=arena_riku_uses_shared(peer,1);
     if(!mp.coop && (!roster_load(0,sora || (riku && !shared_player)?0:mp.fighter==MP_KAIRI?1:mp.fighter) ||
-                   !roster_load(1,!shared_opponent && mp_is_riku(peer) && peer!=MP_HOODED_RIKU?0:peer==MP_KAIRI?1:peer))){
+                   !roster_load(1,peer==MP_SORA || (!shared_opponent && mp_is_riku(peer) && peer!=MP_HOODED_RIKU)?0:peer==MP_KAIRI?1:peer))){
         memcpy(hp(g,slot),mp_saved_row,96);mp_saved_slot=0;mp_session=0;kh_warn("arena: missing fighter data");return 0;
     }
     if(arena_native_boss_cpu()){
@@ -1681,6 +1681,10 @@ int kh_mp_depart(KCtx *g){
         }
     }
     roster_local=!mp.coop && mp_is_boss(mp_guest?peer:mp.fighter);atomic_store(&roster_pad,'.');
+    if(peer==MP_SORA){
+        snprintf(hp(g,slot+8),32,"AR_SORA");
+        snprintf(hp(g,slot+40),32,"AR_SORA.mset");
+    }
     if(peer==2){
         snprintf(hp(g,slot+8),32,"MP_AXEL_RTN");
         if(kh_rmc_find("obj/MP_AXEL_RTN.mset") && kh_rmc_find("obj/MP_AXEL_DISC.mset") &&
@@ -2094,6 +2098,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         if(mp.critical && !challenge_stage) arena_once_more_active(g,side,actor,frame);
         int roster_tech=arena_roster_tech(roster_picks[side],side);
         int roster_dash=arena_roster_dash_supported(roster_picks[side],side);
+        int sora_guest=side && arena_fighter(side)==MP_SORA;
         if(roster_picks[side]>=MP_NETWORK_PLAYABLE && !roster_dash) continue;
         int key=side?peer:roster_dash || arena_watch?local_key:0;
         int hurt=side?arena_guest_hit_recovery(g,actor):arena_host_hit_recovery(g,actor,rd32(g,actor+0x184));
@@ -2101,10 +2106,13 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         u64 opponent=side?host:arena_player_opponent(g,member);
         if(ready && side && !roster_tech && !practice && peer=='J' && frame>=arena_evade_end[side] &&
            !arena_attack_locked(side,frame) && !duel_airborne(g,actor)){
-            arena_jump_y=roster_float(g,actor+0x674);
-            arena_start_jump(g,actor,ACTION_CARPET_JUMP);
-            arena_play_motion(g,actor,3);
-            arena_jump_actor=actor;
+            if(sora_guest) arena_start_jump(g,actor,ACTION_JUMP);
+            else{
+                arena_jump_y=roster_float(g,actor+0x674);
+                arena_start_jump(g,actor,ACTION_CARPET_JUMP);
+                arena_play_motion(g,actor,3);
+                arena_jump_actor=actor;
+            }
             if(test_log) fprintf(stderr,"arena guest jump frame=%llu\n",(unsigned long long)frame);
         }
         int tech_rules=side?arena_duel_rules():arena_player_tech();
@@ -2123,8 +2131,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_guard[side].ready=frame+ARENA_GUARD_REARM;
                 arena_guard[side].blocked_until=0;
                 roster_face(g,actor,opponent);
-                if(!side && arena_uses_guard_motion()) arena_play_motion(g,actor,ARENA_PLAYER_GUARD_MOTION);
-                if(side && arena_axel_weapon_row) arena_play_motion(g,actor,215);
+                if(sora_guest || (!side && arena_uses_guard_motion())) arena_play_motion(g,actor,ARENA_PLAYER_GUARD_MOTION);
+                else if(side && arena_axel_weapon_row) arena_play_motion(g,actor,215);
                 if(test_log) fprintf(stderr,"arena guard side=%d frame=%llu\n",side,(unsigned long long)frame);
             }
             arena_guard[side].held=guard;
@@ -2134,7 +2142,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_reversal_step(g,side,actor,opponent,frame);
                 if(side) duel_last_attack=frame>=DUEL_ATTACK_COOLDOWN?frame-DUEL_ATTACK_COOLDOWN:0;
                 if(!roster_tech){
-                    if(side) arena_play_motion(g,actor,2);
+                    if(sora_guest) arena_play_motion(g,actor,814);
+                    else if(side) arena_play_motion(g,actor,2);
                     else arena_player_evade_motion(g,actor,roster_picks[0]==0?696:814);
                 }
                 if(test_log) fprintf(stderr,"arena reversal side=%d frame=%llu\n",side,(unsigned long long)frame);
@@ -2163,6 +2172,9 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         if(!side && arena_uses_guard_motion() && frame==arena_guard[0].until &&
            rd32(g,actor+0x184)==ARENA_PLAYER_GUARD_MOTION) arena_reset_fighter(g,actor);
         if(side && arena_axel_weapon_row && frame==arena_guard[1].until && rd32(g,actor+0x184)==215)
+            arena_play_motion(g,actor,0);
+        if(sora_guest && ((frame==arena_guard[1].until && rd32(g,actor+0x184)==ARENA_PLAYER_GUARD_MOTION) ||
+           (arena_reversal_at[1] && frame-arena_reversal_at[1]==ARENA_REVERSAL_FRAMES && rd32(g,actor+0x184)==814)))
             arena_play_motion(g,actor,0);
         /* The directly played roll has no native action to return Kairi to locomotion. */
         if(!side && mp.fighter==MP_KAIRI && arena_evade_end[0] &&
@@ -2392,6 +2404,12 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         damage=move_power>0?(move_power*6+99)/100:6;
         if(duel && melee && damage>12) damage=12;
     }
+    if(test_log && duel && damage>0 && arena_fighter(1-target)==MP_SORA){
+        int has_attack=GA_OK(attack) && GA_OK(attack+7);
+        fprintf(stderr,"arena Sora contact side=%d motion=%u id=%d power=%d damage=%d frame=%llu\n",
+                1-target,rd32(g,attacker+0x184),has_attack?(int)rd16(g,attack+2):-1,move_power,damage,
+                (unsigned long long)frame);
+    }
     if(!duel){
         if(damage<=0 || (!target && !level))return 0;
         if(!target && level==1) damage=(damage+1)/2;
@@ -2538,6 +2556,19 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     snprintf(mp.code+8,9,"%04x" MP_SORA_INVITE_SUFFIX,MP_SORA_PRESET_RULES*MP_HP_PRESETS);
     if(mp_decode(&mp)) kh_fatal(g,"Arena accepted an out-of-range Sora invite");
     mp=saved;
+    int sora_ready=mp_sora_ready;
+    int sora_pick=roster_pick_byte(MP_SORA);
+    mp_sora_ready=0;
+    if(roster_pick_from_byte(sora_pick)>=0) kh_fatal(g,"Arena accepted a Sora guest with missing assets");
+    mp_sora_ready=1;
+    if(roster_pick_from_byte(sora_pick)!=MP_SORA) kh_fatal(g,"Arena could not negotiate the Sora guest");
+    mp_sora_ready=sora_ready;
+    if(sora_guest_next_strike(0,0,0)!=604 || sora_guest_next_strike(604,22,0) ||
+       sora_guest_next_strike(604,23,0)!=612 || sora_guest_next_strike(612,44,0)!=616 ||
+       sora_guest_next_strike(616,78,0) || sora_guest_next_strike(616,79,0)!=604 ||
+       sora_guest_next_strike(3,0,1)!=724 || sora_guest_next_strike(724,22,1)!=728 ||
+       sora_guest_next_strike(728,20,1)!=732 || sora_guest_next_strike(732,22,0)!=604)
+        kh_fatal(g,"Arena Sora guest combo changed its link windows");
     {
         int was_practice=practice,was_challenge=challenge_stage;
         practice=1;challenge_stage=0;
