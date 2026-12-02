@@ -101,12 +101,17 @@ static int practice_key(XINPUT_GAMEPAD pad,int *square,int *attack_press){
     int dir=abs(x)>8000 && abs(x)>=abs(y)?(x>0?'D':'A'):abs(y)>8000?(y>0?'W':'S'):'.';
     int action=practice_action(buttons,dir,pad.bRightTrigger);
     int attack_down=(buttons&0x2000)!=0;
+    int attack_pressed=attack_down && !*attack_press;
     if(*attack_press && (action=='F' || action=='U')) action=dir;
     else if(action=='F' && pad.bLeftTrigger>=128) action='H';
     *attack_press=attack_down;
     if(!(buttons&0x4000)) *square=0;
     else if(buttons&0x100) *square='.';
-    else if(*square) return *square=='E'?'E':dir;
+    else if(*square){
+        /* Match the guest's fresh Attack during an existing Guard or Reversal. */
+        if(attack_pressed && (*square=='G' || *square=='V')) return 'F';
+        return *square=='E'?'E':dir;
+    }
     else *square=action;
     return action;
 }

@@ -279,12 +279,24 @@ static void test_roster_attack_after_defense(void){
             for(unsigned j=0;j<sizeof defenses/sizeof *defenses;j++){
                 assert(roster_load(side,fighters[i]));
                 RFighter *fighter=&roster[side];
-                roster_step(side,actor,opponent,defenses[j].key,start);
+                struct roster_input input={0};
+                XINPUT_GAMEPAD pad={.wButtons=0x4000,.bRightTrigger=defenses[j].key=='V'?255:0};
+                int defense=side?defenses[j].key:roster_input_key(pad,&input,1);
+                roster_step(side,actor,opponent,defense,start);
                 assert(fighter->bank==defenses[j].bank && fighter->until>start+2);
                 assert(fighter->reversing==(defenses[j].key=='V'));
                 u64 recovery=fighter->until;
-                roster_step(side,actor,opponent,'F',start+1);
+                pad.wButtons|=0x2000;
+                pad.bLeftTrigger=255;
+                int attack=side?'F':roster_input_key(pad,&input,1);
+                assert(attack=='F'); /* Fresh Circle during defense queues Attack, even with L2. */
+                roster_step(side,actor,opponent,attack,start+1);
                 assert(fighter->queued_attack && fighter->bank==defenses[j].bank);
+                if(!side){
+                    assert(roster_input_key(pad,&input,1)=='.');
+                    pad.wButtons=0x2000;
+                    assert(roster_input_key(pad,&input,1)=='.');
+                }
                 if(defenses[j].outcome==BLOCK){
                     unsigned previous_hits=roster_guest_hits;
                     int damage=roster_network_hit(side,opponent,actor,0,4);
@@ -519,6 +531,19 @@ int main(void){
     assert(practice_key(pad,&square,&attack_press)=='.');
     pad.wButtons=0x2000;
     assert(practice_key(pad,&square,&attack_press)=='U');
+    assert(practice_key(pad,&square,&attack_press)=='.');
+    pad.wButtons=0;
+    practice_key(pad,&square,&attack_press);
+    pad.wButtons=0x6000;
+    pad.bRightTrigger=0;
+    assert(practice_key(pad,&square,&attack_press)=='G'); /* A simultaneous defense wins. */
+    pad.wButtons=0x4000;
+    assert(practice_key(pad,&square,&attack_press)=='.');
+    pad.wButtons=0x6100;
+    assert(practice_key(pad,&square,&attack_press)=='.'); /* L1 still owns shortcuts. */
+    pad.wButtons=0x6000;
+    assert(practice_key(pad,&square,&attack_press)=='.');
+    pad.wButtons=0x2000;
     assert(practice_key(pad,&square,&attack_press)=='.');
     pad.wButtons=0;
     practice_key(pad,&square,&attack_press);
