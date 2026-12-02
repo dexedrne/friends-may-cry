@@ -59,7 +59,14 @@ static int roster_load(int side,int pick){
     FILE *in=kh_rmc_path(rel,path,sizeof path)?fopen(path,"rb"):NULL;
     if(!in)return 0;
     int ok=roster_load_profile(f,in,0);
-    fclose(in);return ok;
+    fclose(in);
+    /* The public native pack shipped Larxene's old one-frame action timers. */
+    static const unsigned short legacy_larxene[]={1,1,1,1,140,1,150,24,40,160,24};
+    static const unsigned short current_larxene[]={60,60,10,50,140,10,150,24,40,160,24};
+    if(ok && pick==MP_LARXENE && f->count==14 &&
+       !memcmp(f->duration,legacy_larxene,sizeof legacy_larxene))
+        memcpy(f->duration,current_larxene,sizeof current_larxene);
+    return ok;
 }
 static float roster_float(KCtx *g,u64 p){float v;memcpy(&v,hp(g,p),4);return v;}
 static void roster_set(KCtx *g,u64 p,float v){memcpy(hp(g,p),&v,4);}

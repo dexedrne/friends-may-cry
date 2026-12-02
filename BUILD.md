@@ -15,6 +15,8 @@ KH_APP_HOME="$run/home" KH_TMPDIR="$run/tmp" \
 
 Extract the [Arena Pack](https://vyvanse.beer/downloads/friends-may-cry-v0.1.0-arena-pack.zip) into the runtime's Documents folder. The runtime looks there for the `rmc`, `looks`, and `logos` directories. Use your own supported Steam executable, baked English data with the base NMC mod, and locally generated lift. The [KH2 runtime project](https://github.com/dexedrne/nmc-recomp) documents the preparation tools and platform requirements.
 
+Current native builds correct the one-frame Larxene action timers from Arena Pack 0.1.0 at load time. To check her dagger combo, run [the Larxene Combo Dummy replay](verification/larxene-combo-dummy.route) and pass its log to `python3 verification/check_larxene_replay.py REPLAY_LOG`.
+
 The native Arena combat suite checks touch Guard and Reversal, CPU reaction windows and damage. Run it with the same game paths as the general self-test and an Arena Pack in the test home.
 
 ```sh
