@@ -5,7 +5,8 @@ static unsigned char host_data[0xa00], guest_data[0xa00], row[96];
 static unsigned attacks;
 static const char *last_action;
 static int guard, reversal, sora;
-static unsigned last_motion,jump_action;
+static unsigned last_motion,jump_action,jumps;
+static float jump_height;
 
 int mp_pc_arena(void){ return 1; }
 int mp_pc_sora_guest(void){ return sora; }
@@ -38,7 +39,9 @@ static u64 start_action(u64 script,u64 action,u64 c,u64 d){
     return 0;
 }
 static void jump(uintptr_t actor,float height){
-    assert(actor==(uintptr_t)guest_data && height==140.f);
+    assert(actor==(uintptr_t)guest_data);
+    jump_height=height;
+    ++jumps;
 }
 static u64 jump_state(u64 actor,u64 action,u64 c,u64 d){
     assert(actor==(uintptr_t)guest_data && !c && !d);
@@ -152,7 +155,7 @@ int main(void){
     assert(last_motion==612 && !queued_attack);
     phase(44);
     input('F');
-    assert(last_motion==616 && !queued_attack);
+    assert(last_motion==616 && !queued_attack && !jumps);
     phase(79);
     input('.');
     assert(last_motion==0);
@@ -168,18 +171,18 @@ int main(void){
     input('.');
     assert(last_motion==0);
     input('J');
-    assert(jump_action==1 && last_motion==0);
+    assert(jump_action==1 && jump_height==310.f && jumps==1 && last_motion==0);
     wr32(guest+0x18c,0x40);
     input('F');
-    assert(last_motion==724 && attacks==5);
+    assert(last_motion==724 && jump_action==1 && jump_height==16.f && jumps==2 && attacks==5);
     phase(22);
     input('.');
     input('F');
-    assert(last_motion==728);
+    assert(last_motion==728 && jump_action==1 && jump_height==16.f && jumps==3);
     phase(20);
     input('.');
     input('F');
-    assert(last_motion==732);
+    assert(last_motion==732 && jump_action==1 && jump_height==16.f && jumps==4);
     puts("Windows host dispatched queued guest attacks once after recovery or Light Dash. Guard and Reversal canceled them.");
     return 0;
 }

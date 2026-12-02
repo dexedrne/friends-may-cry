@@ -234,7 +234,7 @@ static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
             if(bank==5)f->next_limit=frame+480;
             if(bank==R_JUMP)f->floor=roster_float(g,actor+0x674);
             if(bank!=R_RUN) roster_face(g,actor,other);
-            if(f->shared_riku && bank==R_JUMP) arena_start_jump(g,actor,ACTION_JUMP);
+            if(f->shared_riku && bank==R_JUMP) arena_start_jump(g,actor,ACTION_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
             roster_motion(g,f,bank,frame);
             if(f->shared_riku && bank==R_JUMP) f->until=frame+4;
             f->linked=chain;

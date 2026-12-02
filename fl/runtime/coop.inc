@@ -431,6 +431,14 @@ static int duel_hit_motion(unsigned motion){return motion>=10 && motion<=19;}
 
 #include "sora_combo.h"
 
+enum { ACTION_JUMP=1, ACTION_CARPET_JUMP=0x14, ARENA_NATIVE_JUMP_HEIGHT=140 };
+static void arena_start_jump(KCtx *g,u64 actor,int action,float height){
+    KCtx call=*g;
+    memcpy(&KH_XMM(&call,1),&height,sizeof height);
+    kh_call(&call,GS_BASE+0x3cbc30,actor,0,0,0);
+    kh_call(&call,GS_BASE+0x3b4da0,actor,action,0,0);
+}
+
 static void duel_sora_attack(KCtx *g,u64 frame,u64 host,u64 actor){
     int queued=frame<duel_attack_until && duel_buffered_attack=='F';
     if(queued && (arena_attack_locked(1,frame) || arena_guest_hit_recovery(g,actor))){
@@ -451,6 +459,7 @@ static void duel_sora_attack(KCtx *g,u64 frame,u64 host,u64 actor){
     unsigned next=sora_guest_next_strike(motion,phase,air);
     if(!next) return;
     roster_face(g,actor,host);
+    if(air) arena_start_jump(g,actor,ACTION_JUMP,SORA_AIR_STRIKE_LIFT);
     arena_play_motion(g,actor,next);
     if(coop_trace) fprintf(stderr,"arena Sora guest strike motion=%u previous=%u phase=%.1f frame=%llu\n",
                            next,motion,phase,(unsigned long long)frame);
@@ -489,16 +498,8 @@ void f_3cad00(KCtx *g){
     orig_f_3cad00(g);
 }
 
-enum { ACTION_JUMP=1, ACTION_CARPET_JUMP=0x14, ARENA_NATIVE_JUMP_HEIGHT=140 };
 enum { ARENA_GUEST_ROLL_MOTION=180 };
 enum { KH2_RIKU_OPENER_MOTION=604, KH2_RIKU_FOLLOWUP_MOTION=608 };
-static void arena_start_jump(KCtx *g,u64 actor,int action){
-    KCtx call=*g;
-    const float height=ARENA_NATIVE_JUMP_HEIGHT;
-    memcpy(&KH_XMM(&call,1),&height,sizeof height);
-    kh_call(&call,GS_BASE+0x3cbc30,actor,0,0,0);
-    kh_call(&call,GS_BASE+0x3b4da0,actor,action,0,0);
-}
 
 static void duel_input(KCtx *g,u64 frame,u64 host,u64 actor,u64 sheet,char direction){
     if(!GA_OK(actor+0xe1c)) return;

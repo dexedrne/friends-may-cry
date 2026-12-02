@@ -1975,7 +1975,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
             combo_dummy_reset_attempt();
             arena_hp[0]=arena_max_hp(0);
             if(air_reset){
-                arena_start_jump(g,member,ACTION_JUMP);
+                arena_start_jump(g,member,ACTION_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
                 if(roster[1].shared_riku || roster_picks[1]==MP_HOODED_RIKU){
                     roster[1].actor=member;
                     roster_motion(g,&roster[1],R_JUMP,frame);
@@ -2114,10 +2114,10 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         u64 opponent=side?host:arena_player_opponent(g,member);
         if(ready && side && !roster_tech && !practice && peer=='J' && frame>=arena_evade_end[side] &&
            !arena_attack_locked(side,frame) && !duel_airborne(g,actor)){
-            if(sora_guest) arena_start_jump(g,actor,ACTION_JUMP);
+            if(sora_guest) arena_start_jump(g,actor,ACTION_JUMP,SORA_JUMP_HEIGHT);
             else{
                 arena_jump_y=roster_float(g,actor+0x674);
-                arena_start_jump(g,actor,ACTION_CARPET_JUMP);
+                arena_start_jump(g,actor,ACTION_CARPET_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
                 arena_play_motion(g,actor,3);
                 arena_jump_actor=actor;
             }
