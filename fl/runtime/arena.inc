@@ -2400,8 +2400,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     }
     int dummy_reversal=target && arena_combo_dummy() && combo_dummy_reversing();
     if((arena_duel_rules() || arena_combo_dummy()) && arena_attack_locked(1-target,frame)){
-        if(damage>0 && (frame<arena_guard[1-target].recoil_until || frame<arena_stagger_until[1-target]))
-            arena_ignore_impact(g,defender);
+        if(damage>0) arena_ignore_impact(g,defender);
         return 0;
     }
     if(arena_evading(target,frame)){
@@ -3500,6 +3499,15 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
            rd32(g,native_hit+0x18) || rd8(g,native_hit+0x26)!=1)
             kh_fatal(g,"arena evade protection ended side %d",side);
         arena_evade_end[side]=0;
+
+        wr32(g,native_hit+0x18,0);
+        wr8(g,native_hit+0x26,1);
+        arena_hp[side]=10;
+        arena_start_evade(g,!side,attacker,1,0,70);
+        if(arena_damage(&impact,attacker,victim,0,3,81) || arena_hp[side]!=10 ||
+           !(rd32(g,native_hit+0x18)&4) || rd8(g,native_hit+0x26))
+            kh_fatal(g,"a rejected attack must suppress native impact during attacker evade, target %d",side);
+        arena_evade_end[!side]=0;
 
         roster_set(g,defender+0x670,0);
         roster_set(g,attacker+0x670,100);
