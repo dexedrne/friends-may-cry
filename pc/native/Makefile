@@ -66,7 +66,7 @@ check-tweaks: $(BUILD)/tweak-check
 test: check-tweaks check-heap
 endif
 .PHONY: all test check-heap check-tweaks
-$(BUILD)/difficulty-test: config.c difficulty.c difficulty_test.c difficulty.h tweaks_game.h config_fields.inc | $(BUILD)
+$(BUILD)/difficulty-test: config.c difficulty.c difficulty_test.c difficulty.h settings.h tweaks_game.h config_fields.inc | $(BUILD)
 	$(CC) -std=c11 -O2 config.c difficulty.c difficulty_test.c -o $@
 $(BUILD)/tweaks-test: tweaks_test.c tweaks_actor.c tweaks_menu.c tweaks_motion.c config.c config_fields.inc tweaks_game.h friends_menu.inc | $(BUILD)
 	$(CC) -std=gnu11 -O2 tweaks_test.c tweaks_actor.c tweaks_menu.c tweaks_motion.c config.c -o $@

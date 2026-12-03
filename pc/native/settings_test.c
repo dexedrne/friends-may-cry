@@ -1738,6 +1738,58 @@ static void test_gauntlet(int with_kairi){
     mp_cleanup();arena_host=0;soft_reset=0;mp=saved;
     mp_kairi_ready=kairi_installed=0;
 }
+static void test_arena_item_healing(void){
+    struct mp_settings saved=mp;
+    unsigned char fighters[2][0x680]={{0}};
+    unsigned sheets[3][2]={{0}};
+    uintptr_t hero=(uintptr_t)sheets[0],opponent=(uintptr_t)sheets[1];
+    arena_host=(uintptr_t)fighters[0];arena_partner=(uintptr_t)fighters[1];
+    wr64(arena_host+0x5c0,hero);
+    wr64(arena_partner+0x5c0,opponent);
+    pc_session=pc_arena=1;
+    mp=(struct mp_settings){.hp=LONG_DUEL_HP_INDEX,.critical=1};
+    mp_pc_round(100);
+    mp_life[0]=170;mp_life[1]=166;
+    mp_pc_item_heal(opponent,30);
+    assert(mp_life[0]==170 && mp_life[1]==180);
+    mp_pc_item_heal((uintptr_t)sheets[2],40);
+    mp_round_clock(150,0);
+    mp_pc_item_heal(hero,30);
+    assert(mp_life[0]==170);
+    mp_round_clock(200,1);
+    mp_joined=1;
+    mp_pc_item_heal(hero,30);
+    assert(mp_life[0]==170);
+    mp_joined=0;
+    mp_pc_item_heal(hero,4);
+    assert(mp_life[0]==174 && mp_pc_wire_hp(0)==((180u<<16)|174u));
+    mp_life[0]=0;
+    mp_pc_item_heal(hero,30);
+    assert(mp_life[0]==0);
+    mp_cleanup();
+
+    practice=pc_session=pc_arena=1;
+    practice_cpu=arena_partner;
+    arena_partner=0;
+    mp_pc_round(250);
+    mp_life[1]=300;
+    mp_pc_item_heal(opponent,11);
+    assert(mp_life[1]==311);
+    mp_cleanup();
+
+    pre_gauntlet=mp;
+    gauntlet_start(1,11);
+    practice_cpu=(uintptr_t)fighters[1];
+    mp_departure=0;
+    mp_pc_round(300);
+    mp_life[1]=18;
+    mp_pc_item_heal(hero,60);
+    mp_pc_item_heal(opponent,60);
+    assert(mp_life[0]==20 && mp_life[1]==18);
+    mp_cleanup();
+    mp=saved;
+    arena_host=arena_partner=0;
+}
 static void test_critical_round(void){
     unsigned char fighters[2][0x680]={{0}},cure[6]={[4]=6,[5]=1};
     unsigned sheets[2][2]={{0}};
@@ -2041,6 +2093,7 @@ int main(void) {
     }
     test_gauntlet(0);
     test_gauntlet(1);
+    test_arena_item_healing();
     if(RMC_ROXAS_ONLY){
         roxas_menu_path();
         test_four_rows();

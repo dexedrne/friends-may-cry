@@ -569,18 +569,32 @@ static int mp_blocks_contact(uintptr_t attacker,uintptr_t defender,uintptr_t att
     }
     return 0;
 }
+static int mp_restore_health(int side,int amount){
+    if(amount<=0 || mp_outcome || round_paused_at || mp_life[side]<=0) return 0;
+    int maximum=gauntlet_stage?GAUNTLET_MAX_HP:practice?PRACTICE_HP:mp_max_hp();
+    int missing=maximum-mp_life[side];
+    if(missing<=0) return 0;
+    int restored=amount<missing?amount:missing;
+    mp_life[side]+=restored;
+    return restored;
+}
+void mp_pc_item_heal(uintptr_t sheet,int amount){
+    if(!pc_arena || mp_joined || mp_departure || !mp_until || !sheet) return;
+    uintptr_t host=rd64(data_at(0x2a11100));
+    if(host && sheet==rd64(host+0x5c0)){
+        mp_restore_health(0,amount);
+        return;
+    }
+    if(gauntlet_stage) return;
+    uintptr_t opponent=practice?practice_cpu:rd64(data_at(0x2a239b0));
+    if(opponent && sheet==rd64(opponent+0x5c0)) mp_restore_health(1,amount);
+}
 static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,uintptr_t host){
     if(!host || !victim || damage<=0) return damage;
     uintptr_t hero=rd64(host+0x5c0);
     int cure=attack && rd8(attack+5)==1 && rd8(attack+4)==6;
     if(mp_outcome) return 0;
-    if(cure && attacker==host && victim==hero){
-        int heal=GAUNTLET_MAX_HP-mp_life[0];
-        if(damage<heal) heal=damage;
-        if(mp_life[0]<=0) return 0;
-        mp_life[0]+=heal;
-        return heal;
-    }
+    if(cure && attacker==host && victim==hero) return mp_restore_health(0,damage);
     if(cure) return 0;
     int *life=NULL;
     if(attacker==host){
@@ -636,11 +650,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
             if(!actors[side] || actors[side]!=attacker) continue;
             if(actors[1-side] && victim==rd64(actors[1-side]+0x5c0)) return 0;
             if(!victim || victim!=rd64(attacker+0x5c0)) return damage;
-            if(mp_outcome || round_paused_at || mp_life[side]<=0 || damage<=0) return 0;
-            int missing=(practice?PRACTICE_HP:mp_max_hp())-mp_life[side];
-            int restored=damage<missing?damage:missing;
-            mp_life[side]+=restored;
-            return restored;
+            return mp_restore_health(side,damage);
         }
     }
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;

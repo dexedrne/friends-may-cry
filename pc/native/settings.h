@@ -7,6 +7,7 @@ int rmc_player_weapon_allowed(void);
 int rmc_versus_axel_chakrams(void);
 int rmc_practice_active(void);
 uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row);
+void mp_pc_item_heal(uintptr_t sheet,int amount);
 void settings_plan(void);
 void cheats_frame(void);
 void cheats_refresh(void);

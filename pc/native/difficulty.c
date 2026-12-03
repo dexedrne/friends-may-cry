@@ -1,5 +1,6 @@
 #include "campaign.h"
 #include "difficulty.h"
+#include "settings.h"
 #ifdef _WIN32
 int mp_pc_hit(uintptr_t,uintptr_t,uintptr_t,int,int);
 #endif
@@ -261,7 +262,12 @@ static u64 item_enter(u32 target) {
     call4(0x152380, 0, 0, 0, 0);
     return sheet;
 }
-static void item_hp(u64 sheet, s32 amount, int flag) { call4(0x3c0c30, sheet, (u32)amount, 0, flag); }
+static void item_hp(u64 sheet, s32 amount, int flag) {
+    s32 before = (s32)rd32(sheet);
+    call4(0x3c0c30, sheet, (u32)amount, 0, flag);
+    s32 after = (s32)rd32(sheet);
+    if (before >= 0 && after > before) mp_pc_item_heal(sheet, after - before);
+}
 static void item_mp(u64 sheet, s32 amount, int flag) { call4(0x3c0cd0, sheet, (u32)amount, flag, 0); }
 static u64 item_stock_apply(u64 rec, u32 target, u32 user, u32 mult) {
     u64 sheet = item_enter(target);
