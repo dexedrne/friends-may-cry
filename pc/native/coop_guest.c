@@ -155,7 +155,7 @@ static u32 original_team,last_attack;
 static int queued_attack;
 static int sora_guest_repeated_opener;
 static unsigned practice_counter_frame;
-static int practice_counter_pending;
+static int practice_counter_pending,practice_defense_counted;
 enum { GUEST_JUMP_ACTION=0x14 };
 
 static void release_duel(void){
@@ -547,10 +547,12 @@ int practice_live(uintptr_t actor){return live_replica(actor);}
 int practice_player_windup(u64 actor);
 int practice_player_recovery(u64 actor);
 void practice_note_companion_counter(void){
-    if(practice_counter_pending) return;
+    if(practice_defense_counted) return;
+    practice_defense_counted=1;
     practice_counter_pending=1;
     practice_counter_frame=host_tick;
 }
+void practice_clear_companion_counter(void){practice_counter_pending=0;}
 void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     static unsigned last_defense,defense_delay,last_punish;
     static char defense;
@@ -561,7 +563,7 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
         last_defense=host_tick-26;
         defense_delay=26;
         last_punish=host_tick-36;
-        practice_counter_pending=0;
+        practice_counter_pending=practice_defense_counted=0;
         defense='G';
     }
     else advance_dash();
@@ -581,18 +583,24 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     int dash_ready=!dash_recovery && mp_guest_reversal_ready();
     char key=practice_cpu_input(level,x,y,z,elapsed,dash_ready);
     int punish=0;
-    if(host_tick-practice_counter_frame>=36) practice_counter_pending=0;
+    if(host_tick-practice_counter_frame>=PRACTICE_COUNTER_WINDOW) practice_counter_pending=0;
+    float counter_range=level==PRACTICE_MASTER?(mp_pc_partner()==2?85.f:135.f):165.f;
     int counter_ready=level>=PRACTICE_EXPERT && practice_counter_pending && fabsf(y)<=110.f &&
-        distance<=(level==PRACTICE_MASTER?135.f:165.f) && !dash_frames &&
+        isfinite(distance) && !dash_frames &&
         !mp_guest_guard(0) && !mp_guest_reversal(0) && !guest_action_locked(guest) && !duel_airborne(guest);
     unsigned delay=level==PRACTICE_MASTER?defense_delay:26;
-    if(level>=PRACTICE_HARD && (!counter_ready || level==PRACTICE_MASTER) &&
+    if(level>=PRACTICE_HARD && (!counter_ready || distance>counter_range || level==PRACTICE_MASTER) &&
        host_tick-last_defense>=delay && distance<230.f &&
        fabsf(y)<=185.f && !guest_action_locked(guest) &&
        !duel_airborne(guest) && practice_player_windup(host)) key=defense;
     else if(counter_ready){
-        last_attack=host_tick-45;
-        key='F';
+        if(distance>counter_range){
+            if(key!='H') key=practice_cpu_heading(x,z);
+        }
+        else{
+            last_attack=host_tick-45;
+            key='F';
+        }
     }
     else if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
     else if(elapsed>=45 && host_tick-last_punish>=36 && practice_cpu_can_punish(level,distance,y) &&
@@ -627,6 +635,7 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     }
     if((key=='G' && mp_guest_guard(0)) || (key=='V' && mp_guest_reversal(0))){
         last_defense=host_tick;
+        practice_defense_counted=0;
         if(level==PRACTICE_MASTER) defense_delay=key=='G'?ARENA_GUARD_REARM:ARENA_REVERSAL_REARM;
         defense=key=='G'?'V':'G';
     }

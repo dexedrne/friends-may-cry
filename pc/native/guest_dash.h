@@ -20,7 +20,7 @@ static inline int guest_dash_step(const float from[3],const float to[3],int star
     return 1;
 }
 
-enum { PRACTICE_HARD=3, PRACTICE_EXPERT, PRACTICE_MASTER };
+enum { PRACTICE_HARD=3, PRACTICE_EXPERT, PRACTICE_MASTER, PRACTICE_COUNTER_WINDOW=60 };
 static inline unsigned practice_cpu_recovery(int level){
     switch(level){
     case 1: return 120;
@@ -30,6 +30,10 @@ static inline unsigned practice_cpu_recovery(int level){
     }
 }
 
+static inline char practice_cpu_heading(float x,float z){
+    return fabsf(x)>fabsf(z)?(x>0?'D':'A'):(z>0?'W':'S');
+}
+
 /* Native Arena uses 165 units of ground reach and a 110-unit height limit. */
 static inline char practice_cpu_input(int level,float x,float y,float z,unsigned since_attack,int dash_ready){
     if(!level || !isfinite(x) || !isfinite(y) || !isfinite(z)) return '.';
@@ -37,7 +41,7 @@ static inline char practice_cpu_input(int level,float x,float y,float z,unsigned
     if(level>=PRACTICE_HARD && dash_ready && distance>=GUEST_DASH_MIN && distance<=GUEST_DASH_MAX && fabsf(y)<=110.f)
         return 'H';
     if(distance>(level==PRACTICE_MASTER?135.f:165.f))
-        return fabsf(x)>fabsf(z)?(x>0?'D':'A'):(z>0?'W':'S');
+        return practice_cpu_heading(x,z);
     return fabsf(y)<=110.f && since_attack>=practice_cpu_recovery(level)?'F':'.';
 }
 

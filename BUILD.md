@@ -59,6 +59,8 @@ Expert and Master use Arena damage for both fighters. Authored stock melee damag
 
 A close Guard in Expert or Master also stops the attacker from dealing damage for 12 active combat frames. A stock player can tap Attack during recoil. The tap waits for the strike or hit reaction to finish. Distant standard spells and Reversal leave the attacker free to act.
 
+In Expert and Master, Riku and Larxene can counter a confirmed Guard or Reversal. They wait for Reversal travel to finish before using the special attack. Master Axel closes to 85 units before spending a confirmed ground counter.
+
 In Windows Practice, Riku and Larxene guard standard spells at range and other contacts within 240 units.
 
 On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.

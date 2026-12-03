@@ -745,6 +745,52 @@ static void test_missed_defense_punish(void){
     puts("Master punished missing Guard and Reversal only after the active window, and ignored canceled defenses.");
 }
 
+static void test_scripted_practice_counters(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
+    u64 previous_host=reset_actors[0],previous_cpu=reset_actors[1];
+    reset_actors[0]=host; reset_actors[1]=cpu;
+    assert(roster_load(0,0));
+    const int fighters[]={MP_RIKU,MP_LARXENE};
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+        assert(roster_load(1,fighters[i]));
+        RFighter *f=&roster[1];
+        roster_set(host+0x670,150);
+        roster_step(1,cpu,host,'V',3000);
+        f->step_frame=3004;
+        roster_note_spar_counter(f,'V');
+        f->step_frame=3006;
+        roster_note_spar_counter(f,'V');
+        assert(f->spar_counter_until==3004+PRACTICE_COUNTER_WINDOW);
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,3011)=='.');
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,3012)=='D');
+        roster_set(host+0x670,135);
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,3013)=='U');
+        roster_step(1,cpu,host,'U',3013);
+        assert(f->bank==3 && f->start==3013 && !f->spar_counter);
+
+        assert(roster_load(1,fighters[i]));
+        roster_step(1,cpu,host,'G',4000);
+        f->step_frame=4003;
+        assert(roster_blocks(f));
+        roster_note_spar_counter(f,'G');
+        wr32(host+0x184,604);
+        roster_set(host+0x19c,13);
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,4024)=='G');
+        assert(f->spar_counter=='G');
+        assert(roster_spar_input(PRACTICE_EXPERT,cpu,host,4025)=='F');
+        roster_step(1,cpu,host,'F',4025);
+        assert(!f->spar_counter);
+        f->spar_counter='G';
+        roster_hurt(f);
+        assert(!f->spar_counter);
+        roster_set(host+0x19c,0);
+    }
+    assert(roster_load(1,0));
+    reset_actors[0]=previous_host; reset_actors[1]=previous_cpu;
+    puts("Scripted counters closed distance, waited for Reversal travel, and let Master defend a new windup.");
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -1108,6 +1154,7 @@ int main(void){
     test_sparring_reversal_recovery();
     test_advanced_sparring();
     test_missed_defense_punish();
+    test_scripted_practice_counters();
     network_roster=0;
     practice=1;
     assert(roster_load(0,2));

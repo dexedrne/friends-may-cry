@@ -16,8 +16,10 @@ typedef struct {
     int bank,hit,reversing,queued_attack,shared_riku;
     u64 jump_end,step_frame,contact_frame,hurt_until;
     u64 next_spar_defense,next_spar_punish;
+    u64 spar_counter_until,spar_counter_defense;
     unsigned spar_reactions;
     int dagger_followup,blocked,contact_blocked;
+    char spar_counter;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
     unsigned reversal_elapsed;
@@ -319,10 +321,17 @@ static int roster_blocks(RFighter *f){
     f->until=f->guard_until;
     return 1;
 }
+static void roster_note_spar_counter(RFighter *f,char action){
+    if(f->spar_counter_defense==f->start) return;
+    f->spar_counter_defense=f->start;
+    f->spar_counter_until=f->step_frame+PRACTICE_COUNTER_WINDOW;
+    f->spar_counter=action;
+}
 static void roster_hurt(RFighter *f){
     if(!f->actor)return;
     disable_practice_contacts(f->actor,0);
     f->bank=-1;
+    f->spar_counter=0;
     f->combo=f->queued_attack=f->dagger_followup=0;
     f->jump_end=f->dash_until=f->until=0;
     f->hurt_until=f->step_frame+16;
@@ -371,6 +380,8 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;
         f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;
         f->next_spar_defense=f->next_spar_punish=0;
+        f->spar_counter_until=f->spar_counter_defense=0;
+        f->spar_counter=0;
         f->spar_reactions=0;
     }
     if((f->shared_riku || roster_picks[side]==MP_LARXENE) && (f->bank<0 || f->bank>=3)) f->combo=0;
@@ -463,6 +474,9 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
             if(!hold_mark_yaw)
                 roster_face(actor,other);
             roster_motion(f,bank,frame);
+            if(practice && side==1 && !air_attack &&
+               ((key=='U' && f->spar_counter=='V') || (key=='F' && f->spar_counter=='G')))
+                f->spar_counter=0;
             f->dagger_followup=linked && roster_picks[side]==MP_LARXENE;
             if(f->reversing) f->until=frame+ARENA_REVERSAL_FRAMES;
         }
@@ -501,7 +515,7 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
     float x=roster_float(host+0x670)-roster_float(cpu+0x670);
     float y=roster_float(host+0x674)-roster_float(cpu+0x674);
     float z=roster_float(host+0x678)-roster_float(cpu+0x678);
-    if(level>=PRACTICE_HARD && f->bank==R_GUARD && f->blocked && frame==f->until &&
+    if(level==PRACTICE_HARD && f->bank==R_GUARD && f->blocked && frame==f->until &&
        hypotf(x,z)<=165 && fabsf(y)<=110) return 'F';
     if(f->shared_riku && f->bank==R_JUMP && frame<f->jump_end) return 'F';
     if(level>1 && f->bank>=0 && f->bank<2 && f->hit && frame-f->contact_frame<=18) return 'F';
@@ -511,12 +525,21 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
         return frame>=f->next_guard?'G':'V';
     if(level>=PRACTICE_EXPERT && !f->hurt_until && !f->jump_end){
         float distance=hypotf(x,z);
-        if(reversal_ready && frame>=f->next_spar_defense && distance<230 && fabsf(y)<=185 &&
+        float counter_range=level==PRACTICE_MASTER?135.f:165.f;
+        int counter_ready=frame<f->spar_counter_until && f->spar_counter &&
+            frame>=f->dash_until && fabsf(y)<=110.f && isfinite(distance);
+        if((level==PRACTICE_MASTER || !counter_ready || distance>counter_range) &&
+           reversal_ready && frame>=f->next_spar_defense && distance<230 && fabsf(y)<=185 &&
            practice_player_windup(host)){
             int reversal=(f->spar_reactions++&1) || frame<f->next_guard;
             f->next_spar_defense=frame+(level==PRACTICE_MASTER?
                 (reversal?ARENA_REVERSAL_REARM:ARENA_GUARD_REARM):26);
             return reversal?'V':'G';
+        }
+        if(counter_ready){
+            if(distance>counter_range)
+                return practice_cpu_input(level,x,y,z,0,reversal_ready && frame>=f->next_dash);
+            return f->spar_counter=='V'?'U':'F';
         }
         if(frame>=f->next_spar_punish && frame>=f->dash_until &&
            practice_cpu_can_punish(level,distance,y) && practice_player_recovery(host)){

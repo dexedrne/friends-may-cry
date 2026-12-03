@@ -85,7 +85,8 @@ int mp_pc_snapshot(unsigned state,unsigned place,unsigned host,unsigned guest){
 void mp_pc_guest_gauges(uintptr_t host,uintptr_t guest){ (void)host; (void)guest; assert(!"unexpected mirror"); }
 int practice_frame(void){ return 0; }
 int mp_pc_result(void){ return round_result; }
-int mp_pc_partner(void){ return 1; }
+static int test_partner=1;
+int mp_pc_partner(void){ return test_partner; }
 int mp_pc_lobby_state(void){ return 0; }
 int mp_pc_custom_guest(void){ return custom_guest; }
 void mp_pc_lobby(int key){ assert(key); }
@@ -890,6 +891,19 @@ int main(void){
     guard_recoiling=0;
     practice_companion(host,guest,PRACTICE_MASTER,0);
     assert(held=='F' && attacks==10);
+    test_partner=2;
+    wr64(guest+0x4b0,0);
+    memcpy(guest_data+0x670,(float[]){100.f},sizeof(float));
+    last_attack=host_tick;
+    practice_companion(host,guest,PRACTICE_MASTER,1);
+    assert(held=='.' && attacks==10);
+    practice_note_companion_counter();
+    practice_companion(host,guest,PRACTICE_MASTER,0);
+    assert(held=='A' && attacks==10 && practice_counter_pending);
+    memcpy(guest_data+0x670,(float[]){85.f},sizeof(float));
+    practice_companion(host,guest,PRACTICE_MASTER,0);
+    assert(held=='F' && attacks==11 && !practice_counter_pending);
+    test_partner=1;
     test_relay_defense_clock();
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();

@@ -858,9 +858,14 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(blocked && ((roster_contact && (!duel_damage || (!reversal && !scripted_evade))) ||
                    (scripted_versus && !reversal)))
         roster_block_contact(&roster[1-i]);
-    if(blocked && practice && i==1 && mp.level>=PRACTICE_EXPERT && !mp_is_boss(mp.cpu)){
-        void practice_note_companion_counter(void);
-        practice_note_companion_counter();
+    if(blocked && practice && i==1 && mp.level>=PRACTICE_EXPERT){
+        if(profiled_cpu){
+            if(!scripted_evade || roster[1].reversing)
+                roster_note_spar_counter(&roster[1],scripted_evade?'V':'G');
+        }else if(!mp_is_boss(mp.cpu)){
+            void practice_note_companion_counter(void);
+            practice_note_companion_counter();
+        }
     }
     if(blocked && practice && i==0 && mp.level==PRACTICE_MASTER) practice_defense_clear();
 #endif
@@ -888,6 +893,10 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         if(!i && (mp.unlimited&1))return 0;
         if(!i && mp.level==PRACTICE_MASTER) practice_defense_clear();
         if(i && profiled_cpu) roster_hurt(&roster[1]);
+        else if(i && mp.level>=PRACTICE_EXPERT && !mp_is_boss(mp.cpu)){
+            void practice_clear_companion_counter(void);
+            practice_clear_companion_counter();
+        }
         if(!i && custom_player) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
