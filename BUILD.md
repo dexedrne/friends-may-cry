@@ -39,7 +39,7 @@ Both editions run the shared Windows combat fixtures. The menu, title, and look 
 In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits from their attack row’s authored power in either seat. This uses the native Arena scale. For Xion’s middle swing, attack 128 scores 4 HP and attack 147 scores 2 HP when they land.
 Standard offensive spell contacts from these fighters also use the authored-power scale and can exceed the 12 HP melee cap. Cure still uses the engine’s healing amount, up to the Arena HP cap.
 Against Riku or Larxene, damaging special spells and standard spells with no positive authored power use a 4 HP fallback. Their Guard blocks standard spells from stock fighters at range and covers other contacts within 240 units.
-In Network Versus, Guard checks that Riku’s or Larxene’s contact belongs to the active swing before ending the stance. Blocking a valid contact stops the rest of that swing and leaves its next combo link closed.
+Riku and Larxene use their authored Arena damage in Network Versus when ordinary Attack and Defense stats calculate zero. Immunity and explicit zero-damage settings still suppress the hit. In Network Versus, Guard checks that Riku’s or Larxene’s contact belongs to the active swing before ending the stance. Blocking a valid contact stops the rest of that swing and leaves its next combo link closed.
 A new attack can reach the next stage once the blocked swing’s recovery ends.
 In Windows Network Versus, a close Guard block prevents the attacker from dealing damage for 12 active frames. A fresh Attack can queue during recovery for a stock host on the first Steam XInput pad, a scripted host, or a guest. Guard against a distant standard spell and Reversal use their ordinary timing.
 

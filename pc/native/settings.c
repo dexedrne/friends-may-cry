@@ -669,7 +669,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
     if(gauntlet_stage && !mp_departure && !mp_until && damage>0) return 0;
-    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && damage<=0)) return damage;
+    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && (damage<0 || (mp_joined && !damage)))) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if(!mp_joined && actors[0] && attacker!=actors[0] && victim!=rd64(actors[0]+0x5c0) &&
        player_weapon_hit(actors[0],attacker)) attacker=actors[0];
@@ -728,7 +728,11 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int roster_contact=practice && (i?custom_player:profiled_cpu);
     int scripted_versus=!practice && roster_profile_controlled(1-i);
     if(scripted_versus){
-        if(!reversal && guard && *guard && !roster_network_contact_power(1-i,attacker,attack)) return 0;
+        if(!damage || (!reversal && guard && *guard)){
+            int points=roster_network_contact_power(1-i,attacker,attack);
+            if(!points) return 0;
+            if(!damage) damage=points;
+        }
         guard_attack=0;
     }
     if(roster_contact){
@@ -736,6 +740,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         if(damage<=0)return 0;
     }
 #endif
+    if(!practice && !damage) return 0;
     int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
     if(blocked && !practice && !reversal && arena_guard_reaches(attacker,actors[i],0))
         mp_note_guard_recoil(1-i);
