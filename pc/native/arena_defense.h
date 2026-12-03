@@ -2,7 +2,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
-enum { ARENA_GUARD_FRAMES=8, ARENA_RIKU_GUARD_FRAMES=12, ARENA_GUARD_REARM=24 };
+enum { ARENA_GUARD_FRAMES=8, ARENA_RIKU_GUARD_FRAMES=12, ARENA_GUARD_REARM=24, ARENA_GUARD_RECOIL=12 };
 enum { ARENA_REVERSAL_FRAMES=12, ARENA_REVERSAL_REARM=24 };
 
 /* XInput X is the left face button (Square on PlayStation). */

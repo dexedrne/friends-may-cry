@@ -41,6 +41,7 @@ Standard offensive spell contacts from these fighters also use the authored-powe
 Against Riku or Larxene, damaging special spells and standard spells with no positive authored power use a 4 HP fallback. Their Guard blocks standard spells from stock fighters at range and covers other contacts within 240 units.
 In Network Versus, Guard checks that Riku’s or Larxene’s contact belongs to the active swing before ending the stance. Blocking a valid contact stops the rest of that swing and leaves its next combo link closed.
 A new attack can reach the next stage once the blocked swing’s recovery ends.
+In Windows Network Versus, a close Guard block prevents the attacker from dealing damage for 12 active frames. A fresh Attack can queue during recovery for a stock host on the first Steam XInput pad, a scripted host, or a guest. Guard against a distant standard spell and Reversal use their ordinary timing.
 
 With Kairi as the Network Versus guest, press **RT + B / R2 + Circle** while grounded to cast Blizzard. On keyboard, use **Right Ctrl + Enter**. A successful cast spends 12 MP. Use this build on both PCs with the current `pc/net/relay.py` so the guest receives the host’s MP and recharge state.
 

@@ -62,6 +62,7 @@ int mp_guest_guard(int press),mp_guest_reversal(int press),mp_guest_reversal_rea
 static struct arena_reversal_path reversal_path;
 void mp_round_clock(unsigned long long,int),mp_pc_lobby(int);
 void mp_pc_combat_tick(uintptr_t,uintptr_t);
+int mp_pc_guard_recoiling(int side);
 static int in_friends_field(uint16_t room){
     uintptr_t save=data_at(0x9a98b0);
     u32 mark=rd32(save+0x419c);
@@ -219,13 +220,14 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     duel_team(actor);
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
-    if(key=='V' || key=='G' || key=='J') queued_attack=0;
+    int recoiling=arena && network_guest && mp_pc_guard_recoiling(1);
+    if(key=='V' || key=='G' || key=='J' || (recoiling && key=='H')) queued_attack=0;
     if(key=='M'){
         if(!arena || !network_guest || !mp_pc_kairi_guest() || strcmp(name,"MP_KAIRI_RTN")) return;
         queued_attack='M';
         blizzard_first_refusal=0;
     }else if(arena && network_guest && key=='F' && (!sora || held!='F')) queued_attack='F';
-    if(arena && mp_guest_reversal(0)) return;
+    if(recoiling || (arena && mp_guest_reversal(0))) return;
     if(arena && key=='V'){
         if(guest_action_locked(actor)) return;
         float a[3],b[3],yaw;
@@ -415,6 +417,7 @@ static void host_frame(SOCKET link,const char *header){
         mp_round_clock(now,ready);
         if(ready && !mp_pc_result()){
             mp_guest_guard_tick();
+            mp_pc_combat_tick(host,guest);
             /* Retain each packet's attack edge even when several arrive together. */
             if(companion_action_count){
                 held=companion_previous;
@@ -423,7 +426,6 @@ static void host_frame(SOCKET link,const char *header){
                     held=companion_actions[i];
                 }
             }
-            mp_pc_combat_tick(host,guest);
         }
         if(!ready || mp_pc_result()) queued_attack=roster_action_count=dash_frames=0;
         else if(duel){

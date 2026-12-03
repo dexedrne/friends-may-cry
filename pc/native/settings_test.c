@@ -537,6 +537,7 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==360);
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,4,0)==0);
     assert(!mp_host_defense_sample(0x4000,0,0,1));
+    for(int frame=0;frame<ARENA_GUARD_RECOIL;frame++) mp_pc_combat_tick(arena_host,arena_partner);
     assert(mp_pc_hit(arena_partner,(uintptr_t)sheets[0],0,12,0)==12 && mp_life[0]==348);
     mp_host_defense_sample(0,0,0,1);
     assert(!mp_host_defense_sample(0x4000,0,0,1)); /* Released and pressed during rearm. */
@@ -600,7 +601,10 @@ static void test_four_rows(void) {
     assert(mp_pc_hit(arena_host,(u64)status,0,4,0)==0);
     mp_guest_guard_tick();
     assert(!mp_guest_guard(1));
-    for(int frame=8;frame<24;frame++) mp_guest_guard_tick();
+    for(int frame=8;frame<24;frame++){
+        mp_guest_guard_tick();
+        mp_pc_combat_tick(arena_host,arena_partner);
+    }
     assert(mp_guest_guard(1));
     float distant=300.f;
     memcpy((void *)(arena_partner+0x670),&distant,sizeof distant);
@@ -2063,6 +2067,7 @@ static void test_native_versus_damage(void){
     mp_life[1]=360;
     guard_window=ARENA_GUARD_FRAMES;
     assert(!mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,17,0) && mp_life[1]==360);
+    for(int frame=0;frame<ARENA_GUARD_RECOIL;frame++) mp_pc_combat_tick(actors[0],actors[1]);
     /* Guard can block a standard spell beyond melee range. */
     guard_window=ARENA_GUARD_FRAMES;
     memcpy(fighters[1]+0x670,(float[]){300.f},sizeof(float));
@@ -2230,7 +2235,70 @@ static void test_axel_guest_air_link_row(void){
     mp_partner=previous_partner;
 }
 
+static void test_versus_close_guard_recoil(void){
+    unsigned char body[2][0xe00]={{0}};
+    unsigned sheets[2][2]={{360,360},{360,360}};
+    uintptr_t actors[]={(uintptr_t)body[0],(uintptr_t)body[1]};
+    uintptr_t gauges[]={(uintptr_t)sheets[0],(uintptr_t)sheets[1]};
+    typeof(mp) previous=mp;
+    arena_host=actors[0]; arena_partner=actors[1];
+    for(int i=0;i<2;i++) wr64(actors[i]+0x5c0,gauges[i]);
+    pc_arena=1;
+    mp=(typeof(mp)){.hp=LONG_DUEL_HP_INDEX,.fighter=0};
+    mp_partner=1;
+    unsigned char spell[16]={0};
+    spell[5]=1;
+    for(int attacker=0;attacker<2;attacker++){
+        int defender=1-attacker;
+        unsigned *guard=defender?&guard_window:&host_defense.guard;
+        mp_until=0;
+        mp_pc_round(500);
+        host_defense.actor=actors[0];
+        memcpy(body[1]+0x670,(float[]){300.f},sizeof(float));
+        *guard=8;
+        assert(!mp_pc_hit(actors[attacker],gauges[defender],(uintptr_t)spell,17,0));
+        *guard=0;
+        assert(mp_pc_hit(actors[attacker],gauges[defender],0,17,0)==17);
+        memcpy(body[1]+0x670,(float[]){240.f},sizeof(float));
+        unsigned *reversal=defender?&reversal_window:&host_defense.reversal;
+        *reversal=8;
+        assert(!mp_pc_hit(actors[attacker],gauges[defender],0,17,0));
+        assert(!mp_pc_guard_recoiling(attacker));
+        *reversal=0;
+        *guard=8;
+        assert(!mp_pc_hit(actors[attacker],gauges[defender],0,17,0));
+        *guard=0;
+        assert(!mp_pc_hit(actors[attacker],gauges[defender],0,17,0));
+        if(!attacker){
+            assert(!mp_stock_pad_filter(0x2000,1));
+            assert(!mp_stock_pad_filter(0,1));
+        }
+        for(unsigned i=0;i<11;i++) mp_pc_combat_tick(actors[0],actors[1]);
+        mp_round_clock(600,0);
+        for(unsigned i=0;i<30;i++) mp_pc_combat_tick(actors[0],actors[1]);
+        mp_round_clock(900,1);
+        assert(!mp_pc_hit(actors[attacker],gauges[defender],0,17,0));
+        if(!attacker){
+            assert(!mp_stock_pad_filter(0,1)); /* The pause dropped the first tap. */
+            assert(!mp_stock_pad_filter(0x2000,1));
+            assert(!mp_stock_pad_filter(0,1));
+        }
+        mp_pc_combat_tick(actors[0],actors[1]);
+        if(!attacker){
+            assert(mp_stock_pad_filter(0,1)==0x2000);
+            assert(!mp_stock_pad_filter(0,1));
+        }
+        assert(mp_pc_hit(actors[attacker],gauges[defender],0,17,0)==17);
+        assert(mp_pc_wire_hp(defender)==326);
+    }
+    mp=previous; mp_partner=-1;
+    arena_host=arena_partner=pc_arena=mp_until=mp_round=0;
+    mp_reset_host_defense();
+    puts("Close Guard prevented new contacts for 12 active Versus frames in both seats, including a relay pause.");
+}
+
 int main(void) {
+    test_versus_close_guard_recoil();
     test_native_versus_damage();
     test_sora_host_aerial_facing();
     test_axel_guest_air_link_row();

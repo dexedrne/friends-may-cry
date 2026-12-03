@@ -313,6 +313,16 @@ int practice_horizontal(u64 actor,u64 delta){
     }
     return 0;
 }
+static void roster_jump_height(RFighter *f,u64 frame){
+    if(!f->jump_end) return;
+    if(frame>=f->jump_end){
+        roster_set(f->actor+0x674,f->floor);
+        f->jump_end=0;
+        return;
+    }
+    unsigned elapsed=40-(unsigned)(f->jump_end-frame);
+    roster_set(f->actor+0x674,f->floor-90*sinf(3.14159265f*(elapsed+1)/40));
+}
 static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(!mp_is_boss(roster_picks[side]))return;
     RFighter *f=&roster[side];
@@ -326,6 +336,12 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         if(frame<f->hurt_until || (motion>=10 && motion<=19) ||
            (rd32(actor+0x18c)&0x40) || (u8)call4(0x3ba9a0,actor,0,0,0)) return;
         f->hurt_until=0;
+    }
+    if(mp_pc_guard_recoiling(side)){
+        if(key=='F') f->queued_attack=1;
+        else if(key && strchr("GVEJHUTL",key)) f->queued_attack=0;
+        roster_jump_height(f,frame);
+        return;
     }
     int linked=0;
     int ground_combo=f->bank>=0 && f->bank<3;
@@ -366,10 +382,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         key='F';
         f->queued_attack=0;
     }
-    if(f->jump_end && frame>=f->jump_end){
-        roster_set(actor+0x674,f->floor);
-        f->jump_end=0;
-    }
+    if(frame>=f->jump_end) roster_jump_height(f,frame);
     if(f->jump_end && key=='J') key='.';
     int air_attack=f->shared_riku && f->bank==R_JUMP && frame<f->jump_end && key=='F';
     if(air_attack || frame>=f->until){
@@ -426,10 +439,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
             roster_face(actor,other);
         }
     }
-    if(f->jump_end && frame<f->jump_end){
-        unsigned elapsed=40-(unsigned)(f->jump_end-frame);
-        roster_set(actor+0x674,f->floor-90*sinf(3.14159265f*(elapsed+1)/40));
-    }
+    roster_jump_height(f,frame);
     if(f->reversing && f->bank==R_DODGE && age<12){
         f->reversal_elapsed=age+1;
     }else if(f->bank==R_DODGE && age<12){
@@ -496,6 +506,7 @@ static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,in
        arena_guard_reaches(attacker,victim,!scripted_source && arena_standard_spell(attack)) &&
        roster_blocks(target)){
         if(scripted_source) roster_block_contact(source);
+        if(arena_guard_reaches(attacker,victim,0)) mp_note_guard_recoil(1-defender);
         return 0;
     }
     if(scripted_source) roster_confirm_contact(source);

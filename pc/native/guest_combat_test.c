@@ -43,8 +43,10 @@ static int host_facing_sampled;
 static int blizzard_available,blizzard_accepted;
 static unsigned blizzard_spent,host_magic_mp;
 static int kairi_guest;
+static int guard_recoiling;
 
 int mp_pc_arena(void){ return !test_coop_client; }
+int mp_pc_guard_recoiling(int side){ assert(side==1); return guard_recoiling; }
 int mp_pc_sora_guest(void){ return sora; }
 int mp_pc_kairi_guest(void){ return kairi_guest; }
 void mp_update_guest_blade(uintptr_t actor){ assert(actor==(uintptr_t)guest_data); }
@@ -414,6 +416,34 @@ static void expect_roster_input(const char *packets,int key){
         fprintf(stderr,"Roster packets %s at snapshot %u dispatched %c, expected %c\n",
                 packets,host_packet_snapshot,roster_input_key,key);
     assert(roster_input_key==key);
+}
+
+static void test_guest_guard_recoil(void){
+    unsigned before=attacks;
+    test_coop_client=sora=guard=reversal=queued_attack=dash_frames=0;
+    strcpy((char *)row+8,"N_PO010_RTN");
+    wr32(field_guest+0x184,0);
+    wr32(field_guest+0x18c,0);
+    wr64(field_guest+0x4a0,1);
+    wr64(field_guest+0x4b0,0);
+    memcpy(guest_data+0x670,host_data+0x670,3*sizeof(float));
+    last_attack=host_tick-45;
+    guard_recoiling=1;
+    input('F');
+    assert(attacks==before && queued_attack);
+    input('G');
+    assert(!guard && !queued_attack);
+    input('V');
+    assert(!reversal);
+    input('H');
+    assert(!dash_frames);
+    input('F');
+    input('.');
+    assert(attacks==before && queued_attack);
+    guard_recoiling=0;
+    input('.');
+    input('.');
+    assert(attacks==before+1 && !queued_attack);
 }
 
 static void test_relay_defense_clock(void){
@@ -823,6 +853,7 @@ int main(void){
     test_guest_magic_snapshot();
     test_axel_guest_jump_handoff();
     test_kairi_guest_blizzard();
+    test_guest_guard_recoil();
     puts("Windows Kairi guest Blizzard used host MP, retried once, and synchronized MP and charge.");
     puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
     puts("Windows Versus recovered a dropped guest Attack and ignored duplicates, acknowledged taps and old-epoch retries.");

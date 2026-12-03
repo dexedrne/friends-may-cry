@@ -13,6 +13,9 @@ static int practice=1,gauntlet_stage,mp_outcome,mp_departure,network_roster;
 static unsigned roster_guest_hits;
 void coop_roster_guest_hit(void){ ++roster_guest_hits; }
 static int network_roster_active(void){return network_roster;}
+static unsigned recoil_mask;
+static int mp_pc_guard_recoiling(int side){ return (recoil_mask>>side)&1; }
+static void mp_note_guard_recoil(int side){ (void)side; }
 FILE *open_packed(const char *name){
     if(!strcmp(name,"roster/B_EX400.bin")) return fopen("../larxene-practice/roster/B_EX400.bin","rb");
     return !strcmp(name,"roster/riku-shared.bin")?fopen("../riku-practice/roster/riku-shared.bin","rb"):NULL;
@@ -358,6 +361,39 @@ static void test_network_scripted_guard(u64 host,u64 guest){
         assert(source->bank==1 && !source->contact_blocked);
     }
     puts("Invalid scripted rows kept Guard, blocked swings spent both contacts, and the next attack kept its stage after recovery.");
+}
+
+static void test_scripted_guard_recoil(u64 host,u64 guest){
+    const u64 actors[]={host,guest};
+    for(int side=0;side<2;side++){
+        u64 attacker=actors[side],defender=actors[1-side];
+        RFighter *source=&roster[side];
+        assert(roster_load(side,MP_RIKU));
+        recoil_mask=1u<<side;
+        roster_set(attacker+0x670,0); roster_set(defender+0x670,150);
+        roster_step(side,attacker,defender,'G',2700);
+        assert(source->bank<0);
+        roster_step(side,attacker,defender,'F',2701);
+        roster_step(side,attacker,defender,'.',2711);
+        assert(source->bank<0 && source->queued_attack);
+        recoil_mask=0;
+        roster_step(side,attacker,defender,'.',2712);
+        assert(source->bank==0 && !source->queued_attack);
+
+        assert(roster_load(side,MP_RIKU));
+        roster_set(attacker+0x674,10.f);
+        roster_step(side,attacker,defender,'J',2720);
+        roster_step(side,attacker,defender,'F',2722);
+        assert(source->bank==R_AIR && source->jump_end==2760);
+        roster_step(side,attacker,defender,'.',2750);
+        float before=roster_float(attacker+0x674);
+        recoil_mask=1u<<side;
+        roster_step(side,attacker,defender,'.',2751);
+        assert(roster_float(attacker+0x674)>before);
+        roster_step(side,attacker,defender,'.',2760);
+        assert(roster_float(attacker+0x674)==10.f && !source->jump_end);
+        recoil_mask=0;
+    }
 }
 
 static void test_roster_attack_after_defense(void){
@@ -950,6 +986,7 @@ int main(void){
     }
     test_guest_combo_resume();
     test_network_scripted_guard(a,b);
+    test_scripted_guard_recoil(a,b);
     const int scripted_defenders[]={MP_RIKU,MP_LARXENE};
     for(int side=0;side<2;side++){
         u64 target=side?b:a, source=side?a:b;

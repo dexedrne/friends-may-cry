@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <windows.h>
 #include <bcrypt.h>
+#include "controller.h"
 #endif
 static int pc_session;
 int mp_pc_active(void){return pc_session;}
@@ -17,13 +18,14 @@ static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_r
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
 static unsigned long long combat_tick,once_more_tick[2];
+static unsigned long long guard_recoil_until[2];
 static int guest_round_hp;
 static unsigned guard_window,guard_rearm,reversal_window,reversal_rearm;
 static struct {
     uintptr_t actor,dash_target;
     unsigned guard, guard_rearm, reversal, reversal_rearm, motion;
     unsigned dash_frames,dash_rearm;
-    int circle_held,dash_circle,dash_pending;
+    int circle_held,dash_circle,dash_pending,recoil_attack;
     int square_held,square_mask;
     struct arena_reversal_path path;
 } host_defense;
@@ -76,6 +78,11 @@ int mp_guest_guard(int press){
 }
 static unsigned long long round_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
+int mp_pc_guard_recoiling(int side){
+    return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !mp_outcome &&
+           combat_tick<guard_recoil_until[side];
+}
+static void mp_note_guard_recoil(int side){guard_recoil_until[side]=combat_tick+ARENA_GUARD_RECOIL;}
 int rmc_practice_active(void){return practice;}
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
@@ -101,12 +108,30 @@ static u64 mp_stock_pad_filter(u64 buttons,int active){
     if(!(buttons&RAW_SQUARE)) host_defense.square_mask=0;
     if(!active){
         host_defense.dash_frames=host_defense.dash_pending=0;
+        host_defense.recoil_attack=0;
         host_defense.circle_held=(buttons&RAW_CIRCLE)!=0;
         if(!host_defense.circle_held) host_defense.dash_circle=0;
         return buttons;
     }
     if((buttons&RAW_SQUARE) && !(buttons&RAW_LB)) host_defense.square_mask=1;
     u64 filtered=host_defense.square_mask?buttons&~(u64)RAW_SQUARE:buttons;
+    if(buttons&(RAW_LB|RAW_SQUARE|RAW_LT)) host_defense.recoil_attack=0;
+    if(mp_pc_guard_recoiling(0) && !(buttons&RAW_LB)){
+        int attack=(buttons&RAW_CIRCLE)!=0;
+        if(!attack) host_defense.dash_circle=0;
+        else if(!host_defense.circle_held){
+            host_defense.dash_circle=(buttons&(RAW_LT|RAW_SQUARE))==RAW_LT;
+            if(!(buttons&(RAW_LT|RAW_SQUARE))) host_defense.recoil_attack=1;
+        }
+        host_defense.circle_held=attack;
+        host_defense.dash_pending=0;
+        return filtered&~(u64)RAW_CIRCLE;
+    }
+    if(host_defense.recoil_attack){
+        filtered|=RAW_CIRCLE;
+        host_defense.recoil_attack=0;
+        mp_pc_sora_host_facing(host_defense.actor,1);
+    }
     if(!(buttons&RAW_CIRCLE)){
         host_defense.circle_held=host_defense.dash_circle=0;
         return filtered;
@@ -134,6 +159,13 @@ static u64 stock_pad_decode(u64 source,u64 output,u64 mapping,u64 d){
     int active=mp_stock_defense_active(rd64(data_at(0x2a11100))) &&
         !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) && rd16(data_at(0x717008))==mp_places[mp.arena];
     u64 buttons=rd64(source);
+#ifdef _WIN32
+    int recoil_input=active && (host_defense.recoil_attack || mp_pc_guard_recoiling(0));
+    if(recoil_input && !game_window_focused()){
+        host_defense.recoil_attack=0;
+        return orig_stock_pad_decode(source,output,mapping,d);
+    }
+#endif
     u64 filtered=mp_stock_pad_filter(buttons,active);
     if(filtered==buttons) return orig_stock_pad_decode(source,output,mapping,d);
     wr64(source,filtered);
@@ -202,7 +234,6 @@ static void gauntlet_seed(uintptr_t save){
 static char practice_names[64];
 #ifdef _WIN32
 #include <math.h>
-#include "controller.h"
 FILE *open_packed(const char *);
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 static int network_roster_active(void){
@@ -319,6 +350,7 @@ void mp_pc_round(unsigned long long now){
 #endif
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
         combat_tick=1;
+        guard_recoil_until[0]=guard_recoil_until[1]=0;
         once_more_tick[0]=once_more_tick[1]=0;
         ++mp_round;
         if(gauntlet_stage){
@@ -386,8 +418,9 @@ static int mp_once_more_active(int side,uintptr_t actor){
     return 1;
 }
 void mp_pc_combat_tick(uintptr_t host,uintptr_t guest){
-    if(!pc_arena || practice || mp_joined || !mp.critical || !mp_until || mp_outcome || round_paused_at) return;
+    if(!pc_arena || practice || mp_joined || !mp_until || mp_outcome || round_paused_at) return;
     ++combat_tick;
+    if(!mp.critical) return;
     mp_once_more_active(0,host);
     mp_once_more_active(1,guest);
 }
@@ -445,6 +478,7 @@ void mp_round_clock(unsigned long long now,int ready){
     if(!ready){
         host_defense.guard=host_defense.reversal=0;
         host_defense.dash_frames=host_defense.dash_pending=0;
+        host_defense.recoil_attack=0;
         host_defense.square_held=1;
 #ifdef _WIN32
         if(mp_until){
@@ -664,6 +698,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         return damage;
     }
     if(mp_outcome || (!practice && round_paused_at)) return 0;
+    if(mp_pc_guard_recoiling(1-i)) return 0;
     int companion_defends=!practice || (mp.level==3 && !mp_is_boss(mp.cpu));
     unsigned *guard=NULL;
     unsigned reversal=0;
@@ -690,6 +725,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
 #endif
     int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
+    if(blocked && !practice && !reversal && arena_guard_reaches(attacker,actors[i],0))
+        mp_note_guard_recoil(1-i);
 #ifdef _WIN32
     if(!blocked && damage>0 && (i?profiled_cpu:custom_player))
         blocked=roster_blocks(&roster[i]) || roster[i].bank==R_DODGE;
@@ -1618,10 +1655,10 @@ static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD 
        ((motion>=10 && motion<=19 && !(flags&4)) || (flags&0x40))){
         host_defense.guard=host_defense.reversal=host_defense.dash_frames=0;
     }
-    int locked=(host_defense.dash_pending || ((pad.wButtons&0x4000) && !host_defense.square_held)) &&
+    int locked=mp_pc_guard_recoiling(0) || ((host_defense.dash_pending || ((pad.wButtons&0x4000) && !host_defense.square_held)) &&
         ((((motion>=10 && motion<=19) || motion==42) && !(flags&4)) ||
          (flags&0x40) || (u8)call4(0x3ba9a0,host,0,0,0) ||
-         (motion>=600 && motion<888 && rd64(host+0x4b0)));
+         (motion>=600 && motion<888 && rd64(host+0x4b0))));
     char action=mp_host_defense_sample(pad.wButtons,pad.bRightTrigger,locked || host_defense.dash_frames,focused);
     if(!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames) mp_release_stock_defense_pose(host);
     if(mp_stock_dash_begin(host,guest,locked || (pad.wButtons&0x4100))) action='H';
@@ -1654,7 +1691,7 @@ void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     XINPUT_GAMEPAD pad={0};
     int focused=game_window_focused();
     if(focused){pad=read_pad();arena_keyboard(&pad);}
-    else host_defense.dash_pending=0;
+    else host_defense.dash_pending=host_defense.recoil_attack=0;
     if(roster_profile_controlled(0)){
         if(host_defense.actor) mp_reset_host_defense();
         if(roster[0].actor!=host) network_host_input.square=network_host_input.face_held=0;
