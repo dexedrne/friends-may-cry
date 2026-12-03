@@ -54,7 +54,7 @@ def verify_guest_stick(round_log):
 
 
 def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360, critical=False,
-           require_defense=(), require_reconnect=False, require_guest_stick=False):
+           require_defense=(), require_reconnect=False, require_guest_stick=False, require_critical_heal=None):
     start = re.search(HOST_START, host, re.M)
     ready = re.search(GUEST_START, guest, re.M)
     host_count = len(re.findall(HOST_RESULT_PREFIX, host, re.M))
@@ -77,6 +77,9 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
             raise ValueError(f"expected {seat} {action} to prevent a hit during round 1")
     hp = [opening_hp, opening_hp]
     damaged = set()
+    protected = set()
+    healed_from_one = set()
+    protected_after_heal = set()
     events = (r"^arena (?:damage target=(?P<damage_target>[01]) amount=(\d+) remaining=(\d+)"
               r"|item restored side=([01]) amount=(\d+) hp=(\d+)"
               r"|Cure side=([01]) restored=(\d+) hp=(\d+) frame=\d+)$")
@@ -100,6 +103,8 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
         if event["damage_target"] is None:
             if not (before > 0 and amount > 0 and before + amount == remaining <= opening_hp):
                 raise ValueError(f"healing disagrees with HP for side {side}")
+            if before == 1 and side in protected:
+                healed_from_one.add(side)
             hp[side] = remaining
             continue
         if amount:
@@ -109,11 +114,17 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
         # The ledger records whether Once More protected a hit from 1 HP.
         if critical and not expected and (before > 1 or before == 1 and remaining == 1):
             expected = 1
+            if before > 1:
+                protected.add(side)
+                if side in healed_from_one:
+                    protected_after_heal.add(side)
         if expected != remaining:
             raise ValueError(f"damage disagrees with HP for side {side}")
         hp[side] = remaining
     if require_exchange and damaged != {0, 1}:
         raise ValueError("expected both fighters to take damage during the same round")
+    if require_critical_heal is not None and {"host": 0, "guest": 1}[require_critical_heal] not in protected_after_heal:
+        raise ValueError(f"expected the {require_critical_heal} to survive a lethal hit, heal from 1 HP, and survive another lethal hit")
     winner = 2 if hp[0] > hp[1] else 3 if hp[1] > hp[0] else 4
     expected = (winner, *hp, int(winner == 2), int(winner == 3))
     if tuple(map(int, end.groups()[:5])) != expected or tuple(map(int, received.groups()[:5])) != expected:
@@ -124,6 +135,8 @@ def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360
     print(f"Both seats agree on HP {hp[0]}–{hp[1]} and score {expected[3]}–{expected[4]} after {elapsed} frames.")
     if guest_travel is not None:
         print(f"The host saw guest stick travel of {guest_travel[0]:.1f} and {guest_travel[1]:.1f} units in opposite directions.")
+    if require_critical_heal is not None:
+        print(f"The {require_critical_heal} survived lethal damage twice with a heal from 1 HP in between.")
     return end, int(received[6])
 
 
@@ -178,17 +191,22 @@ if __name__ == "__main__":
     parser.add_argument("--hp-preset", type=int, choices=(40, 80, 120, 200, 240, 360), default=360,
                         help="Arena HP preset before any Critical reduction (default: 360)")
     parser.add_argument("--critical", action="store_true", help="use Critical + Once More health rules")
+    parser.add_argument("--require-critical-heal", choices=("host", "guest"),
+                        help="require lethal hits to leave this fighter at 1 HP before and after a heal")
     parser.add_argument("--rematches", type=int,
                         help="verify exactly this many single-round rematches after the first match")
     args = parser.parse_args()
     if args.rematches is not None and args.rematches < 0:
         parser.error("--rematches must be zero or greater")
+    if args.require_critical_heal and not args.critical:
+        parser.error("--require-critical-heal requires --critical")
     host, guest = args.host.read_text(), args.guest.read_text()
     if args.fighters:
         verify_matchup(host, guest, args.fighters)
     rules = dict(require_exchange=args.require_exchange, round_seconds=args.round_seconds,
                  hp_preset=args.hp_preset, critical=args.critical, require_defense=args.require_defense,
-                 require_reconnect=args.require_reconnect, require_guest_stick=args.require_guest_stick)
+                 require_reconnect=args.require_reconnect, require_guest_stick=args.require_guest_stick,
+                 require_critical_heal=args.require_critical_heal)
     if args.rematches is None:
         verify(host, guest, **rules)
     else:
