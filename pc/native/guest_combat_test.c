@@ -44,7 +44,7 @@ static int blizzard_available,blizzard_accepted;
 static unsigned blizzard_spent,host_magic_mp;
 static int kairi_guest;
 static int guard_recoiling;
-static int player_recovery_cue;
+static int player_recovery_cue,player_windup_cue,player_guard_deferred;
 
 int mp_pc_arena(void){ return !test_coop_client; }
 int mp_pc_guard_recoiling(int side){ assert(side==1); return guard_recoiling; }
@@ -61,7 +61,8 @@ int mp_guest_guard(int press){
 int mp_guest_reversal(int press){ if(press) reversal=1; return reversal; }
 int mp_guest_reversal_ready(void){ return !reversal_rearming; }
 void mp_guest_guard_tick(void){ ++defense_ticks; }
-int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
+int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return player_windup_cue; }
+int practice_player_guard_ready(u64 actor){ assert(actor==(uintptr_t)host_data); return !player_guard_deferred; }
 int practice_player_recovery(u64 actor){ assert(actor==(uintptr_t)host_data); return player_recovery_cue; }
 int practice_dummy_released(void){ return 0; }
 int practice_horizontal(u64 actor,u64 delta){ (void)actor; (void)delta; return 0; }
@@ -904,6 +905,19 @@ int main(void){
     practice_companion(host,guest,PRACTICE_MASTER,0);
     assert(held=='F' && attacks==11 && !practice_counter_pending);
     test_partner=1;
+    wr64(guest+0x4b0,0);
+    player_windup_cue=player_guard_deferred=1;
+    practice_companion(host,guest,PRACTICE_MASTER,1);
+    assert(held=='.' && !guard);
+    player_guard_deferred=0;
+    practice_companion(host,guest,PRACTICE_MASTER,0);
+    assert(held=='G' && guard);
+    guard=0;
+    host_tick+=ARENA_GUARD_REARM;
+    player_guard_deferred=1;
+    practice_companion(host,guest,PRACTICE_MASTER,0);
+    assert(held=='V' && reversal);
+    reversal=player_guard_deferred=player_windup_cue=0;
     test_relay_defense_clock();
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();

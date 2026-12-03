@@ -168,6 +168,13 @@ static int roster_input_key(XINPUT_GAMEPAD pad,struct roster_input *input,int fo
     pad.wButtons=practice_reset_buttons(pad.wButtons,0,&input->blocked);
     return practice_key(pad,&input->square,&input->face_held);
 }
+static int practice_kairi_combo_bound(u64 actor){
+    return roster_picks[0]==MP_KAIRI && look_kairi_full_combo_owned(rd64(actor+0x160));
+}
+int practice_player_guard_ready(u64 actor){
+    return !practice_kairi_combo_bound(actor) ||
+           kairi_combo_guard_ready(rd32(actor+0x184),roster_float(actor+0x19c));
+}
 static int practice_player_attack_phase(u64 actor,int recovery){
     float phase=roster_float(actor+0x19c);
     unsigned motion=rd32(actor+0x184);
@@ -175,7 +182,7 @@ static int practice_player_attack_phase(u64 actor,int recovery){
         int cue=sora_strike_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
-    if(roster_picks[0]==MP_KAIRI && look_kairi_full_combo_owned(rd64(actor+0x160))){
+    if(practice_kairi_combo_bound(actor)){
         int cue=kairi_combo_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
@@ -522,7 +529,7 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
     if(frame<f->until) return '.';
     int reversal_ready=frame>=f->next_reversal;
     if(level==PRACTICE_HARD && reversal_ready && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host))
-        return frame>=f->next_guard?'G':'V';
+        return frame<f->next_guard?'V':practice_player_guard_ready(host)?'G':'.';
     if(level>=PRACTICE_EXPERT && !f->hurt_until && !f->jump_end){
         float distance=hypotf(x,z);
         float counter_range=level==PRACTICE_MASTER?135.f:165.f;
@@ -531,7 +538,9 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
         if((level==PRACTICE_MASTER || !counter_ready || distance>counter_range) &&
            reversal_ready && frame>=f->next_spar_defense && distance<230 && fabsf(y)<=185 &&
            practice_player_windup(host)){
-            int reversal=(f->spar_reactions++&1) || frame<f->next_guard;
+            int reversal=(f->spar_reactions&1) || frame<f->next_guard;
+            if(!reversal && !practice_player_guard_ready(host)) return '.';
+            f->spar_reactions++;
             f->next_spar_defense=frame+(level==PRACTICE_MASTER?
                 (reversal?ARENA_REVERSAL_REARM:ARENA_GUARD_REARM):26);
             return reversal?'V':'G';

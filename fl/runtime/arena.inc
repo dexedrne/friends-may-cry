@@ -415,6 +415,16 @@ static void arena_spar_approach(KCtx *g,ArenaSparPad *pad,float dx,float dz){
     pad->y=(s16)(cosf(angle)*30000);
 }
 
+static int arena_kairi_combo_bound(KCtx *g,u64 opponent,int side){
+    return side && arena_fighter(0)==MP_KAIRI && kairi_full_combo && kairi_combo &&
+           rd64(g,opponent+0x160)==kairi_bar(g,0);
+}
+
+static int arena_cpu_guard_ready(KCtx *g,u64 opponent,int side){
+    return !arena_kairi_combo_bound(g,opponent,side) ||
+           kairi_combo_guard_ready(rd32(g,opponent+0x184),roster_float(g,opponent+0x19c));
+}
+
 static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
     unsigned motion=rd32(g,opponent+0x184),reaction=0;
     float phase=roster_float(g,opponent+0x19c);
@@ -440,8 +450,7 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         int cue=sora_strike_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
-    if(side && arena_fighter(0)==MP_KAIRI && kairi_full_combo && kairi_combo &&
-       rd64(g,opponent+0x160)==kairi_bar(g,0)){
+    if(arena_kairi_combo_bound(g,opponent,side)){
         int cue=kairi_combo_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
@@ -571,11 +580,13 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int punish=expert && counter_now && distance<=ground_range;
     if((master || !punish) && technique_ready && !airborne && in_air_attack_reach && distance<230 &&
        frame>=cpu->next_defense && arena_attack_phase(g,opponent,side,0)){
-        unsigned reaction=cpu->reactions++ + side;
+        unsigned reaction=cpu->reactions + side;
         int reversal=reaction&1;
         /* Two Expert CPUs can mirror a fixed Guard/Reversal cycle indefinitely. */
         if(expert && arena_watch && reaction%5==4) reversal^=1;
         reversal|=expert && frame<arena_guard[side].ready;
+        if(!reversal && !arena_cpu_guard_ready(g,opponent,side)) return '.';
+        cpu->reactions++;
         int delay=expert?(side?26:32):(side?45:58);
         if(master) delay=reversal?ARENA_EVADE_REARM:ARENA_GUARD_REARM;
         cpu->next_defense=frame+delay;
@@ -675,8 +686,11 @@ static int arena_practice_cpu_direction(KCtx *g,u64 frame,u64 actor,u64 player){
             ArenaCpu *cpu=&arena_cpu_ai[1];
             if(distance_squared<230.f*230.f && fabsf(height)<=185.f && frame>=cpu->next_defense &&
                arena_attack_phase(g,player,1,0)){
+                int reversal=cpu->reactions&1;
+                if(!reversal && !arena_cpu_guard_ready(g,player,1)) return '.';
                 cpu->next_defense=frame+26;
-                return cpu->reactions++&1?'V':'G';
+                cpu->reactions++;
+                return reversal?'V':'G';
             }
             if(frame>=arena_dash[1].ready && distance_squared>=240.f*240.f &&
                distance_squared<=1200.f*1200.f && fabsf(height)<=110.f) return 'H';
@@ -4155,8 +4169,25 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         kairi_combo=combo;
         wr32(g,combo+4,16);
         wr64(g,host+0x160,combo+16);
-        wr32(g,host+0x184,612);
         kairi_full_combo=1;
+        ArenaCpu saved_cpu=arena_cpu_ai[1];
+        arena_cpu_ai[1]=(ArenaCpu){.reactions=1};
+        wr32(g,host+0x184,604);
+        for(int phase=2;phase<5;phase++){
+            roster_set(g,host+0x19c,phase);
+            if(arena_cpu_move(g,1,1300+phase,member,host,115,0,115)!='.' ||
+               arena_cpu_ai[1].reactions!=1 || arena_cpu_ai[1].next_defense)
+                kh_fatal(g,"CPU spent Guard before Kairi's opener approached contact");
+        }
+        roster_set(g,host+0x19c,5);
+        if(arena_cpu_move(g,1,1305,member,host,115,0,115)!='G')
+            kh_fatal(g,"CPU missed the later Guard against Kairi's opener");
+        arena_cpu_ai[1]=(ArenaCpu){0};
+        roster_set(g,host+0x19c,2);
+        if(arena_cpu_move(g,1,1302,member,host,115,0,115)!='V')
+            kh_fatal(g,"CPU delayed Reversal against Kairi's opener");
+        arena_cpu_ai[1]=saved_cpu;
+        wr32(g,host+0x184,612);
         for(int phase=18;phase<=70;phase++){
             roster_set(g,host+0x19c,phase);
             int windup=(phase>=19 && phase<24) || (phase>=41 && phase<46);

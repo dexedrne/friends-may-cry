@@ -1181,7 +1181,28 @@ int main(void){
     wr64(a+0x160,0x4321);
     wr32(a+0x184,604);
     roster_set(a+0x19c,2);
-    assert(practice_player_windup(a)); /* The loaded opener contacts on frame 7. */
+    assert(practice_player_windup(a)); /* Reversal can still read the full windup. */
+    assert(!practice_player_guard_ready(a));
+    RFighter saved_cpu=roster[1];
+    unsigned char saved_position[12];
+    memcpy(saved_position,(const void *)(b+0x670),sizeof saved_position);
+    roster[1]=(RFighter){.actor=b,.bank=-1};
+    roster_set(b+0x670,roster_float(a+0x670)+115);
+    roster_set(b+0x674,roster_float(a+0x674));
+    roster_set(b+0x678,roster_float(a+0x678));
+    assert(roster_spar_input(PRACTICE_HARD,b,a,1700)=='.');
+    assert(roster_spar_input(PRACTICE_MASTER,b,a,1700)=='.');
+    assert(!roster[1].spar_reactions && !roster[1].next_spar_defense);
+    roster_set(a+0x19c,4);
+    assert(!practice_player_guard_ready(a));
+    roster_set(a+0x19c,5);
+    assert(practice_player_guard_ready(a));
+    assert(roster_spar_input(PRACTICE_MASTER,b,a,1703)=='G');
+    roster[1].next_spar_defense=0;
+    roster_set(a+0x19c,2);
+    assert(roster_spar_input(PRACTICE_MASTER,b,a,1728)=='V');
+    roster[1]=saved_cpu;
+    memcpy((void *)(b+0x670),saved_position,sizeof saved_position);
     roster_set(a+0x19c,7);
     assert(!practice_player_windup(a));
     wr32(a+0x184,612);

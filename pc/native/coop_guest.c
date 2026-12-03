@@ -545,6 +545,7 @@ int coop_menu_start(const char *invite,int guest,int coop){
 /* Development controller. Open the UDP socket on the first game frame. */
 int practice_live(uintptr_t actor){return live_replica(actor);}
 int practice_player_windup(u64 actor);
+int practice_player_guard_ready(u64 actor);
 int practice_player_recovery(u64 actor);
 void practice_note_companion_counter(void){
     if(practice_defense_counted) return;
@@ -589,10 +590,11 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
         isfinite(distance) && !dash_frames &&
         !mp_guest_guard(0) && !mp_guest_reversal(0) && !guest_action_locked(guest) && !duel_airborne(guest);
     unsigned delay=level==PRACTICE_MASTER?defense_delay:26;
-    if(level>=PRACTICE_HARD && (!counter_ready || distance>counter_range || level==PRACTICE_MASTER) &&
-       host_tick-last_defense>=delay && distance<230.f &&
-       fabsf(y)<=185.f && !guest_action_locked(guest) &&
-       !duel_airborne(guest) && practice_player_windup(host)) key=defense;
+    int reacting=level>=PRACTICE_HARD && (!counter_ready || distance>counter_range || level==PRACTICE_MASTER) &&
+        host_tick-last_defense>=delay && distance<230.f &&
+        fabsf(y)<=185.f && !guest_action_locked(guest) &&
+        !duel_airborne(guest) && practice_player_windup(host);
+    if(reacting) key=defense=='G' && !practice_player_guard_ready(host)?'.':defense;
     else if(counter_ready){
         if(distance>counter_range){
             if(key!='H') key=practice_cpu_heading(x,z);
@@ -609,7 +611,7 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
         punish=1;
     }else if(practice_cpu_aerial(level,x,y,z,elapsed)) key='J';
     int sora=mp_pc_sora_guest();
-    if(sora && level && key!='G' && key!='V'){
+    if(sora && level && !reacting){
         unsigned motion=rd32(guest+0x184);
         const SoraGuestStrike *strike=sora_guest_strike(motion);
         float phase;
