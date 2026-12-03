@@ -1677,6 +1677,20 @@ static void test_gauntlet(int with_kairi){
         if(stage==2) assert(mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,31,0)==12 && mp_life[0]==8);
         if(stage==3){
             gauntlet_partner=(uintptr_t)fighters[2];
+            host_defense.actor=arena_host;
+            assert(mp_stock_defense_active(arena_host));
+            assert(!mp_stock_pad_filter(0x8000,1));
+            host_defense.guard=ARENA_GUARD_FRAMES;
+            assert(!mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,4,0));
+            assert(!mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,4,0));
+            assert(mp_life[0]==13);
+            float far=400;
+            memcpy(fighters[2]+0x670,&far,sizeof far);
+            assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,2,0)==2 && mp_life[0]==11);
+            host_defense.guard=0;
+            host_defense.reversal=ARENA_REVERSAL_FRAMES;
+            assert(!mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,4,0) && mp_life[0]==11);
+            mp_reset_host_defense();
             assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,50,0)==5);
         }
         uintptr_t w=(uintptr_t)weapon;

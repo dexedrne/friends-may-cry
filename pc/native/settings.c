@@ -83,9 +83,14 @@ static const float station_plaza_starts[2][3]={{-1500,-12,100},{-300,-12,100}};
 enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
+static uintptr_t gauntlet_partner_slot,gauntlet_partner;
 static int mp_stock_defense_active(uintptr_t actor){
     return actor && actor==host_defense.actor && pc_arena && !mp_joined && !mp_departure &&
-           !mp_outcome && !round_paused_at && mp_until && !gauntlet_stage;
+           !mp_outcome && !round_paused_at && mp_until;
+}
+static uintptr_t mp_stock_defense_target(void){
+    if(!practice) return rd64(data_at(0x2a239b0));
+    return gauntlet_stage && !practice_cpu?gauntlet_partner:practice_cpu;
 }
 
 void mp_pc_sora_host_facing(uintptr_t actor,int attack_input);
@@ -165,7 +170,7 @@ int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){
         memcpy(position,(void *)(actor+0x670),sizeof position);
         arena_reversal_delta(host_defense.path,position[0],position[2],ARENA_REVERSAL_FRAMES+1-host_defense.reversal,&x,&z);
     }else if(host_defense.dash_frames){
-        uintptr_t target=practice?practice_cpu:rd64(data_at(0x2a239b0));
+        uintptr_t target=mp_stock_defense_target();
         if(!target || target!=host_defense.dash_target || !mp_stock_dash_step(actor,target,&x,&z)){
             host_defense.dash_frames=0;
             return 0;
@@ -177,7 +182,6 @@ int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){
 }
 int rmc_player_weapon_allowed(void){return !pc_arena || (practice && !gauntlet_stage);}
 int rmc_versus_axel_chakrams(void){return pc_arena && !practice && mp.fighter==2 && mp.axel_host_chakrams;}
-static uintptr_t gauntlet_partner_slot,gauntlet_partner;
 static struct mp_settings pre_gauntlet;
 static void gauntlet_start(int stage,int hp){
     mp_until=round_paused_at=0;
@@ -551,6 +555,20 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
     u32 parent=rd32(attacker+0x6a0);
     return (parent&0x80000000u) && call4(0x4ad270,parent,0,0,0)==player;
 }
+static int mp_blocks_contact(uintptr_t attacker,uintptr_t defender,uintptr_t attack,unsigned *guard,unsigned reversal){
+    if(reversal) return 1;
+    if(!guard || !*guard) return 0;
+    float from[3],to[3];
+    memcpy(from,(void *)(attacker+0x670),sizeof from);
+    memcpy(to,(void *)(defender+0x670),sizeof to);
+    float dx=from[0]-to[0],dz=from[2]-to[2];
+    int spell=attack && rd8(attack+5)==1 && rd8(attack+4)<5;
+    if(dx*dx+dz*dz<=240.f*240.f || spell){
+        *guard=1; /* Cover all contacts in the frame of the block. */
+        return 1;
+    }
+    return 0;
+}
 static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,uintptr_t host){
     if(!host || !victim || damage<=0) return damage;
     uintptr_t hero=rd64(host+0x5c0);
@@ -572,6 +590,8 @@ static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int
         uintptr_t entry=rd64(attacker+0x918);
         if((mp_life[1] && (attacker==practice_cpu || (entry && entry==mp_slot))) ||
            (gauntlet_partner_hp && (attacker==gauntlet_partner || (entry && entry==gauntlet_partner_slot)))){
+            if(mp_stock_defense_active(host) &&
+               mp_blocks_contact(attacker,host,attack,&host_defense.guard,host_defense.reversal)) return 0;
             life=&mp_life[0];
             int max_hit=gauntlet_stage==2?12:GAUNTLET_MAX_HP/4;
             if(damage>max_hit) damage=max_hit;
@@ -642,18 +662,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         guard=&host_defense.guard;
         reversal=host_defense.reversal;
     }
-    if(reversal && damage>0) return 0;
-    if(guard && *guard && damage>0){
-        float host[3],guest[3];
-        memcpy(host,(void *)(actors[0]+0x670),sizeof host);
-        memcpy(guest,(void *)(actors[1]+0x670),sizeof guest);
-        float dx=host[0]-guest[0],dz=host[2]-guest[2];
-        int spell=attack && rd8(attack+5)==1 && rd8(attack+4)<5;
-        if(dx*dx+dz*dz<=240.f*240.f || spell){
-            *guard=1; /* Cover all contacts in the frame of the block. */
-            return 0;
-        }
-    }
+    if(damage>0 && mp_blocks_contact(attacker,actors[i],attack,guard,reversal)) return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
     if(fighter==MP_SORA && attack && damage>0 && rd8(attack+5)==0)
         damage=arena_contact_damage((s16)rd16(attack+6),damage,!practice);
@@ -1625,7 +1634,10 @@ static uintptr_t practice_boss_actor(uintptr_t slot){
     return 0;
 }
 static void gauntlet_frame(uintptr_t host,unsigned long long now){
-    if(!practice_live(host)) return;
+    if(!practice_live(host)){
+        mp_round_clock(now,0);
+        return;
+    }
     int first=!mp_until;
     practice_cpu=(first || mp_life[1])?practice_boss_actor(mp_slot):0;
     gauntlet_partner=gauntlet_partner_hp?practice_boss_actor(gauntlet_partner_slot):0;
@@ -1646,6 +1658,17 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
     arena_gauge(rd64(host+0x5c0),mp_life[0],GAUNTLET_MAX_HP);
     if(practice_cpu) arena_gauge(rd64(practice_cpu+0x5c0),mp_life[1],gauntlet_fights[gauntlet_stage-1].hp);
     if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
+    uintptr_t target=mp_stock_defense_target();
+    if(mp_outcome) return;
+    if(!target){
+        mp_round_clock(now,0);
+        return;
+    }
+    int focused=game_window_focused();
+    if(!focused) host_defense.dash_pending=0;
+    XINPUT_GAMEPAD pad={0};
+    if(focused){pad=read_pad();arena_keyboard(&pad);}
+    mp_stock_host_defense(host,target,pad,focused);
 }
 int practice_frame(void){
     static unsigned frame,blocked_buttons;
