@@ -445,6 +445,29 @@ static u64 arena_axel_air_link_row(KCtx *g,u64 source,u64 row){
     return row;
 }
 
+static u64 arena_xion_ground_link_row(KCtx *g,u64 source,u64 row){
+    if(!kh_mp_arena_active() || mp_guest || practice || mp_peer!=1 ||
+       !net_member || !GA_OK(net_member+0x187) || !source || source!=duel_blade || rd32(g,net_member+0x184)!=202 ||
+       !duel_blade_owned(g,source,net_member)) return row;
+
+    u64 table=rd64(g,GS_BASE+0x2ae57b0);
+    if(!GA_OK(table+7) || rd32(g,table+4)!=2713 || !GA_OK(row) || !GA_OK(row+47)) return row;
+    u64 offset=row-(table+8);
+    if(offset>=2713*48 || offset%48 || rd16(g,row)!=0 || rd16(g,row+2)!=147) return row;
+
+    /* Only the two-contact companion clip emits 147 in motion 202. */
+    if(!friends_pack){
+        static int unavailable;
+        if(unavailable) return row;
+        KCtx load=*g;
+        if(!friends_load(&load,XION_TRACK)){
+            unavailable=1;
+            return row;
+        }
+    }
+    return friends_pack+FRIEND_ATTACKS+offset;
+}
+
 int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
     /* The native companion Keyblade is a separate attack source. */
     if(kh_mp_arena_active() && attacker==duel_blade && duel_blade_owned(g,attacker,net_member))

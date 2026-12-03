@@ -7,6 +7,8 @@ import re
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("host_log", type=Path)
 parser.add_argument("guest_log", type=Path)
+parser.add_argument("--player-link-values", action="store_true",
+                    help="require both middle hits to match the player's knockback and HP loss")
 args = parser.parse_args()
 host = args.host_log.read_text()
 guest = args.guest_log.read_text()
@@ -24,12 +26,14 @@ verified = 0
 for action in re.split(r"^duel requested atk_combo_g tick=", host, flags=re.M)[1:]:
     start = int(action.split(maxsplit=1)[0])
     hits = [tuple(map(int, event)) for event in re.findall(
-        r"^arena hit side=1 motion=(\d+) attack=(\d+) push=-?\d+ hp_loss=([1-9]\d*) frame=(\d+)$",
+        r"^arena hit side=1 motion=(\d+) attack=(\d+) push=(-?\d+) hp_loss=([1-9]\d*) frame=(\d+)$",
         action, re.M,
     )]
     if [hit[:2] for hit in hits] != expected:
         continue
-    opener, link, followup, finisher = [hit[3] for hit in hits]
+    if args.player_link_values and [hit[2:4] for hit in hits[1:3]] != [(75, 4), (125, 2)]:
+        continue
+    opener, link, followup, finisher = [hit[4] for hit in hits]
     if not start <= opener < link < followup < finisher:
         continue
     shown = [event for event in mirrored if start <= event[1] <= finisher]
@@ -38,7 +42,7 @@ for action in re.split(r"^duel requested atk_combo_g tick=", host, flags=re.M)[1
     first, middle, last = [tick for _, tick in shown]
     if start <= first <= opener < middle <= link < followup < last <= finisher:
         verified += 1
-        print(f"Xion guest landed and mirrored all four contacts for {sum(hit[2] for hit in hits)} HP")
+        print(f"Xion guest landed and mirrored all four contacts for {sum(hit[3] for hit in hits)} HP")
 
 if not verified:
     raise SystemExit("No single guest attack request landed and mirrored Xion’s four-contact ground string")
