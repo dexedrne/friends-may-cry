@@ -36,6 +36,9 @@ make -C pc/native EDITION=roxas KH_EXE=/path/to/kh2fm.exe all test
 
 Both editions run the shared Windows combat fixtures. The menu, title, and look fixtures check the features available in the selected edition.
 
+In an OpenKH release, keep `dll/rmc-native.dll` and the standalone `dll/NeverlandFly.dll`. Remove `dll/KH2Moose.dll` and `dll/KH2Tweaks_Refactor.dll` from both the ZIP and `mod.yml`. Their edits are already in the combined DLL. Loading the legacy modules can change Steam code before the combined DLL validates its patch sites. After OpenKH rebuilds the package, start Steam KH2 on Windows and verify that it opens a responding window without an initialization error.
+
+
 In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits from their attack row’s authored power in either seat. This uses the native Arena scale. For Xion’s middle swing, attack 128 scores 4 HP and attack 147 scores 2 HP when they land.
 Standard offensive spell contacts from these fighters also use the authored-power scale and can exceed the 12 HP melee cap. Cure still uses the engine’s healing amount, up to the Arena HP cap.
 Against Riku or Larxene, damaging special spells and standard spells with no positive authored power use a 4 HP fallback. Their Guard blocks standard spells from stock fighters at range and covers other contacts within 240 units.
