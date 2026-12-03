@@ -482,9 +482,14 @@ static int roster_damage(int side,u64 attack){
 void coop_roster_guest_hit(void);
 static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){
     RFighter *source=&roster[1-defender],*target=&roster[defender];
-    if(roster_profile_controlled(defender) && target->actor==victim &&
-       (roster_blocks(target) || target->bank==R_DODGE)) return 0;
-    if(roster_profile_controlled(1-defender)){
+    int scripted_source=roster_profile_controlled(1-defender);
+    if(roster_profile_controlled(defender) && target->actor==victim){
+        if(target->bank==R_DODGE) return 0;
+        if(target->bank==R_GUARD &&
+           arena_guard_reaches(attacker,victim,!scripted_source && arena_standard_spell(attack)) &&
+           roster_blocks(target)) return 0;
+    }
+    if(scripted_source){
         if(source->actor!=attacker) return 0;
         damage=roster_damage(1-defender,attack);
     }

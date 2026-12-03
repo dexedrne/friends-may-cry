@@ -563,17 +563,10 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
     u32 parent=rd32(attacker+0x6a0);
     return (parent&0x80000000u) && call4(0x4ad270,parent,0,0,0)==player;
 }
-static int mp_standard_spell(uintptr_t attack){
-    return attack && rd8(attack+5)==1 && rd8(attack+4)<5;
-}
 static int mp_blocks_contact(uintptr_t attacker,uintptr_t defender,uintptr_t attack,unsigned *guard,unsigned reversal){
     if(reversal) return 1;
     if(!guard || !*guard) return 0;
-    float from[3],to[3];
-    memcpy(from,(void *)(attacker+0x670),sizeof from);
-    memcpy(to,(void *)(defender+0x670),sizeof to);
-    float dx=from[0]-to[0],dz=from[2]-to[2];
-    if(dx*dx+dz*dz<=240.f*240.f || mp_standard_spell(attack)){
+    if(arena_guard_reaches(attacker,defender,arena_standard_spell(attack))){
         *guard=1; /* Cover all contacts in the frame of the block. */
         return 1;
     }
@@ -703,12 +696,15 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #endif
     if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
-    if(attack && damage>0){
-        int melee=rd8(attack+5)==0;
+    if(damage>0){
+        int melee=attack && rd8(attack+5)==0;
+        int standard_spell=arena_standard_spell(attack);
         int stock_versus=!practice && ((unsigned)fighter<3 || fighter==MP_KAIRI || fighter==MP_SORA);
-        if((stock_versus && (melee || mp_standard_spell(attack))) ||
-           (practice && fighter==MP_SORA && melee))
-            damage=arena_contact_damage((s16)rd16(attack+6),damage,!practice && melee);
+        int power=melee || standard_spell?(s16)rd16(attack+6):0;
+        int defender=i?mp_partner:mp.fighter;
+        if(stock_versus && power<=0 && (defender==MP_RIKU || defender==MP_LARXENE)) damage=4;
+        if((stock_versus && (melee || standard_spell)) || (practice && fighter==MP_SORA && melee))
+            damage=arena_contact_damage(power,damage,!practice && melee);
     }
     int once_more=!practice && mp.critical && (mp_life[i]>1 || mp_once_more_active(i,actors[i]));
 #ifdef _WIN32

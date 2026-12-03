@@ -2025,6 +2025,34 @@ static void test_native_versus_damage(void){
             }
         }
     }
+    const int scripted[]={MP_RIKU,MP_LARXENE};
+    for(int side=0;side<2;side++){
+        int target=1-side;
+        for(size_t n=0;n<sizeof scripted/sizeof *scripted;n++){
+            mp.fighter=side?scripted[n]:MP_KAIRI;
+            mp_partner=side?MP_KAIRI:scripted[n];
+            mp_life[target]=360;
+            attack[5]=1;
+            attack[4]=5;
+            wr16((uintptr_t)attack+6,150);
+            assert(mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,17,0)==4);
+            attack[4]=3;
+            wr16((uintptr_t)attack+6,0);
+            assert(mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,17,0)==4);
+            wr16((uintptr_t)attack+6,(u16)-40);
+            assert(mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,17,0)==4);
+            assert(mp_pc_hit(actors[side],gauges[target],0,17,0)==4);
+            wr16((uintptr_t)attack+6,150);
+            assert(mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,17,0)==9);
+            attack[5]=0;
+            wr16((uintptr_t)attack+6,0);
+            assert(mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,17,0)==6);
+            attack[4]=6;
+            attack[5]=1;
+            assert(!mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,17,0));
+            assert(mp_pc_wire_hp(target)==329);
+        }
+    }
     mp.fighter=2; mp_partner=1;
     attack[4]=attack[5]=0;
     wr16((uintptr_t)attack+2,147);
@@ -2083,6 +2111,7 @@ static void test_native_versus_damage(void){
     mp_partner=saved_pick; mp_life[0]=saved_hp[0]; mp_life[1]=saved_hp[1];
     pc_arena=saved_arena; practice=saved_practice; mp_until=saved_until;
     puts("Windows native Versus fighters score authored melee and standard spell power in both seats. Guard, Cure, special spells, Practice, campaign and non-HP lane controls passed.");
+    puts("The four-HP scripted defender fallback passed for both seats with the melee, spell, and Cure controls.");
 }
 
 static void test_sora_host_aerial_facing(void){

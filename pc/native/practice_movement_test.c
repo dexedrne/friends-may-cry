@@ -886,6 +886,32 @@ int main(void){
         assert(roster[side].bank==R_IDLE && !roster[side].dagger_followup);
     }
     test_guest_combo_resume();
+    const int scripted_defenders[]={MP_RIKU,MP_LARXENE};
+    for(int side=0;side<2;side++){
+        u64 target=side?b:a, source=side?a:b;
+        unsigned char spell[48]={0};
+        assert(roster_load(1-side,0));
+        for(size_t i=0;i<sizeof scripted_defenders/sizeof *scripted_defenders;i++){
+            assert(roster_load(side,scripted_defenders[i]));
+            roster_set(target+0x670,0);roster_set(source+0x670,300);
+            roster_step(side,target,source,'G',2300);
+            spell[4]=1;
+            spell[5]=1;
+            assert(roster_network_hit(side,source,target,(uintptr_t)spell,9)==0);
+            assert(roster[side].blocked && roster[side].guard_until==2301);
+            spell[4]=5;
+            assert(roster_network_hit(side,source,target,(uintptr_t)spell,4)==4);
+            assert(roster[side].hurt_until>2300);
+            roster_step(side,target,source,'G',2350);
+            roster_set(source+0x670,240);
+            assert(roster_network_hit(side,source,target,(uintptr_t)spell,4)==0);
+            roster_step(side,target,source,'.',2400);
+            roster_set(source+0x670,300);
+            roster_step(side,target,source,'V',2401);
+            assert(roster_network_hit(side,source,target,(uintptr_t)spell,4)==0);
+        }
+    }
+    puts("Riku and Larxene Guard matched the standard spell and 240-unit contact rules in both seats.");
     test_roster_attack_after_defense();
     test_roster_attack_after_dash();
     test_larxene_sparring();

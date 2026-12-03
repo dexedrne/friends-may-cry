@@ -38,6 +38,7 @@ Both editions run the shared Windows combat fixtures. The menu, title, and look 
 
 In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits from their attack row’s authored power in either seat. This uses the native Arena scale. For Xion’s middle swing, attack 128 scores 4 HP and attack 147 scores 2 HP when they land.
 Standard offensive spell contacts from these fighters also use the authored-power scale and can exceed the 12 HP melee cap. Cure still uses the engine’s healing amount, up to the Arena HP cap.
+Against Riku or Larxene, damaging special spells and standard spells with no positive authored power use a 4 HP fallback. Their Guard blocks standard spells from stock fighters at range and covers other contacts within 240 units.
 
 With Kairi as the Network Versus guest, press **RT + B / R2 + Circle** while grounded to cast Blizzard. On keyboard, use **Right Ctrl + Enter**. A successful cast spends 12 MP. Use this build on both PCs with the current `pc/net/relay.py` so the guest receives the host’s MP and recharge state.
 
