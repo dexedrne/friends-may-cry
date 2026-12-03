@@ -1,12 +1,13 @@
 import unittest
 from unittest.mock import Mock
 
-from relay import GUEST_SIZE, HOST_SIZE, Relay, serve
+from relay import GUEST_SIZE, HOST_SIZE, MAGIC_SIZE, Relay, serve
 
 
 CODE = b"abc123abc123abc1"
 HOST = b"H1" + CODE + bytes(HOST_SIZE - 18)
 POSE = b"H2" + CODE + bytes(HOST_SIZE + 24 - 18)
+MAGIC = b"H3" + CODE + bytes(MAGIC_SIZE - 18)
 GUEST = b"G1" + CODE + bytes(GUEST_SIZE - 18)
 
 
@@ -48,6 +49,13 @@ class RelayRebindTest(unittest.TestCase):
         self.assertEqual(self.relay.route(POSE, self.host, 11.5), self.guest)
         self.assertIsNone(self.relay.route(HOST, moved_host, 12))
         self.assertEqual(self.relay.route(GUEST, self.guest, 12), self.host)
+
+    def test_magic_snapshot_is_forwarded_only_from_current_host(self):
+        self.assertEqual(self.relay.route(MAGIC, self.host, 11), self.guest)
+        self.assertIsNone(self.relay.route(MAGIC, self.guest, 11))
+        self.assertIsNone(self.relay.route(MAGIC, (self.host[0], 40001), 13))
+        self.assertIsNone(self.relay.route(MAGIC[:-1], self.host, 13))
+        self.assertEqual(self.relay.route(GUEST, self.guest, 13), self.host)
 
     def test_host_silence_expires_the_room_even_with_guest_input(self):
         self.assertEqual(self.relay.route(GUEST, self.guest, 24), self.host)

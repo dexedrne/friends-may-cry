@@ -147,9 +147,9 @@ static void test_guest_keyboard_taps(void){
         if(taps[i].modifier) keys[taps[i].modifier]=-1;
         keys[taps[i].key]=-1;
         arena_keyboard(&input);
-        guest_sample_arena(&queue,input.wButtons,input.bLeftTrigger,input.bRightTrigger);
+        guest_sample_arena(&queue,input.wButtons,input.bLeftTrigger,input.bRightTrigger,0);
         memset(keys,0,sizeof keys);
-        guest_sample_arena(&queue,0,0,0);
+        guest_sample_arena(&queue,0,0,0,0);
         assert(guest_command(&queue,0,'D')==taps[i].command);
         assert(guest_command(&queue,0,'D')=='D');
     }
@@ -163,25 +163,25 @@ static void test_guest_resume_buttons(void){
     for(unsigned i=0;i<sizeof presses/sizeof *presses;i++){
         struct guest_pad queue={0};
         unsigned buttons=presses[i].buttons,lt=presses[i].lt,rt=presses[i].rt;
-        guest_sample_arena(&queue,buttons,lt,rt);
+        guest_sample_arena(&queue,buttons,lt,rt,0);
         guest_suspend_buttons(&queue);
         assert(guest_command(&queue,0,'.')=='.');
-        guest_sample_arena(&queue,buttons,lt,rt);
+        guest_sample_arena(&queue,buttons,lt,rt,0);
         assert(guest_command(&queue,0,'D')=='D');
-        guest_sample_arena(&queue,buttons,0,0);
+        guest_sample_arena(&queue,buttons,0,0,0);
         assert(guest_command(&queue,0,'.')=='.');
-        guest_sample_arena(&queue,0,0,0);
-        guest_sample_arena(&queue,buttons,lt,rt);
-        guest_sample_arena(&queue,0,0,0);
+        guest_sample_arena(&queue,0,0,0,0);
+        guest_sample_arena(&queue,buttons,lt,rt,0);
+        guest_sample_arena(&queue,0,0,0,0);
         assert(guest_command(&queue,0,'.')==presses[i].command);
         assert(guest_command(&queue,0,'.')=='.');
     }
     struct guest_pad queue={0};
     guest_suspend_buttons(&queue);
-    guest_sample_arena(&queue,0x2100,0,0);
-    guest_sample_arena(&queue,0x2000,0,0);
+    guest_sample_arena(&queue,0x2100,0,0,0);
+    guest_sample_arena(&queue,0x2000,0,0,0);
     assert(guest_command(&queue,0,'.')=='.');
-    guest_sample_arena(&queue,0x3000,0,0);
+    guest_sample_arena(&queue,0x3000,0,0,0);
     assert(guest_command(&queue,0,'.')=='J');
     assert(guest_command(&queue,0,'.')=='.');
 }

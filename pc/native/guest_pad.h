@@ -38,12 +38,13 @@ static inline void guest_suspend_buttons(struct guest_pad *pad){
     *pad=(struct guest_pad){.jump_down=1,.attack_down=1,.defense_down=1};
 }
 
-static inline void guest_sample_arena(struct guest_pad *pad,unsigned buttons,unsigned lt,unsigned rt){
+static inline void guest_sample_arena(struct guest_pad *pad,unsigned buttons,unsigned lt,unsigned rt,int blizzard){
     int jump=buttons&0x1000, attack=buttons&0x2000;
     char defense=arena_defense(buttons,rt);
     if(buttons&0x100) guest_sample_shortcut(pad,jump,attack,defense);
     else{
-        guest_sample_buttons(pad,jump,attack?(lt>=128 && !defense?'H':'F'):0);
+        int action=lt>=128 && !defense?'H':blizzard && rt>=128 && !defense?'M':'F';
+        guest_sample_buttons(pad,jump,attack?action:0);
         guest_sample_defense(pad,defense);
     }
 }

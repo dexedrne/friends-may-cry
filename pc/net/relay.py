@@ -5,6 +5,7 @@ import time
 
 PORT = 39751
 HOST_SIZE, GUEST_SIZE = 65, 31
+POSE_SIZE, MAGIC_SIZE = HOST_SIZE + 24, 49
 HEX = b'0123456789abcdef'
 PORT_REBIND_DELAY = 2
 
@@ -43,7 +44,7 @@ class Relay:
                 room.host = address
                 room.host_seen = now
                 return room.guest
-        if role == b'H2' and len(data) == HOST_SIZE + 24 and room and room.host == address:
+        if room and room.host == address and (role, len(data)) in ((b'H2', POSE_SIZE), (b'H3', MAGIC_SIZE)):
             room.host_seen = now
             return room.guest
         if role == b'G1' and len(data) == GUEST_SIZE and room and room.host != address:

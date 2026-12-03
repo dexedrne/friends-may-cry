@@ -26,6 +26,7 @@ static uint32_t host_packet_snapshot;
 static uint32_t guest_snapshot,guest_epoch=1,guest_ack,guest_sent_sequence,dropped_sequence;
 static uint32_t guest_sent_snapshot,dropped_snapshot;
 static int test_guest_client,test_guest_key,test_coop_client,drop_guest_packet;
+static int test_magic_snapshot,test_guest_trigger;
 static char guest_sent;
 int friends_network_mode;
 static unsigned attacks;
@@ -39,9 +40,13 @@ static int axel_jump_fixture;
 static float jump_height;
 static uint16_t room;
 static int host_facing_sampled;
+static int blizzard_available,blizzard_accepted;
+static unsigned blizzard_spent,host_magic_mp;
+static int kairi_guest;
 
 int mp_pc_arena(void){ return !test_coop_client; }
 int mp_pc_sora_guest(void){ return sora; }
+int mp_pc_kairi_guest(void){ return kairi_guest; }
 void mp_update_guest_blade(uintptr_t actor){ assert(actor==(uintptr_t)guest_data); }
 int mp_guest_guard(int press){
     if(press){
@@ -126,7 +131,7 @@ int WINAPI closesocket(SOCKET s){ (void)s; assert(!"unexpected socket close"); r
 HWND WINAPI GetForegroundWindow(void){ return (HWND)1; }
 DWORD WINAPI GetCurrentProcessId(void){ return 1; }
 DWORD WINAPI GetWindowThreadProcessId(HWND hwnd,LPDWORD process){ assert(hwnd==(HWND)1); *process=1; return 1; }
-SHORT WINAPI GetAsyncKeyState(INT key){ return key==test_guest_key?-1:0; }
+SHORT WINAPI GetAsyncKeyState(INT key){ return key==test_guest_key || (test_guest_trigger && key==VK_RCONTROL)?-1:0; }
 HMODULE WINAPI GetModuleHandleW(LPCWSTR library){ assert(library); return 0; }
 FARPROC WINAPI GetProcAddress(HMODULE module,LPCSTR name){ (void)module; (void)name; assert(!"unexpected XInput lookup"); return 0; }
 void WINAPI OutputDebugStringA(LPCSTR message){ assert(message); }
@@ -140,18 +145,27 @@ static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
     assert(link==1 && capacity>=31 && !flags);
     if(test_guest_client){
         if(!guest_snapshot) return SOCKET_ERROR;
-        assert(capacity>=HOST_SNAPSHOT_SIZE);
-        memset(packet,0,HOST_SNAPSHOT_SIZE);
+        int length=test_magic_snapshot?MAGIC_SNAPSHOT_SIZE:HOST_SNAPSHOT_SIZE;
+        assert(capacity>=length);
+        memset(packet,0,length);
         memcpy(packet,invite_header,18);
         packet[0]='H';
         wr32((uintptr_t)(packet+18),htonl(guest_epoch));
         wr32((uintptr_t)(packet+22),htonl(guest_snapshot));
         wr32((uintptr_t)(packet+26),htonl(guest_ack));
         packet[30]=room>>8; packet[31]=room&255; packet[32]=1;
-        wr32((uintptr_t)(packet+45),htonl(360));
-        wr32((uintptr_t)(packet+61),htonl(360));
+        if(test_magic_snapshot){
+            packet[1]='3';
+            wr32((uintptr_t)(packet+MAGIC_SNAPSHOT_FIELDS),htonl(12));
+            wr32((uintptr_t)(packet+MAGIC_SNAPSHOT_FIELDS+4),htonl(100));
+            wr32((uintptr_t)(packet+MAGIC_SNAPSHOT_FIELDS+8),htonl(0x41f00000));
+            wr32((uintptr_t)(packet+MAGIC_SNAPSHOT_FIELDS+12),htonl(0x42a00000));
+        }else{
+            wr32((uintptr_t)(packet+45),htonl(360));
+            wr32((uintptr_t)(packet+61),htonl(360));
+        }
         guest_snapshot=0;
-        return HOST_SNAPSHOT_SIZE;
+        return length;
     }
     if(!*incoming) return SOCKET_ERROR;
     memcpy(packet,invite_header,18);
@@ -170,7 +184,7 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags){
         uint32_t sequence=ntohl(rd32((uintptr_t)packet+22));
         uint32_t snapshot=ntohl(rd32((uintptr_t)packet+26));
         if(drop_guest_packet){
-            assert(packet[30]=='F');
+            assert(packet[30]=='F' || packet[30]=='M');
             dropped_sequence=sequence;
             dropped_snapshot=snapshot;
             drop_guest_packet=0;
@@ -179,7 +193,14 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags){
             guest_sent_sequence=sequence;
             guest_sent_snapshot=snapshot;
         }
-    }else assert(packet[0]=='H');
+    }else{
+        assert(packet[0]=='H');
+        if(packet[1]=='3'){
+            assert(size==MAGIC_SNAPSHOT_SIZE);
+            host_magic_mp=ntohl(rd32((uintptr_t)packet+MAGIC_SNAPSHOT_FIELDS));
+            assert(ntohl(rd32((uintptr_t)packet+MAGIC_SNAPSHOT_FIELDS+4))==100);
+        }
+    }
     return size;
 }
 
@@ -209,6 +230,22 @@ static u64 start_action(u64 script,u64 action,u64 c,u64 d){
     last_action=(const char *)action;
     action_at_attack=jump_action;
     ++attacks;
+    if(blizzard_accepted && !strcmp(last_action,"atk_blizzard")){
+        wr64(field_guest+0x4a8,(uintptr_t)row);
+        wr64(field_guest+0x4b0,1);
+    }
+    return 0;
+}
+static u64 find_blizzard(u64 table,u64 action,u64 c,u64 d){
+    assert(table==1 && !strcmp((const char *)action,"atk_blizzard") && !c && !d);
+    return blizzard_available?(uintptr_t)row:0;
+}
+static u64 spend_blizzard(u64 actor,u64 delta,u64 c,u64 d){
+    assert(actor==field_guest && !c && !d);
+    blizzard_spent=(unsigned)-(int32_t)delta;
+    uintptr_t sheet=(uintptr_t)sheets[1];
+    unsigned mp=rd32(sheet+0x180);
+    wr32(sheet+0x180,mp>blizzard_spent?mp-blizzard_spent:0);
     return 0;
 }
 static void jump(uintptr_t actor,float height){
@@ -243,6 +280,8 @@ unsigned char *rmc_site(unsigned id){
         return zero;
     case 0x4ad270: return (void *)object_row;
     case 0x3cae60: return (void *)start_action;
+    case 0x3ca700: return (void *)find_blizzard;
+    case 0x3d3cf0: return (void *)spend_blizzard;
     case 0x3b6560: return (void *)face;
     case 0x3c8cd0: return (void *)move;
     case 0x3cbc30: return (void *)jump;
@@ -287,6 +326,74 @@ static void test_axel_guest_jump_handoff(void){
     last_attack=host_tick-45;
     input('F');
     assert(attacks==initial_attacks+2 && !strcmp(last_action,"atk_combo_a") && action_at_attack==1);
+}
+
+static void test_kairi_guest_blizzard(void){
+    const unsigned initial=attacks;
+    axel_jump_fixture=test_coop_client=sora=guard=reversal=queued_attack=dash_frames=0;
+    strcpy((char *)row+8,"MP_KAIRI_RTN");
+    wr64(field_guest+0x5c0,(uintptr_t)sheets[1]);
+    wr32(field_guest+0x184,0);
+    wr32(field_guest+0x18c,0);
+    wr64(field_guest+0x4a0,1);
+    wr64(field_guest+0x4a8,0);
+    wr64(field_guest+0x4b0,0);
+    wr32((uintptr_t)sheets[1]+0x180,24);
+    wr32((uintptr_t)sheets[1]+0x184,100);
+    memcpy(host_data+0x670,(float[]){450,0,0},12);
+    memcpy(guest_data+0x670,(float[]){0,0,0},12);
+    last_attack=host_tick-45;
+    blizzard_available=blizzard_accepted=1;
+    kairi_guest=1;
+    input('M');
+    assert(attacks==initial+1 && !strcmp(last_action,"atk_blizzard"));
+    assert(blizzard_spent==12 && rd32((uintptr_t)sheets[1]+0x180)==12 && !dash_frames);
+    wr32(field_guest+0x184,212);
+    input('M');
+    assert(queued_attack);
+    input('G');
+    assert(!queued_attack && !guard);
+    wr32(field_guest+0x184,0);
+    wr32(field_guest+0x18c,0x40);
+    wr64(field_guest+0x4a8,0);
+    wr64(field_guest+0x4b0,0);
+    last_attack=host_tick-45;
+    input('M');
+    assert(attacks==initial+1 && !queued_attack);
+    wr32(field_guest+0x18c,0);
+    blizzard_available=0;
+    input('M');
+    assert(attacks==initial+1 && !queued_attack);
+    blizzard_available=1;
+    blizzard_accepted=0;
+    input('M');
+    assert(attacks==initial+2 && rd32((uintptr_t)sheets[1]+0x180)==12);
+    blizzard_accepted=1;
+    input('M');
+    assert(attacks==initial+3 && blizzard_spent==13 && rd32((uintptr_t)sheets[1]+0x180)==0);
+    last_attack=host_tick-45;
+    input('M');
+    assert(attacks==initial+3 && !queued_attack);
+    test_guest_client=0;
+    wr64(field_guest+0x4a8,0);
+    wr64(field_guest+0x4b0,0);
+    wr32((uintptr_t)sheets[1]+0x180,100);
+    incoming="MM.";
+    repeat_input_sequence_at=incoming+1;
+    host_frame(1,invite_header);
+    assert(!repeat_input_sequence_at && attacks==initial+4 && !queued_attack);
+    host_packet_snapshot=host_tick-61;
+    incoming="M";
+    host_frame(1,invite_header);
+    assert(attacks==initial+4 && !queued_attack);
+    host_packet_snapshot=0;
+    for(int i=0;i<3;i++) host_frame(1,invite_header);
+    assert(host_magic_mp==88);
+    strcpy((char *)row+8,"N_PO010_RTN");
+    kairi_guest=0;
+    wr32((uintptr_t)sheets[1]+0x180,100);
+    input('M');
+    assert(attacks==initial+4 && !queued_attack);
 }
 
 static void expect_roster_input(const char *packets,int key){
@@ -422,6 +529,37 @@ static char guest_frame_at(unsigned now,uint32_t snapshot,int key){
     guest_sent=0;
     coop_guest_frame();
     return guest_sent;
+}
+
+static void test_guest_magic_snapshot(void){
+    const uintptr_t local_sheet=(uintptr_t)sheets[1];
+    unsigned now=host_tick+1000;
+    uint32_t snapshot=100;
+    test_guest_client=1;
+    test_coop_client=0;
+    friends_network_mode=2;
+    kairi_guest=1;
+    test_magic_snapshot=0;
+    test_guest_trigger=1;
+    assert(guest_frame_at(now,snapshot++,0)=='.');
+    assert(guest_frame_at(now+40,0,VK_RETURN)=='F');
+    test_magic_snapshot=1;
+    assert(guest_frame_at(now+80,snapshot++,VK_RETURN)=='.');
+    assert(rd32(local_sheet+0x180)==12 && rd32(local_sheet+0x184)==100);
+    assert(rd32(local_sheet+0x1bc)==0x41f00000 && rd32(local_sheet+0x1c0)==0x42a00000);
+    assert(!rd32((uintptr_t)sheets[0]+0x184));
+    assert(guest_frame_at(now+120,0,0)=='.');
+    drop_guest_packet=1;
+    assert(!guest_frame_at(now+160,0,VK_RETURN));
+    assert(guest_frame_at(now+178,0,0)=='M');
+    assert(guest_sent_sequence==dropped_sequence);
+    test_magic_snapshot=0;
+    ++guest_epoch;
+    assert(guest_frame_at(now+220,snapshot++,0)=='.');
+    assert(guest_frame_at(now+260,0,VK_RETURN)=='F');
+    test_magic_snapshot=1;
+    assert(guest_frame_at(now+520,snapshot++,VK_RETURN)=='.');
+    test_magic_snapshot=test_guest_trigger=kairi_guest=0;
 }
 
 static void test_guest_input_after_snapshot_gap(void){
@@ -661,7 +799,10 @@ int main(void){
     test_relay_defense_clock();
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
+    test_guest_magic_snapshot();
     test_axel_guest_jump_handoff();
+    test_kairi_guest_blizzard();
+    puts("Windows Kairi guest Blizzard used host MP, retried once, and synchronized MP and charge.");
     puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
     puts("Windows Versus recovered a dropped guest Attack and ignored duplicates, acknowledged taps and old-epoch retries.");
     puts("Windows guest defense ticks once per active relay frame and stops during a pause.");

@@ -39,6 +39,8 @@ Both editions run the shared Windows combat fixtures. The menu, title, and look 
 In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits from their attack row’s authored power in either seat. This uses the native Arena scale. For Xion’s middle swing, attack 128 scores 4 HP and attack 147 scores 2 HP when they land.
 Standard offensive spell contacts from these fighters also use the authored-power scale and can exceed the 12 HP melee cap. Cure still uses the engine’s healing amount, up to the Arena HP cap.
 
+With Kairi as the Network Versus guest, press **RT + B / R2 + Circle** while grounded to cast Blizzard. On keyboard, use **Right Ctrl + Enter**. A successful cast spends 12 MP. Use this build on both PCs with the current `pc/net/relay.py` so the guest receives the host’s MP and recharge state.
+
 In a Windows Combo Dummy build from current source, hold **LT** and press **R3** while both fighters are grounded to save their positions and facing. Press **R3** by itself to reset to that mark. Hold **LT** and press **R3** again to clear the mark and return to the chosen start gap on the next reset. Leaving Combo Dummy clears the mark.
 
 For an aerial combo drill, hold **L1** and press **R3** to reset and launch the opponent. The air reset uses your saved positions if you have a mark. Otherwise, it starts the opponent at close range. This shortcut is available when both fighters are from the seven-character Versus roster.

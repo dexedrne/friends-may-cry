@@ -49,7 +49,7 @@ void coop_roster_guest_hit(void){
 }
 
 int mp_pc_active(void),mp_pc_arena(void),mp_pc_pick(void),mp_pc_partner(void),mp_pc_result(void),mp_pc_room(void);
-int mp_pc_lobby_state(void),mp_pc_custom_guest(void),mp_pc_sora_guest(void);
+int mp_pc_lobby_state(void),mp_pc_custom_guest(void),mp_pc_sora_guest(void),mp_pc_kairi_guest(void);
 void mp_pc_roster_input(uintptr_t,uintptr_t,int);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
@@ -73,6 +73,9 @@ static int in_friends_field(uint16_t room){
            !rd64(data_at(0x2ae9fa8)) && !rd32(data_at(0x2a10504));
 }
 
+enum { KAIRI_BLIZZARD_COST=12, KAIRI_BLIZZARD_MOTION=212 };
+static const char guest_blizzard_action[]="atk_blizzard";
+static const unsigned magic_offsets[]={0x180,0x184,0x1bc,0x1c0};
 static unsigned dash_frames,dash_recovery;
 static void advance_dash(void){
     if(dash_frames) --dash_frames;
@@ -80,7 +83,9 @@ static void advance_dash(void){
 }
 static int guest_action_locked(uintptr_t actor){
     unsigned motion=rd32(actor+0x184);
-    return guest_motion_locked(motion,rd64(actor+0x4b0)!=0) ||
+    int active=rd64(actor+0x4b0)!=0;
+    return guest_motion_locked(motion,active) ||
+           (active && motion==KAIRI_BLIZZARD_MOTION && mp_pc_kairi_guest()) ||
            (mp_pc_sora_guest() && sora_guest_strike(motion));
 }
 
@@ -214,7 +219,10 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
     if(key=='V' || key=='G' || key=='J') queued_attack=0;
-    if(arena && network_guest && key=='F' && (!sora || held!='F')) queued_attack=1;
+    if(key=='M'){
+        if(!arena || !network_guest || !mp_pc_kairi_guest() || strcmp(name,"MP_KAIRI_RTN")) return;
+        queued_attack='M';
+    }else if(arena && network_guest && key=='F' && (!sora || held!='F')) queued_attack='F';
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
         if(guest_action_locked(actor)) return;
@@ -269,6 +277,15 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         sora_guest_input(host,actor,network_guest?queued_attack:key=='F');
         return;
     }
+    int blizzard=queued_attack=='M';
+    uintptr_t sheet=0;
+    if(blizzard){
+        sheet=rd64(actor+0x5c0);
+        if(!sheet || (s32)rd32(sheet+0x180)<=0 || duel_airborne(actor)){
+            queued_attack=0;
+            return;
+        }
+    }
     if((!manual_dash && !cpu_aerial && key!='F' && !(network_guest && arena && queued_attack)) ||
        (!manual_dash && host_tick-last_attack<45) || (!sora && !rd64(actor+0x4a0))) return;
     int aerial=arena && (cpu_aerial || duel_airborne(actor));
@@ -276,7 +293,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         float dx,dz;
         if(dash_frames || guest_action_locked(actor)) return;
         queued_attack=0;
-        if((manual_dash || !aerial) && !dash_recovery && guest_dash_motion(actor,host,!manual_dash,&dx,&dz)){
+        if(!blizzard && (manual_dash || !aerial) && !dash_recovery && guest_dash_motion(actor,host,!manual_dash,&dx,&dz)){
             dash_frames=GUEST_DASH_FRAMES;
             dash_recovery=GUEST_DASH_RECOVERY;
             ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
@@ -285,12 +302,22 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         }
     }
     if(manual_dash) return;
+    const char *action=blizzard?guest_blizzard_action:arena?(aerial?"atk_combo_a":"atk_combo_g"):"atk_fire";
+    uintptr_t cast=0;
+    if(blizzard){
+        cast=call4(0x3ca700,rd64(actor+0x4a0),(uintptr_t)action,0,0);
+        if(!cast) return;
+        float from[3],to[3];
+        memcpy(from,(const void *)(actor+0x670),sizeof from);
+        memcpy(to,(const void *)(host+0x670),sizeof to);
+        float dx=to[0]-from[0],dz=to[2]-from[2];
+        if(isfinite(dx) && isfinite(dz) && (dx || dz))
+            ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
+    }
     static _Alignas(16) unsigned char target[32];
     call4(0x3bda50,target,0,0,0);
     call4(0x3bee60,target,host,0,0);
     call4(0x1b8070,actor,1,target,0);
-    const char *action="atk_fire";
-    if(arena) action=aerial?"atk_combo_a":"atk_combo_g";
     unsigned motion=rd32(actor+0x184);
     if(network_guest && aerial && (motion==3 || motion==4) && !strcmp(name,"MP_AXEL_RTN") &&
        call4(0x4ad270,rd32(actor+0xc),0,0,0)==call4(0x409d20,GUEST_JUMP_ACTION,0,0,0)){
@@ -298,6 +325,11 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         call4(0x3b4da0,actor,0,0,0);
     }
     call4(0x3cae60,actor+0x390,action,0,0);
+    if(blizzard){
+        if(rd64(actor+0x4a8)!=cast || !rd64(actor+0x4b0)) return;
+        unsigned mp=rd32(sheet+0x180);
+        call4(0x3d3cf0,actor,(u32)-(KAIRI_BLIZZARD_COST+(mp==KAIRI_BLIZZARD_COST)),0,0);
+    }
     last_attack=host_tick;
 }
 void coop_network_plan(void){
@@ -345,7 +377,7 @@ static void host_frame(SOCKET link,const char *header){
         u32 e=ntohl(rd32((uintptr_t)p+18)),seq=ntohl(rd32((uintptr_t)p+22));
         u32 snapshot_age=host_tick-ntohl(rd32((uintptr_t)p+26));
         if(e!=epoch || seq<=ack || snapshot_age>60 ||
-           !p[30] || !strchr(arena?"WASD.FHJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
+           !p[30] || !strchr(arena?"WASD.FHMJGV?":duel?"WASD.F":"WASD.",p[30])) continue;
         if(duel){
             if(p[30]=='?'){
                 mp_round_clock(now,0);
@@ -425,7 +457,18 @@ static void host_frame(SOCKET link,const char *header){
                 wr32(base+73+8*i,htonl(snapshot_model(actors[i])));
                 wr32(base+77+8*i,htonl(rd32(actors[i]+0x184)));
             }
-            send(link,(char *)p,sizeof p,0);
+            send(link,(char *)p,POSE_SNAPSHOT_SIZE,0);
+            if(mp_pc_kairi_guest() && ack && held!='?' && host_tick-held_tick<=6){
+                uintptr_t sheet=rd64(guest+0x5c0),actions=rd64(guest+0x4a0);
+                unsigned max=rd32(sheet+0x184);
+                if(max && max<=255 && rd32(sheet+0x180)<=max && actions &&
+                   call4(0x3ca700,actions,(uintptr_t)guest_blizzard_action,0,0)){
+                    p[1]='3';
+                    for(unsigned i=0;i<sizeof magic_offsets/sizeof *magic_offsets;i++)
+                        wr32(base+MAGIC_SNAPSHOT_FIELDS+4*i,htonl(rd32(sheet+magic_offsets[i])));
+                    send(link,(char *)p,MAGIC_SNAPSHOT_SIZE,0);
+                }
+            }
         }
     }
 }
@@ -544,7 +587,7 @@ void coop_guest_frame(void) {
     static char command[31] = {'G','1'};
     static char attack_retry[sizeof command];
     static struct guest_pad pad_state;
-    static uint32_t sequence, tick, pose_tick;
+    static uint32_t sequence,tick,pose_tick,magic_tick,magic_epoch;
     /* Snapshots are sent every three host frames. Allow for arrival jitter. */
     enum { GUEST_SNAPSHOT_GRACE_MS=250, GUEST_SEND_MS=33, GUEST_ATTACK_RETRY_MS=15 };
     static ULONGLONG sent, reported, received, attack_sent;
@@ -552,7 +595,7 @@ void coop_guest_frame(void) {
         char ip[16], invite[17];
         pad_state=(struct guest_pad){0};
         attack_sent=0;
-        sequence=tick=pose_tick=0;sent=reported=received=0;initialized = 1;
+        sequence=tick=pose_tick=magic_tick=magic_epoch=0;sent=reported=received=0;initialized = 1;
         if (GetEnvironmentVariableA("KHNMC_COOP_INVITE", invite, sizeof invite) != 16 ||
             strspn(invite, "0123456789abcdef") != 16) return;
         DWORD size = GetEnvironmentVariableA("KHNMC_COOP_RELAY", ip, sizeof ip);
@@ -582,11 +625,31 @@ void coop_guest_frame(void) {
         char p[POSE_SNAPSHOT_SIZE+1];
         int n = recv(link, p, sizeof p, 0);
         if (n == SOCKET_ERROR) break;
+        int magic=n==MAGIC_SNAPSHOT_SIZE && !memcmp(p,"H3",2);
         int pose=n==POSE_SNAPSHOT_SIZE && !memcmp(p,"H2",2);
-        if((!pose && (n!=HOST_SNAPSHOT_SIZE || memcmp(p,"H1",2))) || memcmp(p+2,command+2,16)) continue;
+        if((!magic && !pose && (n!=HOST_SNAPSHOT_SIZE || memcmp(p,"H1",2))) ||
+           memcmp(p+2,command+2,16)) continue;
         uint32_t wire;
         memcpy(&wire,p+22,4);
         uint32_t incoming=ntohl(wire);
+        if(magic){
+            unsigned packet_room=((unsigned char)p[30]<<8)|(unsigned char)p[31];
+            if(snapshot_fresh && !mp_pc_result() && p[32]==1 && mp_pc_kairi_guest() &&
+               packet_room && packet_room==(unsigned)mp_pc_room() && incoming>=tick &&
+               incoming>magic_tick && !memcmp(p+18,command+18,4) && in_friends_field(packet_room)){
+                uint32_t words[4];
+                for(unsigned i=0;i<sizeof words/sizeof *words;i++)
+                    words[i]=ntohl(rd32((uintptr_t)p+MAGIC_SNAPSHOT_FIELDS+4*i));
+                uintptr_t actor=rd64(data_at(0x2a239b0));
+                uintptr_t sheet=live_replica(actor)?rd64(actor+0x5c0):0;
+                if(sheet && snapshot_magic_valid(words)){
+                    for(unsigned i=0;i<sizeof words/sizeof *words;i++) wr32(sheet+magic_offsets[i],words[i]);
+                    magic_tick=incoming;
+                    magic_epoch=ntohl(rd32((uintptr_t)p+18));
+                }
+            }
+            continue;
+        }
         if(pose && snapshot_pose_due(incoming,tick,pose_tick)){
             mirror_pose(p);
             pose_tick=incoming;
@@ -625,7 +688,8 @@ void coop_guest_frame(void) {
     int coop_attack=!arena && focused && ((pad.wButtons&XINPUT_GAMEPAD_A) || GetAsyncKeyState('F')<0);
     int controls_live=focused && field_ready && snapshot_fresh && !mp_pc_result();
     if(controls_live){
-        guest_sample_arena(&pad_state,pad.wButtons,pad.bLeftTrigger,pad.bRightTrigger);
+        int blizzard=magic_tick && mp_pc_kairi_guest() && magic_epoch==ntohl(rd32((uintptr_t)command+18));
+        guest_sample_arena(&pad_state,pad.wButtons,pad.bLeftTrigger,pad.bRightTrigger,blizzard);
     }else guest_suspend_buttons(&pad_state);
     if(attack_sent){
         ULONGLONG age=now-attack_sent;
@@ -654,7 +718,7 @@ void coop_guest_frame(void) {
     if(send(link,command,sizeof command,0)==sizeof command){
         pad_state=after_send;
         attack_sent=0;
-        if(controls_live && command[30]=='F'){
+        if(controls_live && (command[30]=='F' || command[30]=='M')){
             memcpy(attack_retry,command,sizeof command);
             attack_sent=now;
         }

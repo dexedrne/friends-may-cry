@@ -289,9 +289,17 @@ static void mp_sora_guest_bank(uintptr_t row,uintptr_t player){
 }
 int mp_pc_partner(void){return mp_partner;}
 int mp_pc_sora_guest(void){return pc_arena && (mp_joined?mp_local:mp_partner)==MP_SORA;}
+int mp_pc_kairi_guest(void){return pc_arena && !practice && (mp_joined?mp_local:mp_partner)==MP_KAIRI;}
 int mp_pc_custom_guest(void){return pc_arena && (mp_partner==MP_RIKU || mp_partner==MP_LARXENE);}
 static void mp_next_round(void){
     if(practice)practice_reset=1;
+    else{
+        uintptr_t host=rd64(data_at(0x2a11100)),guest=rd64(data_at(0x2a239b0));
+        uintptr_t host_sheet=host?rd64(host+0x5c0):0;
+        uintptr_t guest_sheet=guest && mp_pc_kairi_guest()?rd64(guest+0x5c0):0;
+        if(host_sheet) call4(0x3c20c0,host_sheet,0,0,0);
+        if(guest_sheet) call4(0x3c20c0,guest_sheet,0,0,0);
+    }
 #ifdef _WIN32
     if(!practice) for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
 #endif
