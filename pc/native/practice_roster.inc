@@ -15,6 +15,8 @@ typedef struct {
     unsigned combo;
     int bank,hit,reversing,queued_attack,shared_riku;
     u64 jump_end,step_frame,contact_frame,hurt_until;
+    u64 next_spar_defense,next_spar_punish;
+    unsigned spar_reactions;
     int dagger_followup,blocked,contact_blocked;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
@@ -138,34 +140,39 @@ static int roster_input_key(XINPUT_GAMEPAD pad,struct roster_input *input,int fo
     pad.wButtons=practice_reset_buttons(pad.wButtons,0,&input->blocked);
     return practice_key(pad,&input->square,&input->face_held);
 }
-int practice_player_windup(u64 actor){
+static int practice_player_attack_phase(u64 actor,int recovery){
     float phase=roster_float(actor+0x19c);
     unsigned motion=rd32(actor+0x184);
     if(roster_picks[0]==MP_SORA){
-        int cue=sora_strike_phase(motion,phase,0);
+        int cue=sora_strike_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
     if(roster_picks[0]==MP_KAIRI && look_kairi_full_combo_owned(rd64(actor+0x160))){
-        int cue=kairi_combo_phase(motion,phase,0);
+        int cue=kairi_combo_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
     if(roster_picks[0]==1 && look_xion_combo_bound(actor)){
-        int cue=xion_combo_phase(motion,phase,0);
+        int cue=xion_combo_phase(motion,phase,recovery);
         if(cue>=0) return cue;
     }
     if(motion==604 && roster_picks[0]==2 && look_axel_motion_owned(rd64(actor+0x160)))
-        return arena_chakram_phase(0,phase,0);
+        return arena_chakram_phase(0,phase,recovery);
     if(mp_is_boss(roster_picks[0])){
         RFighter *f=&roster[0];
         if(f->actor!=actor || f->hit || f->contact_blocked || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;
-        int windup=0;
+        int windup=0,last_contact=-1;
         for(unsigned i=0;i<f->count;i++){
             RContact *r=&f->rows[i];
             if(r->bank!=f->bank) continue;
+            if(recovery){
+                if(r->end<r->begin) return 0;
+                if(r->end>last_contact) last_contact=r->end;
+                continue;
+            }
             if(phase>=r->begin && (r->end<r->begin || phase<=r->end)) return 0;
             if(phase>=r->begin-5 && phase<r->begin) windup=1;
         }
-        return windup;
+        return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
     unsigned reaction;
     if(motion==724 || motion==728) reaction=motion==724?12:8;
@@ -174,15 +181,17 @@ int practice_player_windup(u64 actor){
         if(motion==620){
             switch(roster_picks[0]){
             case 0: case 2: reaction=21; break;
-            case 1: return phase>=6 && phase<10;
+            case 1: return recovery ? phase>20 && phase<=32 : phase>=6 && phase<10;
             case MP_KAIRI: reaction=25; break;
             default: reaction=16; break;
             }
         }
         if(motion==612 && roster_picks[0]==MP_KAIRI) reaction=20;
     }else return 0;
-    return phase>=reaction && phase<reaction+6;
+    return recovery ? phase>=reaction+10 && phase<reaction+22 : phase>=reaction && phase<reaction+6;
 }
+int practice_player_windup(u64 actor){return practice_player_attack_phase(actor,0);}
+int practice_player_recovery(u64 actor){return practice_player_attack_phase(actor,1);}
 static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
     ((void (*)(u64,float))rmc_site(0x3b6560))(a,yaw);
@@ -327,7 +336,13 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(!mp_is_boss(roster_picks[side]))return;
     RFighter *f=&roster[side];
     int new_actor=f->actor!=actor;
-    if(new_actor){f->actor=actor;f->contact_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;}
+    if(new_actor){
+        f->actor=actor;f->contact_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;
+        f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;
+        f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;
+        f->next_spar_defense=f->next_spar_punish=0;
+        f->spar_reactions=0;
+    }
     if((f->shared_riku || roster_picks[side]==MP_LARXENE) && (f->bank<0 || f->bank>=3)) f->combo=0;
     f->move_x=f->move_z=0;
     f->step_frame=frame;
@@ -456,14 +471,29 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
     float x=roster_float(host+0x670)-roster_float(cpu+0x670);
     float y=roster_float(host+0x674)-roster_float(cpu+0x674);
     float z=roster_float(host+0x678)-roster_float(cpu+0x678);
-    if(level==3 && f->bank==R_GUARD && f->blocked && frame==f->until &&
+    if(level>=PRACTICE_HARD && f->bank==R_GUARD && f->blocked && frame==f->until &&
        hypotf(x,z)<=165 && fabsf(y)<=110) return 'F';
     if(f->shared_riku && f->bank==R_JUMP && frame<f->jump_end) return 'F';
     if(level>1 && f->bank>=0 && f->bank<2 && f->hit && frame-f->contact_frame<=18) return 'F';
     if(frame<f->until) return '.';
     int reversal_ready=frame>=f->next_reversal;
-    if(level==3 && reversal_ready && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host))
+    if(level==PRACTICE_HARD && reversal_ready && hypotf(x,z)<180 && fabsf(y)<110 && practice_player_windup(host))
         return frame>=f->next_guard?'G':'V';
+    if(level>=PRACTICE_EXPERT && !f->hurt_until && !f->jump_end){
+        float distance=hypotf(x,z);
+        if(reversal_ready && frame>=f->next_spar_defense && distance<230 && fabsf(y)<=185 &&
+           practice_player_windup(host)){
+            int reversal=(f->spar_reactions++&1) || frame<f->next_guard;
+            f->next_spar_defense=frame+(level==PRACTICE_MASTER?
+                (reversal?ARENA_REVERSAL_REARM:ARENA_GUARD_REARM):26);
+            return reversal?'V':'G';
+        }
+        if(frame>=f->next_spar_punish && frame>=f->dash_until &&
+           practice_cpu_can_punish(level,distance,y) && practice_player_recovery(host)){
+            f->next_spar_punish=frame+36;
+            return 'F';
+        }
+    }
     unsigned elapsed=f->contact_frame?(frame>=f->contact_frame?(unsigned)(frame-f->contact_frame):0):120;
     if(f->shared_riku && elapsed>=practice_cpu_recovery(level) &&
        y< -45 && y>= -145 && hypotf(x,z)<150) return 'J';

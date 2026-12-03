@@ -809,7 +809,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
     if(mp_outcome || (!practice && round_paused_at)) return 0;
     if(mp_pc_guard_recoiling(1-i)) return 0;
-    int companion_defends=!practice || (mp.level==3 && !mp_is_boss(mp.cpu));
+    int companion_defends=!practice || (mp.level>=PRACTICE_HARD && !mp_is_boss(mp.cpu));
     unsigned *guard=NULL;
     unsigned reversal=0;
     if(i==1 && companion_defends){
@@ -851,6 +851,10 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
                  roster_blocks(&roster[i]));
     if(blocked && (roster_contact || (scripted_versus && !reversal)))
         roster_block_contact(&roster[1-i]);
+    if(blocked && practice && i==1 && mp.level>=PRACTICE_EXPERT && !mp_is_boss(mp.cpu)){
+        void practice_note_companion_counter(void);
+        practice_note_companion_counter();
+    }
 #endif
     if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;

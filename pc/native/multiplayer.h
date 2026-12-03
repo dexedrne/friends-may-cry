@@ -2,6 +2,7 @@
 #pragma once
 #include <math.h>
 #include "arena_defense.h"
+#include "guest_dash.h"
 #include <stdio.h>
 #include <string.h>
 enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE, MP_CRITICAL };
@@ -57,6 +58,9 @@ static int mp_max_hp(void){return mp_hp[mp.hp]/(mp.critical && !mp.coop?2:1);}
 static unsigned mp_riku_ready;
 static unsigned mp_riku_practice_ready[2];
 static int mp_riku_shared_profile;
+static int mp_advanced_cpu(void){
+    return !mp_is_boss(mp.cpu) || mp.cpu==MP_LARXENE || (mp.cpu==MP_RIKU && mp_riku_shared_profile);
+}
 static int mp_larxene_ready;
 static int mp_larxene_versus_ready(void){return mp_larxene_ready && !mp.coop;}
 static unsigned mp_riku_look_bit(int look){return look>=0 && look<RIKU_LOOKS?1u<<look:0;}
@@ -237,7 +241,7 @@ static void mp_label(int row,char *s,size_t n){
         break;
     case MP_OPTIONS:
         if(row==0){
-            const char *label=mp.level?((const char *[]){"","Easy","Normal","Hard"})[mp.level]:
+            const char *label=mp.level?((const char *[]){"","Easy","Normal","Hard","Expert","Master"})[mp.level]:
                 ((const char *[]){"Combo Dummy","Dummy Guard","Dummy Reversal","Dummy Mixed","Recovery Guard"})[mp.dummy_response];
             snprintf(s,n,"CPU  %s",label);
         }
@@ -329,6 +333,7 @@ static enum mp_action mp_select(int row){
     case MP_PRACTICE:
         if(row==2) mp.arena=(mp.arena+1)%PRACTICE_ARENAS;
         if(row==3){
+            if(mp.level>PRACTICE_HARD && !mp_advanced_cpu()) mp.level=PRACTICE_HARD;
             for(int i=0;i<riku_appearance_rows();i++){
                 int side=riku_appearance_side(i);
                 if(!mp_riku_practice_look_ready(side) && mp_riku_practice_ready[side]){
@@ -351,7 +356,8 @@ static enum mp_action mp_select(int row){
             if(!mp.level && mp.dummy_response<DUMMY_RECOVERY_GUARD) ++mp.dummy_response;
             else{
                 mp.dummy_response=DUMMY_PASSIVE;
-                mp.level=(mp.level+1)%4;
+                int last=mp_advanced_cpu()?PRACTICE_MASTER:PRACTICE_HARD;
+                mp.level=mp.level>=last?0:mp.level+1;
             }
         }
         if(row==1) mp.unlimited=(mp.unlimited+1)%8;

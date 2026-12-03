@@ -154,6 +154,8 @@ static uintptr_t duel_actor,duel_sheet;
 static u32 original_team,last_attack;
 static int queued_attack;
 static int sora_guest_repeated_opener;
+static unsigned practice_counter_frame;
+static int practice_counter_pending;
 enum { GUEST_JUMP_ACTION=0x14 };
 
 static void release_duel(void){
@@ -543,14 +545,23 @@ int coop_menu_start(const char *invite,int guest,int coop){
 /* Development controller. Open the UDP socket on the first game frame. */
 int practice_live(uintptr_t actor){return live_replica(actor);}
 int practice_player_windup(u64 actor);
+int practice_player_recovery(u64 actor);
+void practice_note_companion_counter(void){
+    if(practice_counter_pending) return;
+    practice_counter_pending=1;
+    practice_counter_frame=host_tick;
+}
 void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
-    static unsigned last_defense;
+    static unsigned last_defense,defense_delay,last_punish;
     static char defense;
     if(reset || driven_actor!=guest || !level){
         queued_attack=0;
         sora_guest_repeated_opener=0;
         dash_frames=dash_recovery=0;
         last_defense=host_tick-26;
+        defense_delay=26;
+        last_punish=host_tick-36;
+        practice_counter_pending=0;
         defense='G';
     }
     else advance_dash();
@@ -558,15 +569,31 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     float player[3],cpu[3];
     memcpy(player,(void *)(host+0x670),sizeof player);
     memcpy(cpu,(void *)(guest+0x670),sizeof cpu);
-    float x=player[0]-cpu[0],z=player[2]-cpu[2];
+    float x=player[0]-cpu[0],y=player[1]-cpu[1],z=player[2]-cpu[2];
+    float distance=hypotf(x,z);
     unsigned elapsed=duel_actor==guest?host_tick+1-last_attack:120;
     int dash_ready=!dash_recovery && mp_guest_reversal_ready();
-    char key=practice_cpu_input(level,x,player[1]-cpu[1],z,elapsed,dash_ready);
-    if(level==3 && host_tick-last_defense>=26 && hypotf(x,z)<230.f &&
-       fabsf(player[1]-cpu[1])<=185.f && !guest_action_locked(guest) &&
+    char key=practice_cpu_input(level,x,y,z,elapsed,dash_ready);
+    int punish=0;
+    if(host_tick-practice_counter_frame>=36) practice_counter_pending=0;
+    int counter_ready=level>=PRACTICE_EXPERT && practice_counter_pending && fabsf(y)<=110.f &&
+        distance<=(level==PRACTICE_MASTER?135.f:165.f) && !dash_frames &&
+        !mp_guest_guard(0) && !mp_guest_reversal(0) && !guest_action_locked(guest) && !duel_airborne(guest);
+    unsigned delay=level==PRACTICE_MASTER?defense_delay:26;
+    if(level>=PRACTICE_HARD && (!counter_ready || level==PRACTICE_MASTER) &&
+       host_tick-last_defense>=delay && distance<230.f &&
+       fabsf(y)<=185.f && !guest_action_locked(guest) &&
        !duel_airborne(guest) && practice_player_windup(host)) key=defense;
+    else if(counter_ready){
+        last_attack=host_tick-45;
+        key='F';
+    }
     else if(dash_frames || (key=='H' && duel_airborne(guest))) key='.';
-    else if(practice_cpu_aerial(level,x,player[1]-cpu[1],z,elapsed)) key='J';
+    else if(elapsed>=45 && host_tick-last_punish>=36 && practice_cpu_can_punish(level,distance,y) &&
+            !duel_airborne(guest) && practice_player_recovery(host)){
+        key='F';
+        punish=1;
+    }else if(practice_cpu_aerial(level,x,y,z,elapsed)) key='J';
     int sora=mp_pc_sora_guest();
     if(sora && level && key!='G' && key!='V'){
         unsigned motion=rd32(guest+0x184);
@@ -588,8 +615,13 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     driven_actor=guest;driven_room=rd16(data_at(0x717008));held=key;held_tick=++host_tick;
     if(level) mp_update_guest_blade(guest);
     duel_input(host,guest,key,0);
+    if(duel_actor==guest && last_attack==host_tick){
+        if(punish) last_punish=host_tick;
+        if(counter_ready && key=='F') practice_counter_pending=0;
+    }
     if((key=='G' && mp_guest_guard(0)) || (key=='V' && mp_guest_reversal(0))){
         last_defense=host_tick;
+        if(level==PRACTICE_MASTER) defense_delay=key=='G'?ARENA_GUARD_REARM:ARENA_REVERSAL_REARM;
         defense=key=='G'?'V':'G';
     }
 }

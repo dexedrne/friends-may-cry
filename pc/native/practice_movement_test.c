@@ -657,6 +657,51 @@ static void test_sparring_whiff_recovery(void){
     assert(roster_load(1,0));
 }
 
+static void test_advanced_sparring(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
+    assert(roster_load(0,2));
+    const int fighters[]={MP_RIKU,MP_LARXENE};
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+        assert(roster_load(1,fighters[i]));
+        roster_set(host+0x670,220);
+        wr32(host+0x184,620);
+        roster_set(host+0x19c,21);
+        assert(roster_spar_input(PRACTICE_HARD,cpu,host,1000)=='D');
+        assert(roster_spar_input(PRACTICE_EXPERT,cpu,host,1000)=='G');
+        assert(roster_spar_input(PRACTICE_EXPERT,cpu,host,1025)=='D');
+        assert(roster_spar_input(PRACTICE_EXPERT,cpu,host,1026)=='V');
+
+        RFighter *f=&roster[1];
+        f->contact_frame=1100;
+        roster_set(host+0x670,135);
+        roster_set(host+0x19c,30);
+        assert(!practice_player_recovery(host));
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,1130)=='.');
+        roster_set(host+0x19c,31);
+        assert(practice_player_recovery(host));
+        assert(roster_spar_input(PRACTICE_EXPERT,cpu,host,1131)=='.');
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,1131)=='F');
+        assert(roster_spar_input(PRACTICE_MASTER,cpu,host,1132)=='.');
+        roster_set(host+0x19c,43);
+        assert(!practice_player_recovery(host));
+    }
+    assert(roster_load(1,0));
+    const int recovery_cues[][3]={{2,604,50},{MP_KAIRI,612,57},{1,612,47},{MP_SORA,776,124}};
+    for(unsigned i=0;i<sizeof recovery_cues/sizeof *recovery_cues;i++){
+        assert(roster_load(0,recovery_cues[i][0]));
+        wr32(host+0x184,recovery_cues[i][1]);
+        wr64(host+0x160,recovery_cues[i][0]==MP_KAIRI?0x4321:0x1234);
+        wr64(host+0x158,0x5678);
+        int end=recovery_cues[i][2];
+        for(int phase=end;phase<=end+13;phase++){
+            roster_set(host+0x19c,phase);
+            assert(practice_player_recovery(host)==(phase>end && phase<=end+12));
+        }
+    }
+    puts("Expert alternated defenses at native range. Master took the Axel recovery opening.");
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -1018,6 +1063,7 @@ int main(void){
     test_larxene_sparring();
     test_sparring_whiff_recovery();
     test_sparring_reversal_recovery();
+    test_advanced_sparring();
     network_roster=0;
     practice=1;
     assert(roster_load(0,2));

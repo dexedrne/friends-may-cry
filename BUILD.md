@@ -53,6 +53,8 @@ In Windows Combo Dummy, cycle **CPU** in **Options / Start** to **Dummy Guard**.
 
 **Dummy Reversal** sidesteps the first follow-up after recovery and avoids hits for 12 frames. **Dummy Mixed** uses Guard and Reversal once each per pair of attempts. **Recovery Guard** opens its block window as soon as the dummy recovers. Its first block also covers other contacts on the same frame.
 
+Windows Practice offers **Expert** and **Master** on the CPU row for Roxas, Xion, Axel, Kairi, Sora, Larxene, and Riku with the shared profile. Expert alternates Guard and Reversal against approaching attacks. Stock companions can counter after a successful defense. Master closes to a shorter range and can act sooner when an opponent’s strike enters recovery. Encounters that use the stock boss AI offer Easy, Normal, and Hard.
+
 In Windows Practice, Riku and Larxene guard standard spells at range and other contacts within 240 units.
 
 On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.

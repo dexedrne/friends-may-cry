@@ -44,6 +44,7 @@ static int blizzard_available,blizzard_accepted;
 static unsigned blizzard_spent,host_magic_mp;
 static int kairi_guest;
 static int guard_recoiling;
+static int player_recovery_cue;
 
 int mp_pc_arena(void){ return !test_coop_client; }
 int mp_pc_guard_recoiling(int side){ assert(side==1); return guard_recoiling; }
@@ -61,6 +62,7 @@ int mp_guest_reversal(int press){ if(press) reversal=1; return reversal; }
 int mp_guest_reversal_ready(void){ return !reversal_rearming; }
 void mp_guest_guard_tick(void){ ++defense_ticks; }
 int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
+int practice_player_recovery(u64 actor){ assert(actor==(uintptr_t)host_data); return player_recovery_cue; }
 int practice_dummy_released(void){ return 0; }
 int practice_horizontal(u64 actor,u64 delta){ (void)actor; (void)delta; return 0; }
 int mp_pc_defense_delta(uintptr_t actor,uintptr_t delta){ (void)actor; (void)delta; return 0; }
@@ -861,6 +863,25 @@ int main(void){
     last_attack=host_tick-120;
     practice_companion(host,guest,3,1);
     assert(held=='J' && attacks==7 && !strcmp(last_action,"atk_combo_a") && !dash_frames);
+    memcpy(host_data+0x674,(float[]){0.f},sizeof(float));
+    wr32(guest+0x184,0);
+    wr32(guest+0x18c,0);
+    wr64(guest+0x4b0,0);
+    last_attack=host_tick-45;
+    player_recovery_cue=1;
+    practice_companion(host,guest,PRACTICE_EXPERT,1);
+    assert(held=='.' && attacks==7);
+    practice_companion(host,guest,PRACTICE_MASTER,1);
+    assert(held=='F' && attacks==8 && !strcmp(last_action,"atk_combo_g"));
+    player_recovery_cue=0;
+    wr64(guest+0x4b0,0);
+    guard=1;
+    practice_note_companion_counter();
+    practice_companion(host,guest,PRACTICE_EXPERT,0);
+    assert(attacks==8 && practice_counter_pending);
+    guard=0;
+    practice_companion(host,guest,PRACTICE_EXPERT,0);
+    assert(attacks==9 && !practice_counter_pending);
     test_relay_defense_clock();
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
