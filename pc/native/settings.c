@@ -746,7 +746,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         mp_note_guard_recoil(1-i);
 #ifdef _WIN32
     if(!blocked && damage>0 && (i?profiled_cpu:custom_player))
-        blocked=roster_blocks(&roster[i]) || roster[i].bank==R_DODGE;
+        blocked=roster[i].bank==R_DODGE ||
+                (arena_guard_reaches(attacker,actors[i],!roster_contact && arena_standard_spell(attack)) &&
+                 roster_blocks(&roster[i]));
     if(blocked && (roster_contact || (scripted_versus && !reversal)))
         roster_block_contact(&roster[1-i]);
 #endif
