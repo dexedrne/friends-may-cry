@@ -93,6 +93,7 @@ int mp_pc_guard_recoiling(int side){
 }
 static void mp_note_guard_recoil(int side){guard_recoil_until[side]=combat_tick+ARENA_GUARD_RECOIL;}
 int rmc_practice_active(void){return practice;}
+int rmc_legacy_practice_damage(void){return practice && mp.level<PRACTICE_EXPERT;}
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
 static const float station_plaza_starts[2][3]={{-1500,-12,100},{-300,-12,100}};
@@ -768,7 +769,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
     if(gauntlet_stage && !mp_departure && !mp_until && damage>0) return 0;
-    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && (damage<0 || (mp_joined && !damage)))) return damage;
+    int duel_damage=!rmc_legacy_practice_damage();
+    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) ||
+       (duel_damage && (damage<0 || (mp_joined && !damage)))) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if(!mp_joined && actors[0] && attacker!=actors[0] && victim!=rd64(actors[0]+0x5c0) &&
        player_weapon_hit(actors[0],attacker)) attacker=actors[0];
@@ -846,11 +849,15 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(blocked && !practice && !reversal && arena_guard_reaches(attacker,actors[i],0))
         mp_note_guard_recoil(1-i);
 #ifdef _WIN32
-    if(!blocked && damage>0 && (i?profiled_cpu:custom_player))
-        blocked=roster[i].bank==R_DODGE ||
+    int scripted_defender=i?profiled_cpu:custom_player;
+    int scripted_evade=scripted_defender && roster[i].bank==R_DODGE;
+    if(!blocked && damage>0 && scripted_defender)
+        blocked=scripted_evade ||
                 (arena_guard_reaches(attacker,actors[i],!roster_contact && arena_standard_spell(attack)) &&
                  roster_blocks(&roster[i]));
-    if(blocked && (roster_contact || (scripted_versus && !reversal)))
+    /* Duel Reversal avoids the contact without spending the scripted attack. */
+    if(blocked && ((roster_contact && (!duel_damage || (!reversal && !scripted_evade))) ||
+                   (scripted_versus && !reversal)))
         roster_block_contact(&roster[1-i]);
     if(blocked && practice && i==1 && mp.level>=PRACTICE_EXPERT && !mp_is_boss(mp.cpu)){
         void practice_note_companion_counter(void);
@@ -863,12 +870,12 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(damage>0){
         int melee=attack && rd8(attack+5)==0;
         int standard_spell=arena_standard_spell(attack);
-        int stock_versus=!practice && ((unsigned)fighter<3 || fighter==MP_KAIRI || fighter==MP_SORA);
+        int stock_duelist=duel_damage && ((unsigned)fighter<3 || fighter==MP_KAIRI || fighter==MP_SORA);
         int power=melee || standard_spell?(s16)rd16(attack+6):0;
-        int defender=i?mp_partner:mp.fighter;
-        if(stock_versus && power<=0 && (defender==MP_RIKU || defender==MP_LARXENE)) damage=4;
-        if((stock_versus && (melee || standard_spell)) || (practice && fighter==MP_SORA && melee))
-            damage=arena_contact_damage(power,damage,!practice && melee);
+        int defender=i?(practice?mp.cpu:mp_partner):mp.fighter;
+        if(stock_duelist && power<=0 && (defender==MP_RIKU || defender==MP_LARXENE)) damage=4;
+        if((stock_duelist && (melee || standard_spell)) || (practice && fighter==MP_SORA && melee))
+            damage=arena_contact_damage(power,damage,duel_damage && melee);
     }
     int once_more=!practice && mp.critical && (mp_life[i]>1 || mp_once_more_active(i,actors[i]));
 #ifdef _WIN32

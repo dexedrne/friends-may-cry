@@ -55,6 +55,8 @@ In Windows Combo Dummy, cycle **CPU** in **Options / Start** to **Dummy Guard**.
 
 Windows Practice offers **Expert** and **Master** on the CPU row for Roxas, Xion, Axel, Kairi, Sora, Larxene, and Riku with the shared profile. Expert alternates Guard and Reversal against approaching attacks. Stock companions can counter after a successful defense. Master closes to a shorter range and can act sooner when an opponent’s strike, missed Guard, or missed Reversal enters recovery. Encounters that use the stock boss AI offer Easy, Normal, and Hard.
 
+Expert and Master use Arena damage for both fighters. Authored stock melee damage caps at 12 HP. Standard offensive spells use authored power without the melee cap. Riku and Larxene use their scripted contact scores. A valid scripted melee hit can score when ordinary Attack and Defense calculate zero. Immunity and zero-damage settings still suppress the hit.
+
 In Windows Practice, Riku and Larxene guard standard spells at range and other contacts within 240 units.
 
 On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.

@@ -145,8 +145,8 @@ u32 rmc_damage_body(u64 victim, u64 packet, u64 attack, s32 lane, s32 home) {
     }
 done:
 #ifdef _WIN32
-    /* A scripted Versus hit can use its authored score when ordinary stats yield zero. */
-    if(result || zero_from_stats || rmc_practice_active())
+    /* Scripted duel hits can use authored damage when ordinary stats yield zero. */
+    if(result || zero_from_stats || rmc_legacy_practice_damage())
         result=mp_pc_hit(attacker,victim,attack,result,lane);
 #else
     (void)zero_from_stats;

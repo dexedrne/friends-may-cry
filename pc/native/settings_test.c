@@ -2450,7 +2450,46 @@ static void test_versus_close_guard_recoil(void){
     puts("Close Guard prevented new contacts for 12 active Versus frames in both seats, including a relay pause.");
 }
 
+static void test_advanced_practice_damage(void){
+    unsigned char body[2][0xe00]={{0}},attack[48]={0};
+    unsigned sheets[2][2]={{360,360},{360,360}};
+    uintptr_t actors[]={(uintptr_t)body[0],(uintptr_t)body[1]};
+    uintptr_t gauges[]={(uintptr_t)sheets[0],(uintptr_t)sheets[1]};
+    typeof(mp) previous=mp;
+    for(int i=0;i<2;i++) wr64(actors[i]+0x5c0,gauges[i]);
+    arena_host=actors[0]; arena_partner=practice_cpu=actors[1];
+    pc_arena=practice=1;
+    mp=(typeof(mp)){.fighter=1,.cpu=2,.level=PRACTICE_EXPERT};
+    mp_pc_round(1000);
+    for(int level=PRACTICE_EXPERT;level<=PRACTICE_MASTER;level++){
+        mp.level=level;
+        for(int side=0;side<2;side++){
+            int other=1-side, hp=mp_life[other];
+            attack[5]=0;
+            wr16((uintptr_t)attack+6,60);
+            assert(mp_pc_hit(actors[side],gauges[other],(uintptr_t)attack,21,0)==4);
+            assert(mp_life[other]==hp-4);
+            assert(!mp_pc_hit(actors[side],gauges[other],(uintptr_t)attack,0,0));
+            wr16((uintptr_t)attack+6,300);
+            assert(mp_pc_hit(actors[side],gauges[other],(uintptr_t)attack,30,0)==12);
+            attack[5]=1;
+            assert(mp_pc_hit(actors[side],gauges[other],(uintptr_t)attack,30,0)==18);
+            assert(mp_pc_hit(actors[side],gauges[other],(uintptr_t)attack,30,1)==30);
+            assert(mp_life[other]==hp-34);
+        }
+    }
+    mp.level=PRACTICE_HARD;
+    attack[5]=0;
+    wr16((uintptr_t)attack+6,60);
+    assert(mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,21,0)==21);
+    mp=previous;
+    mp_next_round();
+    arena_host=arena_partner=practice_cpu=pc_arena=practice=0;
+    puts("Advanced Practice used shared Arena damage in both directions and kept the legacy Hard score.");
+}
+
 int main(void) {
+    test_advanced_practice_damage();
     test_combo_dummy_guard_response();
     test_combo_dummy_reversal_response();
     test_versus_close_guard_recoil();
