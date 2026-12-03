@@ -9,6 +9,9 @@ DEFENSE_EVENTS = {"guard": "guard blocked", "reversal": "reversal avoided hit"}
 HOST_START = r"^arena round 1 started frame=(\d+)$"
 HOST_RESULT = r"^arena round 1 finished result=(\d) hp=(\d+),(\d+) score=(\d),(\d) frame=(\d+)$"
 GUEST_START = r"^arena guest round ready hp=(\d+),(\d+)$"
+GUEST_RESULT = r"^arena guest result=(\d) round=1 hp=(\d+),(\d+) score=(\d),(\d) host_tick=(\d+)$"
+HOST_RESULT_PREFIX = r"^arena round \d+ finished "
+GUEST_RESULT_PREFIX = r"^arena guest result="
 
 
 def verify_matchup(host, guest, fighters):
@@ -53,9 +56,13 @@ def verify_guest_stick(round_log):
 def verify(host, guest, require_exchange=False, round_seconds=120, hp_preset=360, critical=False,
            require_defense=(), require_reconnect=False, require_guest_stick=False):
     start = re.search(HOST_START, host, re.M)
-    end = re.search(HOST_RESULT, host, re.M)
     ready = re.search(GUEST_START, guest, re.M)
-    received = re.search(r"^arena guest result=(\d) round=1 hp=(\d+),(\d+) score=(\d),(\d) host_tick=(\d+)$", guest, re.M)
+    host_count = len(re.findall(HOST_RESULT_PREFIX, host, re.M))
+    guest_count = len(re.findall(GUEST_RESULT_PREFIX, guest, re.M))
+    if host_count != 1 or guest_count != 1:
+        raise ValueError(f"expected one final result per seat, got {host_count} host and {guest_count} guest")
+    end = re.search(HOST_RESULT, host, re.M)
+    received = re.search(GUEST_RESULT, guest, re.M)
     opening_hp = hp_preset // 2 if critical else hp_preset
     if not (start and end and start.end() < end.start() and ready and received and ready.end() < received.start()):
         raise ValueError("missing round start, opening guest HP, or final result")
@@ -132,6 +139,10 @@ def verify_rematches(host, guest, rematches, **rules):
     if len(host_matches) != count or len(guest_matches) != count:
         raise ValueError(f"expected {count} match starts on each seat, got {len(host_matches)} host "
                          f"and {len(guest_matches)} guest")
+    host_results = len(re.findall(HOST_RESULT_PREFIX, host, re.M))
+    guest_results = len(re.findall(GUEST_RESULT_PREFIX, guest, re.M))
+    if host_results != count or guest_results != count:
+        raise ValueError(f"expected {count} final results per seat, got {host_results} host and {guest_results} guest")
     for index, (host_match, guest_match) in enumerate(zip(host_matches, guest_matches), 1):
         try:
             result, guest_tick = verify(host_match, guest_match, **rules)
