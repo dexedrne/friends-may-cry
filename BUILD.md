@@ -112,7 +112,7 @@ The [Kairi Light Dash replay](verification/kairi-dash-approach.route) starts 520
 
 After the opener connects, the replay taps B twice more. The opener’s shorter push keeps the dummy in range for motion 612 (4 damage) and finisher 620 (12 damage). Combo Dummy records one three-hit string for 22 damage, leaving Roxas at 338/360 HP before the refill. Check the replay log with `python verification/check_kairi_ground_chain.py /path/to/replay.log`.
 
-The [campaign replay](verification/kairi-campaign-ground.route) starts with an initialized test profile and selects Cycle from Axel’s SWITCH menu. Run both replays with `KHNMC_ROUTE_TRACE=2`, then pass `--contact-trace --campaign /path/to/campaign.log` to the checker. It checks all three attack rows and their knockback on the same dummy and matches the campaign’s first contact to the dummy’s opener. The Hollow Bastion replay can continue into aerial attacks after that opener.
+The [campaign ground-chain replay](verification/kairi-campaign-ground-chain.route) selects Cycle from Axel’s SWITCH menu and approaches the Hollow Bastion fight from the right. Run it and the Light Dash replay in separate test profiles with `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_kairi_ground_chain.py DUMMY_LOG --campaign CAMPAIGN_LOG --campaign-chain` to check that motions 604, 612 and 620 use the same attack IDs and knockback on one target in each mode. The original [campaign opener replay](verification/kairi-campaign-ground.route) can continue into aerial attacks. Check it with `--contact-trace --campaign CAMPAIGN_LOG`.
 
 ## Riku’s ground combo
 
