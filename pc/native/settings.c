@@ -517,6 +517,7 @@ void mp_round_clock(unsigned long long now,int ready){
         if(mp_until){
             if(!practice) roster_pause_network(&network_host_input);
             else if(!gauntlet_stage){
+                practice_defense_clear();
                 practice_reset_held=1;
                 if(mp_is_boss(mp.fighter)) roster_suspend_input(&practice_input);
             }
@@ -855,6 +856,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         void practice_note_companion_counter(void);
         practice_note_companion_counter();
     }
+    if(blocked && practice && i==0 && mp.level==PRACTICE_MASTER) practice_defense_clear();
 #endif
     if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
@@ -876,6 +878,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         if(roster_contact) roster_confirm_contact(&roster[1-i]);
         /* Confirm the CPU's combo even when the player's gauge is pinned. */
         if(!i && (mp.unlimited&1))return 0;
+        if(!i && mp.level==PRACTICE_MASTER) practice_defense_clear();
         if(i && profiled_cpu) roster_hurt(&roster[1]);
         if(!i && custom_player) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
@@ -1764,6 +1767,30 @@ static void mp_cleanup(void){
 #ifdef _WIN32
 int practice_live(uintptr_t);
 void practice_companion(uintptr_t,uintptr_t,int,int);
+static void practice_track_player_defense(u64 host,u64 frame,int custom,int focused){
+    if(!focused){
+        practice_defense_clear();
+        return;
+    }
+    if(custom){
+        const RFighter *f=&roster[0];
+        char action=0;
+        unsigned window=0;
+        if(f->bank==R_GUARD && frame<f->guard_until){
+            action='G';
+            window=f->shared_riku?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES;
+        }else if(f->bank==R_DODGE && f->reversing && frame<f->until){
+            action='V';
+            window=ARENA_REVERSAL_FRAMES;
+        }
+        practice_defense_sample(host,f->start==frame?action:0,window);
+    }else{
+        char action=0;
+        if(host_defense.guard && host_defense.guard_rearm==ARENA_GUARD_REARM) action='G';
+        if(host_defense.reversal && host_defense.reversal_rearm==ARENA_REVERSAL_REARM) action='V';
+        practice_defense_sample(host,action,host_defense.guard+host_defense.reversal);
+    }
+}
 static void mp_release_stock_defense_pose(uintptr_t actor){
     if(host_defense.actor==actor && host_defense.motion && rd32(actor+0x184)==host_defense.motion)
         ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,0,0.f,0.f);
@@ -1948,6 +1975,7 @@ int practice_frame(void){
     int new_attempt=!mp_until || reset_now;
     if(new_attempt){
         memset(&dummy_defense,0,sizeof dummy_defense);
+        practice_defense_clear();
         int circle_held=host_defense.circle_held,dash_circle=host_defense.dash_circle;
         mp_release_stock_defense_pose(host);
         mp_reset_host_defense();
@@ -1979,6 +2007,7 @@ int practice_frame(void){
         if(!focused) host_defense.dash_pending=0;
         mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0},focused);
     }
+    if(mp.level==PRACTICE_MASTER) practice_track_player_defense(host,frame,custom,focused);
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
         roster_set(cpu+0x670,practice_dummy_anchor[0]);

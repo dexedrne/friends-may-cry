@@ -27,6 +27,32 @@ static float arena_positions[2][3];
 static struct { float positions[2][3],yaw[2]; int saved; } practice_reset_mark;
 static float practice_dummy_anchor[2];
 static int roster_picks[2];
+static struct {
+    u64 actor;
+    unsigned active,rearm;
+} practice_player_defense;
+
+static void practice_defense_clear(void){
+    practice_player_defense=(typeof(practice_player_defense)){0};
+}
+
+static void practice_defense_sample(u64 actor,char action,unsigned window){
+    if(action){
+        practice_player_defense=(typeof(practice_player_defense)){
+            actor,window,action=='G'?ARENA_GUARD_REARM:ARENA_REVERSAL_REARM
+        };
+        return;
+    }
+    if(practice_player_defense.actor!=actor){
+        practice_defense_clear();
+        return;
+    }
+    if(!practice_player_defense.rearm) return;
+    --practice_player_defense.rearm;
+    if(practice_player_defense.active && --practice_player_defense.active && !window)
+        practice_defense_clear(); /* An interrupted stance never reached recovery. */
+}
+
 static int roster_profile_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE;}
 static int roster_load(int side,int pick){
     RFighter *f=&roster[side];
@@ -191,7 +217,11 @@ static int practice_player_attack_phase(u64 actor,int recovery){
     return recovery ? phase>=reaction+10 && phase<reaction+22 : phase>=reaction && phase<reaction+6;
 }
 int practice_player_windup(u64 actor){return practice_player_attack_phase(actor,0);}
-int practice_player_recovery(u64 actor){return practice_player_attack_phase(actor,1);}
+int practice_player_recovery(u64 actor){
+    if(practice_player_defense.actor==actor && practice_player_defense.rearm)
+        return !practice_player_defense.active;
+    return practice_player_attack_phase(actor,1);
+}
 static void roster_face(u64 a,u64 b){
     float yaw=atan2f(roster_float(b+0x670)-roster_float(a+0x670),roster_float(b+0x678)-roster_float(a+0x678));
     ((void (*)(u64,float))rmc_site(0x3b6560))(a,yaw);

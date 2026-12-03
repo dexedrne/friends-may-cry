@@ -702,6 +702,49 @@ static void test_advanced_sparring(void){
     puts("Expert alternated defenses at native range. Master took the Axel recovery opening.");
 }
 
+static void test_missed_defense_punish(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
+    assert(roster_load(0,0));
+    assert(roster_load(1,MP_LARXENE));
+    roster[1].contact_frame=3000;
+    roster_set(host+0x670,120);
+    practice_defense_sample(host,'G',ARENA_GUARD_FRAMES);
+    for(unsigned tick=1;tick<ARENA_GUARD_REARM;tick++){
+        practice_defense_sample(host,0,tick<ARENA_GUARD_FRAMES);
+        assert(practice_player_recovery(host)==(tick>=ARENA_GUARD_FRAMES));
+        assert(!practice_player_recovery(cpu));
+        if(tick==ARENA_GUARD_FRAMES){
+            assert(roster_spar_input(PRACTICE_EXPERT,cpu,host,3000+tick)=='.');
+            assert(roster_spar_input(PRACTICE_MASTER,cpu,host,3000+tick)=='F');
+        }
+    }
+    practice_defense_sample(host,0,0);
+    assert(!practice_player_recovery(host));
+    wr32(host+0x184,604);
+    roster_set(host+0x19c,24);
+    assert(practice_player_recovery(host));
+    practice_defense_sample(host,'V',ARENA_REVERSAL_FRAMES);
+    for(unsigned tick=1;tick<ARENA_REVERSAL_FRAMES;tick++){
+        practice_defense_sample(host,0,1);
+        assert(!practice_player_recovery(host));
+    }
+    practice_defense_sample(host,0,0);
+    assert(practice_player_recovery(host));
+    wr32(host+0x184,0);
+    practice_defense_sample(host,'G',ARENA_RIKU_GUARD_FRAMES);
+    practice_defense_clear();
+    for(unsigned tick=1;tick<ARENA_GUARD_REARM;tick++){
+        practice_defense_sample(host,0,tick<ARENA_RIKU_GUARD_FRAMES);
+        assert(!practice_player_recovery(host));
+    }
+    practice_defense_sample(host,'V',ARENA_REVERSAL_FRAMES);
+    practice_defense_sample(host,0,0);
+    assert(!practice_player_recovery(host));
+    assert(roster_load(1,0));
+    puts("Master punished missing Guard and Reversal only after the active window, and ignored canceled defenses.");
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -1064,6 +1107,7 @@ int main(void){
     test_sparring_whiff_recovery();
     test_sparring_reversal_recovery();
     test_advanced_sparring();
+    test_missed_defense_punish();
     network_roster=0;
     practice=1;
     assert(roster_load(0,2));
