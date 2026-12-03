@@ -671,7 +671,27 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         guard=&host_defense.guard;
         reversal=host_defense.reversal;
     }
-    if(damage>0 && mp_blocks_contact(attacker,actors[i],attack,guard,reversal)) return 0;
+#ifdef _WIN32
+    int profiled_cpu=practice && mp.level && roster_profile_controlled(1);
+    int custom_player=practice && mp_is_boss(mp.fighter);
+    int roster_contact=practice && (i?custom_player:profiled_cpu);
+    if(roster_contact){
+        damage=roster_contact_power(1-i,attack);
+        if(damage<=0)return 0;
+    }
+#endif
+    int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],attack,guard,reversal);
+#ifdef _WIN32
+    if(!blocked && damage>0 && (i?profiled_cpu:custom_player))
+        blocked=roster_blocks(&roster[i]) || roster[i].bank==R_DODGE;
+    if(blocked && roster_contact){
+        /* Spend the swing and start recovery without opening a combo link. */
+        RFighter *source=&roster[1-i];
+        source->contact_blocked=1;
+        source->hit_frame=source->step_frame;
+    }
+#endif
+    if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
     if(fighter==MP_SORA && attack && damage>0 && rd8(attack+5)==0)
         damage=arena_contact_damage((s16)rd16(attack+6),damage,!practice);
@@ -679,18 +699,12 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #ifdef _WIN32
     if(practice){
         if(!i && !mp.level)return 0;
-        int profiled_cpu=mp.level && roster_profile_controlled(1);
-        if(i && profiled_cpu && damage>0 &&
-           (roster_blocks(&roster[1]) || roster[1].bank==R_DODGE)) return 0;
-        if(i && mp_is_boss(mp.fighter))damage=roster_damage(0,attack);
-        if(!i && profiled_cpu)damage=roster_contact_power(1,attack);
-        if(!i && mp_is_boss(mp.fighter) && damage>0 && (roster_blocks(&roster[0]) || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
-        if(!i && profiled_cpu) roster_confirm_contact(&roster[1]);
+        if(roster_contact) roster_confirm_contact(&roster[1-i]);
         /* Confirm the CPU's combo even when the player's gauge is pinned. */
         if(!i && (mp.unlimited&1))return 0;
         if(i && profiled_cpu) roster_hurt(&roster[1]);
-        if(!i && mp_is_boss(mp.fighter)) roster_hurt(&roster[0]);
+        if(!i && custom_player) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
     }else if(network_roster_active()){

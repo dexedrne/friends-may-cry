@@ -15,7 +15,7 @@ typedef struct {
     unsigned combo;
     int bank,hit,reversing,queued_attack,shared_riku;
     u64 jump_end,step_frame,hit_frame,hurt_until;
-    int dagger_followup,blocked;
+    int dagger_followup,blocked,contact_blocked;
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
     unsigned reversal_elapsed;
@@ -157,7 +157,7 @@ int practice_player_windup(u64 actor){
         return arena_chakram_phase(0,phase,0);
     if(mp_is_boss(roster_picks[0])){
         RFighter *f=&roster[0];
-        if(f->actor!=actor || f->hit || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;
+        if(f->actor!=actor || f->hit || f->contact_blocked || f->bank<0 || motion!=1024u+(unsigned)f->bank) return 0;
         int windup=0;
         for(unsigned i=0;i<f->count;i++){
             RContact *r=&f->rows[i];
@@ -248,7 +248,7 @@ static void reset_combo_dummy(u64 player,u64 dummy){
 }
 static void roster_motion(RFighter *f,int bank,u64 frame){
     ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(f->actor+0x158,1024+bank,0,0);
-    f->bank=bank; f->start=frame;f->hit=0;f->blocked=0;f->dagger_followup=0;
+    f->bank=bank; f->start=frame;f->hit=0;f->blocked=0;f->contact_blocked=0;f->dagger_followup=0;
     f->until=frame+(bank==R_GUARD?15:bank==R_DODGE?20:bank==R_JUMP?40:
                     (bank==R_IDLE || bank==R_RUN)?0:f->duration[bank]);
 }
@@ -402,7 +402,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         }
     }
     int age=frame-f->start;
-    int daggers=f->dagger_followup && !f->hit && age<(f->bank==1?44:10);
+    int daggers=f->dagger_followup && !f->hit && !f->contact_blocked && age<(f->bank==1?44:10);
     if(daggers || (f->shared_riku && f->bank>=0 && f->bank<2 && age<8)){
         float dx=roster_float(other+0x670)-roster_float(actor+0x670);
         float dz=roster_float(other+0x678)-roster_float(actor+0x678);
@@ -446,7 +446,8 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
 }
 static int roster_contact_power(int side,u64 attack){
     const RFighter *f=&roster[side];
-    if(!attack || !f->actor || f->hit || f->bank<0 || (f->bank>=R_GUARD && f->bank!=R_AIR))return 0;
+    if(!attack || !f->actor || f->hit || f->contact_blocked || f->bank<0 ||
+       (f->bank>=R_GUARD && f->bank!=R_AIR))return 0;
     int id=rd16(attack+2);
     for(int i=0;i<f->count;i++){
         const RContact *r=&f->rows[i];
