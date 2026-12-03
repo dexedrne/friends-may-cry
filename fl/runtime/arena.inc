@@ -1810,7 +1810,12 @@ int kh_mp_depart(KCtx *g){
     u64 layout=rd64(g,GS_BASE+0xb1d5d0);
     KCtx ctx=*g;
     kh_call(&ctx,rd64(g,rd64(g,layout)+0x20),layout,0,0,0);
-    if(test_log) fprintf(stderr,"arena depart role=%s place=%04x look=%d\n",mp_guest?"guest":"host",rd16(g,save+12),look);
+    if(test_log){
+        const char *role=mp_guest?"guest":"host";
+        fprintf(stderr,"arena depart role=%s place=%04x look=%d\n",role,rd16(g,save+12),look);
+        if(!mp.coop && !practice)
+            fprintf(stderr,"arena matchup role=%s host=%s | guest=%s\n",role,mp_fighters[mp.fighter],mp_fighters[peer]);
+    }
     if(!practice && !mp.coop) arena_entry_deadline=kh_host_ns()+ARENA_LOAD_SECONDS*1000000000ull;
     return 1;
 }

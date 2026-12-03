@@ -84,7 +84,7 @@ Play the [close-range Combo Dummy replay](verification/xion-combo-dummy-close.ro
 
 To investigate a dropped finisher, compare motion starts with the hit log. In the Station Plaza Xion versus Roxas control, Xion started motion 620 at a gap of 110.7 units while Roxas was in motion 11. The gap reached 141.3 units at phase 9, and the finisher missed in both native Combo Dummy and Network Versus. Motion 616 started later at 70.5 units and landed in both modes. Count the Combo Dummy recap separately from the full sequence of contacts, since Roxas can recover before a later hit.
 
-For native Network Versus logs, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` to reconcile the host’s health ledger and both clients’ results. Pass `--require-reconnect` for a reconnect drill. It checks that both clients paused and resumed during round one, health stayed unchanged during the pause, and the timeout allowed for the paused frames. Add `--round-seconds 30` for a 30-second match.
+For native Network Versus logs, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` to reconcile the host’s health ledger and both clients’ results. Pass `--fighters HOST_FIGHTER GUEST_FIGHTER` with the displayed names to check both seat assignments. Use quotes around names that contain spaces, such as `"Hooded Riku"`. Pass `--require-reconnect` for a reconnect drill. It checks that both clients paused and resumed during round one, health stayed unchanged during the pause, and the timeout allowed for the paused frames. Add `--round-seconds 30` for a 30-second match.
 
 ## Kairi’s native battle voice
 

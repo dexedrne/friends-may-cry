@@ -11,6 +11,14 @@ HOST_RESULT = r"^arena round 1 finished result=(\d) hp=(\d+),(\d+) score=(\d),(\
 GUEST_START = r"^arena guest round ready hp=(\d+),(\d+)$"
 
 
+def verify_matchup(host, guest, fighters):
+    expected = tuple(fighters)
+    for role, log in (("host", host), ("guest", guest)):
+        announced = re.findall(rf"^arena matchup role={role} host=(.+) \| guest=(.+)$", log, re.M)
+        if announced != [expected]:
+            raise ValueError(f"{role} logged {announced}, expected one matchup with {expected}")
+
+
 def verify_guest_stick(round_log):
     # Host traces encode the guest's world-space stick heading as 0x80 through 0x8f.
     samples = list(re.finditer(
@@ -144,6 +152,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("guest", type=Path)
+    parser.add_argument("--fighters", nargs=2, metavar=("HOST_FIGHTER", "GUEST_FIGHTER"),
+                        help="require both logs to confirm the specified fighter in each seat")
     parser.add_argument("--require-exchange", action="store_true", help="require landed hits from both fighters")
     parser.add_argument("--require-guest-stick", action="store_true",
                         help="require the host to see a stock guest move in two opposing stick directions")
@@ -163,6 +173,8 @@ if __name__ == "__main__":
     if args.rematches is not None and args.rematches < 0:
         parser.error("--rematches must be zero or greater")
     host, guest = args.host.read_text(), args.guest.read_text()
+    if args.fighters:
+        verify_matchup(host, guest, args.fighters)
     rules = dict(require_exchange=args.require_exchange, round_seconds=args.round_seconds,
                  hp_preset=args.hp_preset, critical=args.critical, require_defense=args.require_defense,
                  require_reconnect=args.require_reconnect, require_guest_stick=args.require_guest_stick)
