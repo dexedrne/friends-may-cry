@@ -33,7 +33,6 @@ static const float arena_duo_spawns[3][3]={
 static const float arena_solo_final_spawns[2][3]={
     {-700,-12,-380},{170,-12,-380},
 };
-enum { GAUNTLET_DUO_MAX_HIT=CHALLENGE_HP/4 };
 static float arena_round_spawns[2][3];
 
 
@@ -2479,9 +2478,10 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         if(damage<=0 || (!target && !level))return 0;
         if(!target && level==1) damage=(damage+1)/2;
         if(!target && level==3) damage+=damage/2+1;
-        /* The two bosses can overlap attacks, and campaign specials can exceed the entire Level 1 health pool. */
-        if(!target && (challenge_stage==1 || (challenge_stage==2 && !arena_solo_riku)) && damage>12) damage=12;
-        if(!target && arena_partner() && damage>GAUNTLET_DUO_MAX_HIT) damage=GAUNTLET_DUO_MAX_HIT;
+        if(!target && challenge_stage){
+            if(!arena_solo_riku) damage=arena_gauntlet_damage(challenge_stage,damage);
+            else if(challenge_stage==1 && damage>12) damage=12;
+        }
         if(arena_combo_dummy() && target){
             /* The native fighter can recover before the next Arena frame poll. */
             if(practice_combo_active) combo_dummy_recovery_tick(g,defender,frame);
@@ -4719,8 +4719,13 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     challenge_stage=1;
     arena_hp[0]=20;
     wr32(g,host_sheet,20);
-    if(arena_damage(g,member,host_sheet,0,27,1698)!=12 || arena_hp[0]!=8)
+    if(arena_damage(g,member,host_sheet,0,27,1698)!=5 || arena_hp[0]!=15)
         kh_fatal(g,"opening Gauntlet hit bypassed the single-hit cap");
+    arena_solo_riku=1;
+    arena_hp[0]=40;
+    if(arena_damage(g,member,host_sheet,0,27,1698)!=12 || arena_hp[0]!=28)
+        kh_fatal(g,"Solo Riku opener lost its single-hit cap");
+    arena_solo_riku=0;
     challenge_stage=2;
     arena_hp[0]=20;
     if(arena_damage(g,member,host_sheet,0,31,1699)!=12 || arena_hp[0]!=8)
@@ -4746,8 +4751,8 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     arena_hp[0]=CHALLENGE_HP;
     wr32(g,host_sheet,CHALLENGE_HP);
     if(arena_damage(g,member,host_sheet,0,2,1700)!=2 ||
-       arena_damage(g,member,host_sheet,0,31,1701)!=GAUNTLET_DUO_MAX_HIT ||
-       arena_hp[0]!=CHALLENGE_HP-2-GAUNTLET_DUO_MAX_HIT)
+       arena_damage(g,member,host_sheet,0,31,1701)!=5 ||
+       arena_hp[0]!=CHALLENGE_HP-7)
         kh_fatal(g,"Gauntlet duo special defeated the player in one contact or changed light damage");
     float gauntlet_position[3];
     memcpy(gauntlet_position,hp(g,member+0x670),sizeof gauntlet_position);

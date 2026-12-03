@@ -593,8 +593,7 @@ static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int
             if(mp_stock_defense_active(host) &&
                mp_blocks_contact(attacker,host,attack,&host_defense.guard,host_defense.reversal)) return 0;
             life=&mp_life[0];
-            int max_hit=gauntlet_stage==2?12:GAUNTLET_MAX_HP/4;
-            if(damage>max_hit) damage=max_hit;
+            damage=arena_gauntlet_damage(gauntlet_stage,damage);
         }
     }
     if(!life || !*life) return 0;
