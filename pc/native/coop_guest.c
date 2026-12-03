@@ -566,6 +566,12 @@ void practice_companion(uintptr_t host,uintptr_t guest,int level,int reset){
     }
     else advance_dash();
     mp_guest_guard_tick();
+    if(level>=PRACTICE_EXPERT && mp_pc_guard_recoiling(1)){
+        dash_frames=0;
+        held='.';
+        held_tick=++host_tick;
+        return;
+    }
     float player[3],cpu[3];
     memcpy(player,(void *)(host+0x670),sizeof player);
     memcpy(cpu,(void *)(guest+0x670),sizeof cpu);

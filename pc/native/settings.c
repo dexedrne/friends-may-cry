@@ -88,7 +88,7 @@ static struct {
 } dummy_defense;
 static enum dummy_response dummy_mixed_next;
 int mp_pc_guard_recoiling(int side){
-    return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !mp_outcome &&
+    return pc_arena && !rmc_legacy_practice_damage() && !mp_joined && !mp_departure && mp_until && !mp_outcome &&
            combat_tick<guard_recoil_until[side];
 }
 static void mp_note_guard_recoil(int side){guard_recoil_until[side]=combat_tick+ARENA_GUARD_RECOIL;}
@@ -452,9 +452,9 @@ static int mp_once_more_active(int side,uintptr_t actor){
     return 1;
 }
 void mp_pc_combat_tick(uintptr_t host,uintptr_t guest){
-    if(!pc_arena || practice || mp_joined || !mp_until || mp_outcome || round_paused_at) return;
+    if(!pc_arena || rmc_legacy_practice_damage() || mp_joined || !mp_until || mp_outcome || round_paused_at) return;
     ++combat_tick;
-    if(!mp.critical) return;
+    if(practice || !mp.critical) return;
     mp_once_more_active(0,host);
     mp_once_more_active(1,guest);
 }
@@ -846,11 +846,10 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
     if(!blocked && damage>0 && practice && !mp.level && i==1 && mp.dummy_response)
         blocked=practice_dummy_blocks(attacker,actors[i],attack);
-    if(blocked && !practice && !reversal && arena_guard_reaches(attacker,actors[i],0))
-        mp_note_guard_recoil(1-i);
+    int scripted_evade=0;
 #ifdef _WIN32
     int scripted_defender=i?profiled_cpu:custom_player;
-    int scripted_evade=scripted_defender && roster[i].bank==R_DODGE;
+    scripted_evade=scripted_defender && roster[i].bank==R_DODGE;
     if(!blocked && damage>0 && scripted_defender)
         blocked=scripted_evade ||
                 (arena_guard_reaches(attacker,actors[i],!roster_contact && arena_standard_spell(attack)) &&
@@ -865,6 +864,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
     if(blocked && practice && i==0 && mp.level==PRACTICE_MASTER) practice_defense_clear();
 #endif
+    if(blocked && duel_damage && !reversal && !scripted_evade && arena_guard_reaches(attacker,actors[i],0))
+        mp_note_guard_recoil(1-i);
     if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
     if(damage>0){
@@ -1983,6 +1984,7 @@ int practice_frame(void){
     if(new_attempt){
         memset(&dummy_defense,0,sizeof dummy_defense);
         practice_defense_clear();
+        guard_recoil_until[0]=guard_recoil_until[1]=0;
         int circle_held=host_defense.circle_held,dash_circle=host_defense.dash_circle;
         mp_release_stock_defense_pose(host);
         mp_reset_host_defense();
@@ -1997,6 +1999,7 @@ int practice_frame(void){
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
     mp_round_clock(now,1);
     if(mp_outcome)return 1;
+    mp_pc_combat_tick(host,cpu);
     if(!mp.level && mp.dummy_response){
         ++combat_tick;
         practice_dummy_recovery(cpu);
@@ -2030,8 +2033,10 @@ int practice_frame(void){
         roster_step(1,cpu,host,'.',frame);
         if(!practice_dummy_pinned) roster[1].actor=0;
     }
-    if(mp.level && profiled_cpu)
-        roster_step(1,cpu,host,roster_spar_input(mp.level,cpu,host,frame),frame);
+    if(mp.level && profiled_cpu){
+        int key=mp_pc_guard_recoiling(1)?'.':roster_spar_input(mp.level,cpu,host,frame);
+        roster_step(1,cpu,host,key,frame);
+    }
     if(!mp_is_boss(mp.cpu)) practice_companion(host,cpu,mp.level,new_attempt);
     if(air_reset) practice_launch_dummy(cpu,frame);
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);

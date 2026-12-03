@@ -57,6 +57,8 @@ Windows Practice offers **Expert** and **Master** on the CPU row for Roxas, Xion
 
 Expert and Master use Arena damage for both fighters. Authored stock melee damage caps at 12 HP. Standard offensive spells use authored power without the melee cap. Riku and Larxene use their scripted contact scores. A valid scripted melee hit can score when ordinary Attack and Defense calculate zero. Immunity and zero-damage settings still suppress the hit.
 
+A close Guard in Expert or Master also stops the attacker from dealing damage for 12 active combat frames. A stock player can tap Attack during recoil. The tap waits for the strike or hit reaction to finish. Distant standard spells and Reversal leave the attacker free to act.
+
 In Windows Practice, Riku and Larxene guard standard spells at range and other contacts within 240 units.
 
 On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.

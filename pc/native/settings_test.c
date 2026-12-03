@@ -2488,8 +2488,68 @@ static void test_advanced_practice_damage(void){
     puts("Advanced Practice used shared Arena damage in both directions and kept the legacy Hard score.");
 }
 
+static void test_advanced_practice_guard_recoil(void){
+    unsigned char body[2][0xe00]={{0}},spell[16]={0};
+    unsigned sheets[2][2]={{360,360},{360,360}};
+    uintptr_t actors[]={(uintptr_t)body[0],(uintptr_t)body[1]};
+    uintptr_t gauges[]={(uintptr_t)sheets[0],(uintptr_t)sheets[1]};
+    typeof(mp) previous=mp;
+    for(int i=0;i<2;i++) wr64(actors[i]+0x5c0,gauges[i]);
+    arena_host=actors[0]; arena_partner=practice_cpu=actors[1];
+    pc_arena=practice=1;
+    mp=(typeof(mp)){.fighter=1,.cpu=2,.practice_time=1};
+    spell[5]=1;
+    for(int level=PRACTICE_HARD;level<=PRACTICE_MASTER;level++){
+        mp.level=level;
+        for(int side=0;side<2;side++){
+            int other=1-side;
+            mp_until=0;
+            mp_pc_round(500);
+            host_defense.actor=actors[0];
+            unsigned *guard=other?&guard_window:&host_defense.guard;
+            unsigned *reversal=other?&reversal_window:&host_defense.reversal;
+            memcpy(body[1]+0x670,(float[]){300.f},sizeof(float));
+            *guard=8;
+            assert(!mp_pc_hit(actors[side],gauges[other],(uintptr_t)spell,17,0));
+            assert(!mp_pc_guard_recoiling(side));
+            memcpy(body[1]+0x670,(float[]){240.f},sizeof(float));
+            *guard=0;
+            *reversal=8;
+            assert(!mp_pc_hit(actors[side],gauges[other],0,17,0));
+            assert(!mp_pc_guard_recoiling(side));
+            *reversal=0;
+            *guard=8;
+            assert(!mp_pc_hit(actors[side],gauges[other],0,17,0));
+            if(level==PRACTICE_HARD){
+                assert(!mp_pc_guard_recoiling(side));
+                continue;
+            }
+            assert(mp_pc_guard_recoiling(side));
+            *guard=0;
+            for(int tick=0;tick<11;tick++) mp_pc_combat_tick(actors[0],actors[1]);
+            mp_round_clock(600,0);
+            mp_pc_combat_tick(actors[0],actors[1]);
+            mp_round_clock(900,1);
+            assert(!mp_pc_hit(actors[side],gauges[other],0,17,0) && mp_life[other]==360);
+            if(!side){
+                assert(!mp_stock_pad_filter(0x2000,1));
+                assert(!mp_stock_pad_filter(0,1));
+            }
+            mp_pc_combat_tick(actors[0],actors[1]);
+            assert(!mp_pc_guard_recoiling(side));
+            assert(mp_pc_hit(actors[side],gauges[other],0,17,0)==17);
+            if(!side) assert(mp_stock_pad_filter(0,1)==0x2000);
+        }
+    }
+    mp=previous;
+    mp_next_round();
+    arena_host=arena_partner=practice_cpu=pc_arena=practice=0;
+    puts("Expert and Master close Guard locked both attackers for 12 active frames and released the buffered stock Attack.");
+}
+
 int main(void) {
     test_advanced_practice_damage();
+    test_advanced_practice_guard_recoil();
     test_combo_dummy_guard_response();
     test_combo_dummy_reversal_response();
     test_versus_close_guard_recoil();

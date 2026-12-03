@@ -882,6 +882,14 @@ int main(void){
     guard=0;
     practice_companion(host,guest,PRACTICE_EXPERT,0);
     assert(attacks==9 && !practice_counter_pending);
+    guard_recoiling=1;
+    dash_frames=3;
+    last_attack=host_tick-120;
+    practice_companion(host,guest,PRACTICE_MASTER,0);
+    assert(held=='.' && !dash_frames && attacks==9);
+    guard_recoiling=0;
+    practice_companion(host,guest,PRACTICE_MASTER,0);
+    assert(held=='F' && attacks==10);
     test_relay_defense_clock();
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
