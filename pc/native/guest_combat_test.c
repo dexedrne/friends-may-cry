@@ -435,15 +435,29 @@ static void test_guest_guard_recoil(void){
     assert(!guard && !queued_attack);
     input('V');
     assert(!reversal);
-    input('H');
-    assert(!dash_frames);
     input('F');
+    input('H');
+    assert(!dash_frames && queued_attack);
     input('.');
     assert(attacks==before && queued_attack);
     guard_recoiling=0;
     input('.');
     input('.');
     assert(attacks==before+1 && !queued_attack);
+
+    strcpy((char *)row+8,"MP_KAIRI_RTN");
+    wr64(field_guest+0x5c0,(uintptr_t)sheets[1]);
+    wr32((uintptr_t)sheets[1]+0x180,24);
+    kairi_guest=guard_recoiling=blizzard_accepted=blizzard_available=1;
+    wr32(field_guest+0x18c,0x40);
+    last_attack=host_tick-45;
+    input('M');
+    assert(!queued_attack);
+    wr32(field_guest+0x18c,0);
+    guard_recoiling=0;
+    input('.');
+    assert(attacks==before+1 && rd32((uintptr_t)sheets[1]+0x180)==24);
+    kairi_guest=0;
 }
 
 static void test_relay_defense_clock(void){

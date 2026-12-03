@@ -2280,12 +2280,22 @@ static void test_versus_close_guard_recoil(void){
         assert(!mp_pc_hit(actors[attacker],gauges[defender],0,17,0));
         if(!attacker){
             assert(!mp_stock_pad_filter(0,1)); /* The pause dropped the first tap. */
-            assert(!mp_stock_pad_filter(0x2000,1));
+            assert(!mp_stock_pad_filter(0xa000,1)); /* Square plus a fresh Attack. */
             assert(!mp_stock_pad_filter(0,1));
         }
         mp_pc_combat_tick(actors[0],actors[1]);
         if(!attacker){
+            wr32(actors[0]+0x184,612);
+            assert(!mp_stock_pad_filter(0,1));
+            mp_pc_combat_tick(actors[0],actors[1]);
+            wr32(actors[0]+0x184,13);
+            assert(!mp_stock_pad_filter(0,1));
+            mp_pc_combat_tick(actors[0],actors[1]);
+            wr32(actors[0]+0x184,0);
             assert(mp_stock_pad_filter(0,1)==0x2000);
+            mp_pc_combat_tick(actors[0],actors[1]);
+            assert(mp_stock_pad_filter(0,1)==0x2000);
+            mp_pc_combat_tick(actors[0],actors[1]);
             assert(!mp_stock_pad_filter(0,1));
         }
         assert(mp_pc_hit(actors[attacker],gauges[defender],0,17,0)==17);

@@ -221,12 +221,18 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     int arena=mp_pc_arena();
     if(network_guest && arena) mp_update_guest_blade(actor);
     int recoiling=arena && network_guest && mp_pc_guard_recoiling(1);
-    if(key=='V' || key=='G' || key=='J' || (recoiling && key=='H')) queued_attack=0;
+    if(key=='V' || key=='G' || key=='J') queued_attack=0;
     if(key=='M'){
         if(!arena || !network_guest || !mp_pc_kairi_guest() || strcmp(name,"MP_KAIRI_RTN")) return;
         queued_attack='M';
         blizzard_first_refusal=0;
     }else if(arena && network_guest && key=='F' && (!sora || held!='F')) queued_attack='F';
+    int blizzard=queued_attack=='M';
+    uintptr_t sheet=blizzard?rd64(actor+0x5c0):0;
+    if(blizzard && (!sheet || (s32)rd32(sheet+0x180)<=0 || duel_airborne(actor))){
+        queued_attack=0;
+        return;
+    }
     if(recoiling || (arena && mp_guest_reversal(0))) return;
     if(arena && key=='V'){
         if(guest_action_locked(actor)) return;
@@ -281,19 +287,13 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         sora_guest_input(host,actor,network_guest?queued_attack:key=='F');
         return;
     }
-    int blizzard=queued_attack=='M';
-    uintptr_t sheet=0;
+    blizzard=queued_attack=='M';
     if(blizzard){
         if(blizzard_first_refusal && host_tick-blizzard_first_refusal>=KAIRI_BLIZZARD_RETRY){
             queued_attack=0;
             return;
         }
         if(blizzard_last_attempt==host_tick) return;
-        sheet=rd64(actor+0x5c0);
-        if(!sheet || (s32)rd32(sheet+0x180)<=0 || duel_airborne(actor)){
-            queued_attack=0;
-            return;
-        }
     }
     if((!manual_dash && !cpu_aerial && key!='F' && !(network_guest && arena && queued_attack)) ||
        (!manual_dash && host_tick-last_attack<45) || (!sora && !rd64(actor+0x4a0))) return;
