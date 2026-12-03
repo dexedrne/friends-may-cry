@@ -1468,7 +1468,7 @@ static void coop_poll(KCtx *g,u64 frame){
         if(arena_watch) arena_watch_lock_frame(g,host.obj,actor);
         else if(arena_practice_lock()) arena_pvp_lock_frame(g,arena_deadline && !mp_result,host.obj,actor);
         if(arena_member_recovered_at==frame) direction='.';
-        else if(arena_cpu_duel()) direction=mp_result?'.':arena_cpu_keys[1];
+        else if(arena_cpu_duel() || arena_hard_companion_cpu()) direction=mp_result?'.':arena_cpu_keys[1];
         else if(!mp_is_boss(arena_cpu())) direction=arena_practice_cpu_direction(g,frame,actor,host.obj);
     }
     if(net_mode) direction=net_poll(g,frame,host.obj,actor,place);

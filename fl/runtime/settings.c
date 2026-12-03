@@ -165,6 +165,9 @@ static int arena_awaiting_round(void){return !practice && (mp_guest?!arena_guest
 static int arena_local_attack_buffer(void){return !arena_watch && (arena_duel_rules() || arena_combo_dummy());}
 static int arena_cpu_level(void){return challenge_stage?2:arena_combo_dummy()?0:mp.level;}
 static int arena_practice_steers_cpu(void){return practice && !challenge_stage && !arena_cpu_duel() && arena_cpu_level();}
+static int arena_hard_companion_cpu(void){
+    return arena_practice_steers_cpu() && mp.level==3 && !mp_is_boss(arena_cpu());
+}
 static int arena_native_boss_cpu(void){
     if(!practice || arena_cpu_duel() || !arena_cpu_level()) return 0;
     int fighter=arena_cpu();

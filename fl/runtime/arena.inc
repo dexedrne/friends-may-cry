@@ -658,17 +658,33 @@ static int arena_practice_cpu_direction(KCtx *g,u64 frame,u64 actor,u64 player){
     float x=roster_float(g,player+0x670)-roster_float(g,actor+0x670);
     float z=roster_float(g,player+0x678)-roster_float(g,actor+0x678);
     float distance_squared=x*x+z*z;
+    float height=roster_float(g,player+0x674)-roster_float(g,actor+0x674);
+    if(arena_hard_companion_cpu()){
+        if(arena_attack_locked(1,frame) || arena_guest_hit_recovery(g,actor)) return '.';
+        unsigned motion=rd32(g,actor+0x184);
+        const SoraGuestStrike *sora=mp_peer==MP_SORA?sora_guest_strike(motion):NULL;
+        int attacking=duel_attack_pose(motion) && rd64(g,actor+0x4b0);
+        if(sora && roster_float(g,actor+0x19c)<sora->end-1) attacking=1;
+        if(!attacking && frame>=arena_evade_end[1] && !duel_airborne(g,actor)){
+            ArenaCpu *cpu=&arena_cpu_ai[1];
+            if(distance_squared<230.f*230.f && fabsf(height)<=185.f && frame>=cpu->next_defense &&
+               arena_attack_phase(g,player,1,0)){
+                cpu->next_defense=frame+26;
+                return cpu->reactions++&1?'V':'G';
+            }
+            if(frame>=arena_dash[1].ready && distance_squared>=240.f*240.f &&
+               distance_squared<=1200.f*1200.f && fabsf(height)<=110.f) return 'H';
+        }
+    }
     if(mp_peer==MP_SORA){
-        float height=roster_float(g,player+0x674)-roster_float(g,actor+0x674);
         int close=distance_squared<=110.f*110.f && fabsf(height)<=185;
         int link=arena_sora_cpu_link(g,actor,close);
         if(link) return link;
         if(duel_airborne(g,actor)) return close?'F':'.';
     }
     if(distance_squared>100.f*100.f) return guest_heading_toward(x,z);
-    float height=roster_float(g,actor+0x674)-roster_float(g,player+0x674);
-    if(level==3 && height>=55.f && duel_airborne(g,player)){
-        if(height<=ARENA_NATIVE_JUMP_HEIGHT && frame-duel_last_attack>=DUEL_ATTACK_COOLDOWN && !rd64(g,actor+0x4b0) &&
+    if(level==3 && height<=-55.f && duel_airborne(g,player)){
+        if(height>=-ARENA_NATIVE_JUMP_HEIGHT && frame-duel_last_attack>=DUEL_ATTACK_COOLDOWN && !rd64(g,actor+0x4b0) &&
            !arena_guest_hit_recovery(g,actor)) return 'J';
         return '.';
     }
@@ -1900,6 +1916,8 @@ static void arena_finish_round(u64 frame){
 }
 
 static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
+    int hard_cpu=arena_hard_companion_cpu();
+    if(hard_cpu) arena_cpu_keys[1]='.';
     if(!kh_mp_arena_active() || mp_guest || challenge_next || arena_result_leaving || (!peer && !arena_deadline)) return;
     if(arena_watch && arena_watch_advance_at && frame>=arena_watch_advance_at) mp_restart=1;
     if((!arena_deadline || mp_restart || practice_reset) &&
@@ -2160,7 +2178,10 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
     }
     arena_spar_frame(g,frame,host,member,recovered);
     if(arena_cpu_duel()) peer=(u8)arena_cpu_keys[1];
-    else if(roster[1].shared_riku && member && !(recovered&2))
+    else if(hard_cpu){
+        if(member && !(recovered&2)) arena_cpu_keys[1]=arena_practice_cpu_direction(g,frame,member,host);
+        peer=(u8)arena_cpu_keys[1];
+    }else if(roster[1].shared_riku && member && !(recovered&2))
         peer=arena_practice_cpu_direction(g,frame,member,host);
     static int remote_key;static u64 remote_at;
     if(peer){remote_key=peer;remote_at=frame;}
@@ -2189,7 +2210,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
             }
             if(test_log) fprintf(stderr,"arena guest jump frame=%llu\n",(unsigned long long)frame);
         }
-        int tech_rules=side?arena_duel_rules():arena_player_tech();
+        int tech_rules=side?(arena_duel_rules() || hard_cpu):arena_player_tech();
         int tech=tech_rules || roster_tech;
         int dash=(tech || (!side && arena_combo_dummy())) &&
             (side || roster_dash || arena_watch?key=='H':atomic_load(&arena_dash_pressed));
@@ -2452,7 +2473,8 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         damage=roster_damage(g,1-target,attack);
         if(!damage) return 0;
     }
-    if((arena_duel_rules() || (!target && arena_player_tech()) || scripted_duelist || roster[target].shared_riku) &&
+    int defensive=target?arena_hard_companion_cpu():arena_player_tech();
+    if((arena_duel_rules() || defensive || scripted_duelist || roster[target].shared_riku) &&
        damage>0 && frame<arena_guard[target].until){
         int close=arena_guard_close(g,defender,attacker);
         if(close || standard_spell){
@@ -4262,6 +4284,48 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         roster[1]=saved_roster;
         roster_picks[1]=saved_pick;
         roster_set(g,member+0x19c,0);
+    }
+    {
+        int old_watch=arena_watch,old_level=mp.level,old_cpu=mp.cpu,old_peer=mp_peer;
+        int old_pick[2]={roster_picks[0],roster_picks[1]};
+        unsigned old_motion[2]={rd32(g,host+0x184),rd32(g,member+0x184)};
+        unsigned old_flags=rd32(g,member+0x18c);
+        float old_phase=roster_float(g,host+0x19c),old_xyz[2][3];
+        for(int side=0;side<2;side++) memcpy(old_xyz[side],hp(g,actors[side]+0x670),12);
+        arena_watch=0; mp.level=3;
+        mp.cpu=mp_peer=roster_picks[1]=2;
+        roster_picks[0]=0;
+        const u64 frame=1501;
+        wr32(g,host+0x184,604);
+        wr32(g,member+0x184,0);
+        wr32(g,member+0x18c,old_flags&~0x40u);
+        roster_set(g,host+0x19c,14);
+        roster_set(g,host+0x670,100);
+        roster_set(g,member+0x670,0);
+        roster_set(g,host+0x674,0);
+        roster_set(g,member+0x674,0);
+        roster_set(g,host+0x678,0);
+        roster_set(g,member+0x678,0);
+        if(arena_practice_cpu_direction(g,frame,member,host)!='G' ||
+           arena_practice_cpu_direction(g,frame+1,member,host)=='V' ||
+           arena_practice_cpu_direction(g,frame+26,member,host)!='V')
+            kh_fatal(g,"Hard Practice companion did not alternate defense during a player windup");
+        roster_set(g,host+0x670,500);
+        if(arena_practice_cpu_direction(g,frame+27,member,host)!='H')
+            kh_fatal(g,"Hard Practice companion did not dash from approach range");
+        mp.level=2;
+        if(arena_practice_cpu_direction(g,frame+27,member,host)=='H')
+            kh_fatal(g,"Normal Practice companion inherited the Hard dash");
+        arena_cpu_ai[1]=(ArenaCpu){0};
+        arena_watch=old_watch;mp.level=old_level;mp.cpu=old_cpu;mp_peer=old_peer;
+        for(int side=0;side<2;side++){
+            roster_picks[side]=old_pick[side];
+            wr32(g,actors[side]+0x184,old_motion[side]);
+            memcpy(hp(g,actors[side]+0x670),old_xyz[side],12);
+        }
+        wr32(g,member+0x18c,old_flags);
+        roster_set(g,host+0x19c,old_phase);
+        fprintf(stderr,"Hard Practice companion defense and dash fixture passed\n");
     }
     for(int side=0;side<2;side++){
         u64 actor=actors[side],opponent=actors[!side],frame=980;
