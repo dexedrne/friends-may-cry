@@ -2235,6 +2235,51 @@ static void test_axel_guest_air_link_row(void){
     mp_partner=previous_partner;
 }
 
+static void test_combo_dummy_guard_response(void){
+    unsigned char body[2][0xe00]={{0}};
+    unsigned sheets[2][2]={{360,360},{360,360}};
+    uintptr_t actors[]={(uintptr_t)body[0],(uintptr_t)body[1]};
+    uintptr_t gauges[]={(uintptr_t)sheets[0],(uintptr_t)sheets[1]};
+    typeof(mp) previous=mp;
+    for(int i=0;i<2;i++) wr64(actors[i]+0x5c0,gauges[i]);
+    arena_host=actors[0]; arena_partner=practice_cpu=actors[1];
+    pc_arena=practice=1;
+    mp=(typeof(mp)){.screen=MP_OPTIONS,.fighter=1,.cpu=2};
+    char label[32];
+    mp_label(0,label,sizeof label);
+    assert(!strcmp(label,"CPU  Combo Dummy"));
+    mp_select(0);
+    mp_label(0,label,sizeof label);
+    assert(!mp.level && !strcmp(label,"CPU  Dummy Guard"));
+    mp_pc_round(1000);
+
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+    ++combat_tick;
+    wr32(actors[1]+0x18c,0x40);
+    assert(mp_pc_hit(actors[0],gauges[1],0,5,0)==5);
+    ++combat_tick;
+    wr32(actors[1]+0x18c,4);
+    wr32(actors[1]+0x184,13);
+    assert(mp_pc_hit(actors[0],gauges[1],0,12,0)==12);
+    assert(mp_life[1]==337);
+    wr32(actors[1]+0x184,0);
+    ++combat_tick;
+    assert(mp_pc_hit(actors[0],gauges[1],0,7,0)==0);
+    assert(mp_pc_hit(actors[0],gauges[1],0,7,0)==0 && mp_life[1]==360);
+    combat_tick+=7;
+    assert(mp_pc_hit(actors[0],gauges[1],0,7,0)==0);
+    ++combat_tick;
+    assert(mp_pc_hit(actors[0],gauges[1],0,7,0)==7 && mp_life[1]==353);
+
+    mp_next_round();
+    mp_pc_round(2000);
+    assert(mp_pc_hit(actors[0],gauges[1],0,7,0)==7);
+    mp=previous;
+    mp_next_round();
+    arena_host=arena_partner=practice_cpu=pc_arena=practice=0;
+    puts("Combo Dummy Guard allowed the combo, blocked after recovery and reset for the next attempt.");
+}
+
 static void test_versus_close_guard_recoil(void){
     unsigned char body[2][0xe00]={{0}};
     unsigned sheets[2][2]={{360,360},{360,360}};
@@ -2308,6 +2353,7 @@ static void test_versus_close_guard_recoil(void){
 }
 
 int main(void) {
+    test_combo_dummy_guard_response();
     test_versus_close_guard_recoil();
     test_native_versus_damage();
     test_sora_host_aerial_facing();

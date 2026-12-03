@@ -79,6 +79,10 @@ int mp_guest_guard(int press){
 }
 static unsigned long long round_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
+static struct {
+    unsigned long long last_hit,last_air,until;
+    int armed;
+} dummy_guard;
 int mp_pc_guard_recoiling(int side){
     return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !mp_outcome &&
            combat_tick<guard_recoil_until[side];
@@ -361,6 +365,7 @@ void mp_pc_round(unsigned long long now){
         network_host_input=(struct roster_input){0};
 #endif
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
+        memset(&dummy_guard,0,sizeof dummy_guard);
         combat_tick=1;
         guard_recoil_until[0]=guard_recoil_until[1]=0;
         once_more_tick[0]=once_more_tick[1]=0;
@@ -602,6 +607,28 @@ void mp_update_guest_blade(uintptr_t owner){
     }
     if(guest_blade) wr32(guest_blade+0x4dc,2);
 }
+static void practice_dummy_guard_recovery(uintptr_t actor){
+    if(!dummy_guard.last_hit || combat_tick==dummy_guard.last_hit) return;
+    unsigned motion=rd32(actor+0x184),flags=rd32(actor+0x18c);
+#ifdef _WIN32
+    int airborne=practice_airborne(actor);
+#else
+    int airborne=(flags&0x40)!=0;
+#endif
+    if(airborne){
+        dummy_guard.last_air=combat_tick;
+        return;
+    }
+    int ready=((flags&4) && !(motion>=10 && motion<=19)) || motion==214;
+#ifdef _WIN32
+    if(mp_is_boss(mp.cpu)) ready=!motion || motion==1024+R_IDLE;
+#endif
+    unsigned long long ground_since=dummy_guard.last_air>dummy_guard.last_hit?dummy_guard.last_air:dummy_guard.last_hit;
+    if(!ready && combat_tick-ground_since<150) return;
+    dummy_guard.last_hit=0;
+    dummy_guard.armed=1;
+    mp_life[1]=PRACTICE_HP;
+}
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
     if(!attacker || !arena_memory(player,0xd70,0)) return 0;
     if(attacker!=rd64(player+0xd60) && attacker!=rd64(player+0xd68)) return 0;
@@ -742,6 +769,15 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #endif
     if(!practice && !damage) return 0;
     int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
+    if(!blocked && damage>0 && practice && !mp.level && i==1 && mp.dummy_guard){
+        practice_dummy_guard_recovery(actors[i]);
+        if(dummy_guard.armed){
+            /* Guard spends the first follow-up after recovery. */
+            dummy_guard.armed=0;
+            dummy_guard.until=combat_tick+(mp.cpu==MP_RIKU?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
+        }
+        blocked=combat_tick<dummy_guard.until;
+    }
     if(blocked && !practice && !reversal && arena_guard_reaches(attacker,actors[i],0))
         mp_note_guard_recoil(1-i);
 #ifdef _WIN32
@@ -785,6 +821,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         /* KH2 discards the damage at 1 HP if we clamp it to zero. */
         if(rd32(victim)==1) wr32(victim,PRACTICE_HP);
         practice_dummy_pinned=0;
+        if(mp.dummy_guard) dummy_guard.last_hit=combat_tick;
 #ifdef _WIN32
         roster[1].actor=0;
         practice_dummy_jump_frame=0;
@@ -1839,6 +1876,7 @@ int practice_frame(void){
     }
     int new_attempt=!mp_until || reset_now;
     if(new_attempt){
+        memset(&dummy_guard,0,sizeof dummy_guard);
         int circle_held=host_defense.circle_held,dash_circle=host_defense.dash_circle;
         mp_release_stock_defense_pose(host);
         mp_reset_host_defense();
@@ -1853,6 +1891,10 @@ int practice_frame(void){
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
     mp_round_clock(now,1);
     if(mp_outcome)return 1;
+    if(!mp.level && mp.dummy_guard){
+        ++combat_tick;
+        practice_dummy_guard_recovery(cpu);
+    }
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
     if(custom) roster_step(0,host,cpu,roster_input_key(pad,&practice_input,focused),frame);

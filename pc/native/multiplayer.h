@@ -27,7 +27,7 @@ static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
     int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap, critical;
-    int gauntlet_fighter, riku_look[2], axel_host_chakrams;
+    int gauntlet_fighter, riku_look[2], axel_host_chakrams, dummy_guard;
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
 static int saved_practice_fighter=-1,saved_practice_arena,saved_practice_looks[2];
@@ -234,7 +234,8 @@ static void mp_label(int row,char *s,size_t n){
         else snprintf(s,n,"Player  %s",riku_looks[mp.riku_look[0]].label);
         break;
     case MP_OPTIONS:
-        if(row==0) snprintf(s,n,"CPU  %s",((const char *[]){"Combo Dummy","Easy","Normal","Hard"})[mp.level]);
+        if(row==0) snprintf(s,n,"CPU  %s",mp.level?((const char *[]){"","Easy","Normal","Hard"})[mp.level]:
+                            mp.dummy_guard?"Dummy Guard":"Combo Dummy");
         if(row==1) snprintf(s,n,"Infinite  %s",((const char *[]){"Off","HP","MP","HP + MP","Drive","HP + Drive","MP + Drive","All"})[mp.unlimited]);
         if(row==2){
             if(!mp.level) snprintf(s,n,"Start gap  %s",mp.practice_gap?"Dash Range":"Close");
@@ -341,7 +342,13 @@ static enum mp_action mp_select(int row){
         }
         break;
     case MP_OPTIONS:
-        if(row==0) mp.level=(mp.level+1)%4;
+        if(row==0){
+            if(!mp.level && !mp.dummy_guard) mp.dummy_guard=1;
+            else{
+                mp.dummy_guard=0;
+                mp.level=(mp.level+1)%4;
+            }
+        }
         if(row==1) mp.unlimited=(mp.unlimited+1)%8;
         if(row==2){
             if(mp.level) mp.practice_time=(mp.practice_time+1)%4;

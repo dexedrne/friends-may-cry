@@ -49,6 +49,8 @@ In a Windows Combo Dummy build from current source, hold **LT** and press **R3**
 
 For an aerial combo drill, hold **L1** and press **R3** to reset and launch the opponent. The air reset uses your saved positions if you have a mark. Otherwise, it starts the opponent at close range. This shortcut is available when both fighters are from the seven-character Versus roster.
 
+In Windows Combo Dummy, cycle **CPU** in **Options / Start** to **Dummy Guard**. The dummy takes the combo, refills HP on recovery, then blocks the first follow-up and any contacts in its 8-frame Guard window. Riku guards for 12 frames. Choose **Combo Dummy** on the CPU row for a passive opponent.
+
 In Windows Practice, Riku and Larxene guard standard spells at range and other contacts within 240 units.
 
 On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.
