@@ -2627,6 +2627,10 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
                 1-target,counter->cue.kind,counter->cue.damage,(unsigned long long)frame,counter->cue.frames);
     }
     if(test_log) fprintf(stderr,"arena damage target=%d amount=%d remaining=%d\n",target,damage,arena_hp[target]);
+    if(test_log && coop_trace && duel && caster>=0 && before>arena_hp[target] && GA_OK(attack+13))
+        fprintf(stderr,"arena hit side=%d motion=%u attack=%u push=%d hp_loss=%d frame=%llu\n",
+            caster,rd32(g,attacker+0x184),rd16(g,attack+2),(s16)rd16(g,attack+12),
+            before-arena_hp[target],(unsigned long long)frame);
     int hp_now=(int)rd32(g,victim);
     if(arena_combo_dummy() && target && hp_now<=1){
         hp_now=arena_max_hp(1);

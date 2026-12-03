@@ -86,6 +86,8 @@ For the full comparison, run the [campaign ground-chain replay](verification/xio
 
 To investigate a dropped finisher, compare motion starts with the hit log. In the Station Plaza Xion versus Roxas control, Xion started motion 620 at a gap of 110.7 units while Roxas was in motion 11. The gap reached 141.3 units at phase 9, and the finisher missed in both native Combo Dummy and Network Versus. Motion 616 started later at 70.5 units and landed in both modes. Count the Combo Dummy recap separately from the full sequence of contacts, since Roxas can recover before a later hit.
 
+Set `KHNMC_TEST_CHEAT_LOG=1` and `KHNMC_ROUTE_TRACE=2` to compare `arena hit` rows in the native host log. Each row records the attacker's seat, motion, attack ID, knockback, HP lost and frame after damage is applied. Xion's player motion 612 has two weapon contacts (128 and 147). Her stock Versus companion motion 202 has one contact (159), matching the single attack trigger at frames 12–22. The guest uses a different motion bank and needs a matching animation and collision window for a second contact.
+
 For native Network Versus logs, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` to reconcile the host’s health ledger and both clients’ results. Pass `--fighters HOST_FIGHTER GUEST_FIGHTER` with the displayed names to check both seat assignments. Use quotes around names that contain spaces, such as `"Hooded Riku"`. Pass `--require-reconnect` for a reconnect drill. It checks that both clients paused and resumed during round one, health stayed unchanged during the pause, and the timeout allowed for the paused frames. Add `--round-seconds 30` for a 30-second match.
 
 ## Kairi’s native battle voice
