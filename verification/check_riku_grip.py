@@ -31,7 +31,7 @@ def check(mset):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--package", type=Path, help="also check all eight Windows Practice model hierarchies")
+    parser.add_argument("--package", type=Path, help="also check all eight Windows model hierarchies and effects archives")
     args = parser.parse_args()
     shared = root / "pc/riku-practice"
     motion = (shared / "obj/AR_RIKU_KIT.mset").read_bytes()
@@ -47,5 +47,9 @@ if __name__ == "__main__":
                     hierarchy, pose = rest_pose(package.read(body), 227)
                     if hierarchy != parents or not np.isfinite(pose).all():
                         raise ValueError(f"Incompatible Riku rig in {body}")
-            print("All eight player and CPU bodies match the shared 227-joint hierarchy.")
+                    effects = f"obj/{side}_{appearance}.a.us"
+                    with package.open(effects) as data:
+                        if data.read(4) != b"BAR\x01":
+                            raise ValueError(f"Invalid Riku effects archive {effects}")
+            print("All eight player and companion bodies match the shared 227-joint hierarchy and have effects archives.")
     check(motion)

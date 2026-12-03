@@ -31,6 +31,7 @@ int kh_arena_nmc_room(void);
 int kh_arena_riku_active(void);
 int kh_arena_kh2_riku_active(void);
 int kh_arena_dark_riku_active(void);
+int kh_arena_shared_riku(void);
 int kh_player_blocks_drive(struct KCtx *);
 int kh_arena_player_uses_riku_kit(void);
 int kh_arena_fighter_portrait(int fighter);

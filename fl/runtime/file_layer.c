@@ -769,7 +769,6 @@ static int loose_path(KCtx *g,const char *path,const char *what,char *host,size_
        kh_rmc_path("arena-duo-tt04.ard",host,cap)) return KH_FILE_RMC;
     if(!strcasecmp(rel,"ard/us/tt04.ard") && kh_arena_nmc_room() &&
        kh_rmc_path("arena-nmc-tt04.ard",host,cap)) return KH_FILE_RMC;
-    extern int kh_arena_shared_riku(void);
     if(kh_arena_shared_riku() && !strncasecmp(rel,"obj/",4)){
         const char *file=NULL;
         if(kh_arena_riku_active()){
@@ -1055,10 +1054,12 @@ static void shorten_friends_switch_label(const char *path,void *data,int size){
     if(match) match[6]=0;
 }
 
-static unsigned arena_balance_riku_collision(const char *path,u8 *bar,size_t size){
+static unsigned arena_balance_riku_collision(const char *path,u8 *bar,size_t size,int shared_kit){
     const char *name=path+strlen(path);
     while(name>path && name[-1]!='/' && name[-1]!='\\') --name;
-    if(strncasecmp(name,"AR_SOLO_RIKU",12) && strncasecmp(name,"AG_SOLO_RIKU",12)) return 0;
+    /* The shared kit also substitutes its player rig for the original Hooded Riku path. */
+    if(strncasecmp(name,"AR_SOLO_RIKU",12) && strncasecmp(name,"AG_SOLO_RIKU",12) &&
+       !(shared_kit && !strcasecmp(name,"AR_N_EX940_BTL.mdlx"))) return 0;
     const char *extension=strrchr(name,'.');
     if(!extension || strcasecmp(extension,".mdlx") || size<16 || memcmp(bar,"BAR\1",4)) return 0;
     u32 entries;
@@ -1139,7 +1140,7 @@ static void load(KCtx *g,int bounded,int allocate){
         while(leaf>name && leaf[-1]!='/' && leaf[-1]!='\\') --leaf;
         if(!strcasecmp(leaf,"MP_AXEL_RTN.mset"))
             arena_axel_finisher_air_hold(hp(g,dst),n);
-        unsigned changed=arena_balance_riku_collision(name,hp(g,dst),n);
+        unsigned changed=arena_balance_riku_collision(name,hp(g,dst),n,kh_arena_shared_riku());
         if(changed && getenv("KHNMC_TEST_CHEAT_LOG"))
             fprintf(stderr,"arena normalized %u Riku collision shapes in %s\n",changed,gstr(g,path));
     }
@@ -1179,9 +1180,14 @@ int kh_file_selftest(KCtx *g){
     hurt[4]=2; hurt[5]=3; hurt[8]=25; hurt[16]=hurt[18]=30;
     strike[0]=8; strike[4]=6; strike[5]=3; strike[16]=strike[18]=66;
     special[0]=4; special[4]=6; special[5]=3; special[16]=special[18]=100;
-    TEST(arena_balance_riku_collision("obj/AR_SOLO_RIKU.mdlx",riku_collision,sizeof riku_collision-1)==0);
-    TEST(arena_balance_riku_collision("obj/B_EX110.mdlx",riku_collision,sizeof riku_collision)==0);
-    TEST(arena_balance_riku_collision("obj/AG_SOLO_RIKU_KH2.mdlx",riku_collision,sizeof riku_collision)==2);
+    TEST(arena_balance_riku_collision("obj/AR_SOLO_RIKU.mdlx",riku_collision,sizeof riku_collision-1,1)==0);
+    TEST(arena_balance_riku_collision("obj/B_EX110.mdlx",riku_collision,sizeof riku_collision,1)==0);
+    TEST(arena_balance_riku_collision("obj/AR_N_EX940_BTL.mdlx",riku_collision,sizeof riku_collision,0)==0);
+    u8 hooded_collision[sizeof riku_collision];
+    memcpy(hooded_collision,riku_collision,sizeof hooded_collision);
+    TEST(arena_balance_riku_collision("obj/AR_N_EX940_BTL.mdlx",hooded_collision,sizeof hooded_collision,1)==2);
+    TEST(arena_balance_riku_collision("obj/AG_SOLO_RIKU_KH2.mdlx",riku_collision,sizeof riku_collision,1)==2);
+    TEST(!memcmp(hooded_collision,riku_collision,sizeof hooded_collision));
     TEST(hurt[8]==12 && hurt[16]==18 && hurt[18]==18 && strike[16]==60 &&
          strike[18]==60 && special[16]==100 && special[18]==100);
     const char *policy=getenv("KHNMC_LOOK_NAMES");
