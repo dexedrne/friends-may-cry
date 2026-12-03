@@ -688,7 +688,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         /* Spend the swing and start recovery without opening a combo link. */
         RFighter *source=&roster[1-i];
         source->contact_blocked=1;
-        source->hit_frame=source->step_frame;
+        source->contact_frame=source->step_frame;
     }
 #endif
     if(blocked)return 0;
@@ -1776,7 +1776,7 @@ int practice_frame(void){
             host_defense.dash_circle=dash_circle;
         }
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
-        for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
+        for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].contact_frame=roster[i].combo=0;
     }
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
     mp_round_clock(now,1);

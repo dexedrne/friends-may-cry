@@ -511,6 +511,53 @@ static void test_sparring_reversal_recovery(void){
     assert(roster_load(1,0));
 }
 
+static void test_sparring_whiff_recovery(void){
+    unsigned char actors[2][0x700]={{0}};
+    u64 host=(uintptr_t)actors[0],cpu=(uintptr_t)actors[1];
+    const int fighters[]={MP_RIKU,MP_LARXENE};
+    const unsigned last_active[]={18,42};
+    const unsigned recovery[]={120,72,45};
+    practice=1;
+    network_roster=0;
+    assert(roster_load(0,0));
+    roster_set(host+0x670,100);
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+        for(int level=1;level<=3;level++){
+            assert(roster_load(1,fighters[i]));
+            const u64 start=2800;
+            roster_step(1,cpu,host,roster_spar_input(level,cpu,host,start),start);
+            RFighter *f=&roster[1];
+            assert(f->bank==0 && !f->hit);
+            u64 ready=start+last_active[i]+recovery[level-1];
+            assert(f->until<ready);
+            for(u64 frame=start+1;frame<ready;frame++){
+                int key=roster_spar_input(level,cpu,host,frame);
+                assert(key=='.');
+                roster_step(1,cpu,host,key,frame);
+            }
+            assert(f->bank==R_IDLE && !f->hit);
+            assert(roster_spar_input(level,cpu,host,ready)=='F');
+            if(f->shared_riku){
+                roster_set(host+0x674,-75);
+                assert(roster_spar_input(level,cpu,host,ready-1)=='.');
+                assert(roster_spar_input(level,cpu,host,ready)=='J');
+                roster_set(host+0x674,0);
+            }
+            roster_set(host+0x670,500);
+            assert(roster_spar_input(level,cpu,host,ready-1)==(level==3?'H':'D'));
+            roster_set(host+0x670,100);
+            roster_step(1,cpu,host,'F',ready);
+            f->hit=1;
+            f->contact_frame=ready+10;
+            f->actor=0;
+            assert(roster_spar_input(level,cpu,host,ready+11)=='.');
+            roster_step(1,cpu,host,'.',ready+11);
+            assert(roster_spar_input(level,cpu,host,ready+12)=='F');
+        }
+    }
+    assert(roster_load(1,0));
+}
+
 int main(void){
     test_guest_keyboard_taps();
     test_guest_resume_buttons();
@@ -842,6 +889,7 @@ int main(void){
     test_roster_attack_after_defense();
     test_roster_attack_after_dash();
     test_larxene_sparring();
+    test_sparring_whiff_recovery();
     test_sparring_reversal_recovery();
     network_roster=0;
     practice=1;
