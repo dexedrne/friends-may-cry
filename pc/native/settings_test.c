@@ -669,7 +669,7 @@ static void test_four_rows(void) {
     mp_life[0]=PRACTICE_HP;
     assert(mp_host_defense_sample(0x4000,0,0,1)=='G');
     float defense_delta[3]={10.f,2.f,-10.f};
-    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(defense_delta[0]==0.f && defense_delta[1]==2.f && defense_delta[2]==0.f);
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==PRACTICE_HP);
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,4,0)==0);
@@ -678,12 +678,12 @@ static void test_four_rows(void) {
     float defense_start[3];
     memcpy(defense_start,(void *)(arena_host+0x670),sizeof defense_start);
     host_defense.path=arena_reversal_path(defense_start[0],defense_start[2],0.f);
-    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(defense_delta[0]==0.f && defense_delta[1]==2.f && defense_delta[2]==9.f);
-    assert(!mp_pc_host_defense_delta(practice_cpu,(uintptr_t)defense_delta));
+    assert(!mp_pc_defense_delta(practice_cpu,(uintptr_t)defense_delta));
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)==0 && mp_life[0]==PRACTICE_HP);
     for(int frame=0;frame<12;frame++) mp_host_defense_sample(0x4000,255,0,1);
-    assert(!mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(!mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,12,0)>0 && mp_life[0]<PRACTICE_HP);
     mp_reset_host_defense();
     mp_life[0]=PRACTICE_HP;
@@ -723,15 +723,15 @@ static void test_four_rows(void) {
     assert(mp_stock_pad_filter(0,1)==0);
     assert(mp_stock_pad_filter(0x2100,1)==0);
     assert(mp_stock_dash_begin(arena_host,practice_cpu,0));
-    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(defense_delta[0]==45.f && defense_delta[1]==2.f && defense_delta[2]==0.f);
     practice=0;
-    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==45.f);
+    assert(mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==45.f);
     practice=1;
     memcpy((void *)(arena_host+0x670),(float[]){215.f,0.f,0.f},sizeof dash_from);
-    assert(mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==5.f);
+    assert(mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta) && defense_delta[0]==5.f);
     memcpy((void *)(arena_host+0x670),(float[]){220.f,0.f,0.f},sizeof dash_from);
-    assert(!mp_pc_host_defense_delta(arena_host,(uintptr_t)defense_delta));
+    assert(!mp_pc_defense_delta(arena_host,(uintptr_t)defense_delta));
     assert(mp_stock_pad_filter(0x2000,1)==0); /* A held Circle is still consumed. */
     assert(mp_stock_pad_filter(0,1)==0);
     assert(mp_stock_pad_filter(0x2000,1)==0x2000);
@@ -2280,6 +2280,85 @@ static void test_combo_dummy_guard_response(void){
     puts("Combo Dummy Guard allowed the combo, blocked after recovery and reset for the next attempt.");
 }
 
+static void test_combo_dummy_reversal_response(void){
+    unsigned char body[2][0xe00]={{0}};
+    unsigned sheets[2][2]={{360,360},{360,360}};
+    uintptr_t actors[]={(uintptr_t)body[0],(uintptr_t)body[1]};
+    uintptr_t gauges[]={(uintptr_t)sheets[0],(uintptr_t)sheets[1]};
+    typeof(mp) previous=mp;
+    for(int i=0;i<2;i++) wr64(actors[i]+0x5c0,gauges[i]);
+    arena_host=actors[0]; arena_partner=practice_cpu=actors[1];
+    pc_arena=practice=1;
+    mp=(typeof(mp)){.screen=MP_OPTIONS,.fighter=1,.cpu=2};
+    mp_select(0);
+    mp_select(0);
+    assert(!mp.level && mp.dummy_response==DUMMY_REVERSAL);
+    mp_pc_round(1000);
+    memcpy(body[1]+0x670,(float[]){100.f},sizeof(float));
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+    ++combat_tick;
+    wr32(actors[1]+0x18c,4);
+    assert(!mp_pc_hit(actors[0],gauges[1],0,6,0));
+    float delta[3]={0,4,0};
+    assert(mp_pc_defense_delta(actors[1],(uintptr_t)delta));
+    assert(fabsf(delta[0])<0.01f && delta[1]==4 && delta[2]<-8.9f);
+    mp.dummy_response=DUMMY_PASSIVE;
+    assert(!mp_pc_defense_delta(actors[1],(uintptr_t)delta));
+    mp.dummy_response=DUMMY_REVERSAL;
+    memcpy(body[1]+0x678,(float[]){-9.f},sizeof(float));
+    assert(mp_pc_defense_delta(actors[1],(uintptr_t)delta) && fabsf(delta[2])<0.01f);
+    combat_tick+=11;
+    assert(!mp_pc_hit(actors[0],gauges[1],0,6,0));
+    ++combat_tick;
+    assert(!mp_pc_defense_delta(actors[1],(uintptr_t)delta));
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+    ++combat_tick;
+    memcpy(body[0]+0x670,(float[]){INFINITY},sizeof(float));
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+    assert(!mp_pc_defense_delta(actors[1],(uintptr_t)delta));
+    memset(body[0]+0x670,0,sizeof(float));
+    puts("Combo Dummy Reversal sidestepped for 12 frames and stopped at expiry.");
+
+    mp_select(0);
+    assert(!mp.level && mp.dummy_response==DUMMY_MIXED);
+    mp_next_round();
+    mp_pc_round(2000);
+    int reversals=0;
+    for(int repeat=0;repeat<2;repeat++){
+        assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+        ++combat_tick;
+        assert(!mp_pc_hit(actors[0],gauges[1],0,6,0));
+        reversals+=dummy_defense.reversing;
+        combat_tick+=ARENA_REVERSAL_FRAMES;
+        dummy_defense.reversing=0; /* The active-frame hook releases the expired pose. */
+    }
+    assert(reversals==1 && !dummy_mixed_next);
+
+    mp_select(0);
+    assert(!mp.level && mp.dummy_response==DUMMY_RECOVERY_GUARD);
+    mp_next_round();
+    mp_pc_round(3000);
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+    ++combat_tick;
+    practice_dummy_recovery(actors[1]);
+    assert(dummy_defense.until==combat_tick+ARENA_GUARD_FRAMES);
+    assert(!mp_pc_hit(actors[0],gauges[1],0,6,0));
+    assert(!mp_pc_hit(actors[0],gauges[1],0,6,0));
+    ++combat_tick;
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+    ++combat_tick;
+    practice_dummy_recovery(actors[1]);
+    combat_tick+=ARENA_GUARD_FRAMES;
+    assert(mp_pc_hit(actors[0],gauges[1],0,6,0)==6);
+
+    mp_select(0);
+    assert(mp.level==1 && mp.dummy_response==DUMMY_PASSIVE);
+    mp_next_round();
+    mp=previous;
+    arena_host=arena_partner=practice_cpu=pc_arena=practice=0;
+    puts("Combo Dummy Mixed covered both responses and Recovery Guard expired from the recovery frame.");
+}
+
 static void test_versus_close_guard_recoil(void){
     unsigned char body[2][0xe00]={{0}};
     unsigned sheets[2][2]={{360,360},{360,360}};
@@ -2354,6 +2433,7 @@ static void test_versus_close_guard_recoil(void){
 
 int main(void) {
     test_combo_dummy_guard_response();
+    test_combo_dummy_reversal_response();
     test_versus_close_guard_recoil();
     test_native_versus_damage();
     test_sora_host_aerial_facing();

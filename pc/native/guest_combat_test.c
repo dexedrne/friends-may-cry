@@ -63,7 +63,7 @@ void mp_guest_guard_tick(void){ ++defense_ticks; }
 int practice_player_windup(u64 actor){ assert(actor==(uintptr_t)host_data); return 0; }
 int practice_dummy_released(void){ return 0; }
 int practice_horizontal(u64 actor,u64 delta){ (void)actor; (void)delta; return 0; }
-int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){ (void)actor; (void)delta; return 0; }
+int mp_pc_defense_delta(uintptr_t actor,uintptr_t delta){ (void)actor; (void)delta; return 0; }
 void mp_pc_sora_host_facing(uintptr_t actor,int attack_input){
     assert(actor==field_host && !attack_input);
     host_facing_sampled=1;

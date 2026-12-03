@@ -100,12 +100,12 @@ static int guest_dash_motion(uintptr_t actor,uintptr_t target,int starting,float
 }
 
 int practice_horizontal(u64 actor,u64 delta);
-int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta);
+int mp_pc_defense_delta(uintptr_t actor,uintptr_t delta);
 void mp_pc_sora_host_facing(uintptr_t actor,int attack_input);
 static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
     mp_pc_sora_host_facing(actor,0);
     u64 result=motion_original(actor,out,c,d);
-    if(mp_pc_host_defense_delta(actor,result)) return result;
+    if(mp_pc_defense_delta(actor,result)) return result;
     if(practice_horizontal(actor,result)) return result;
     if(actor==driven_actor && actor && held && host_tick-held_tick<=6 &&
        rd64(data_at(0x2a239b0))==actor && rd64(data_at(0x2a11100))!=actor &&

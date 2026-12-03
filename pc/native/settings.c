@@ -81,8 +81,12 @@ static unsigned long long round_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
 static struct {
     unsigned long long last_hit,last_air,until;
-    int armed;
-} dummy_guard;
+    uintptr_t actor;
+    struct arena_reversal_path path;
+    unsigned motion;
+    int armed,reversing;
+} dummy_defense;
+static enum dummy_response dummy_mixed_next;
 int mp_pc_guard_recoiling(int side){
     return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !mp_outcome &&
            combat_tick<guard_recoil_until[side];
@@ -209,8 +213,19 @@ static inline int mp_stock_dash_begin(uintptr_t actor,uintptr_t target,int locke
     return 1;
 }
 
-int mp_pc_host_defense_delta(uintptr_t actor,uintptr_t delta){
-    if(!delta || !mp_stock_defense_active(actor) || actor!=rd64(data_at(0x2a11100)) ||
+int mp_pc_defense_delta(uintptr_t actor,uintptr_t delta){
+    if(!delta) return 0;
+    if(practice && !mp.level && mp.dummy_response && mp_until && !mp_outcome && !mp_departure && actor && actor==practice_cpu &&
+       actor==dummy_defense.actor && dummy_defense.reversing && combat_tick<dummy_defense.until){
+        float position[3],x,z;
+        memcpy(position,(void *)(actor+0x670),sizeof position);
+        arena_reversal_delta(dummy_defense.path,position[0],position[2],
+                            ARENA_REVERSAL_FRAMES+1-(unsigned)(dummy_defense.until-combat_tick),&x,&z);
+        memcpy((void *)delta,&x,sizeof x);
+        memcpy((void *)(delta+8),&z,sizeof z);
+        return 1;
+    }
+    if(!mp_stock_defense_active(actor) || actor!=rd64(data_at(0x2a11100)) ||
        (!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames)) return 0;
     float x=0,z=0;
     if(host_defense.reversal){
@@ -365,7 +380,8 @@ void mp_pc_round(unsigned long long now){
         network_host_input=(struct roster_input){0};
 #endif
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
-        memset(&dummy_guard,0,sizeof dummy_guard);
+        memset(&dummy_defense,0,sizeof dummy_defense);
+        dummy_mixed_next=DUMMY_PASSIVE;
         combat_tick=1;
         guard_recoil_until[0]=guard_recoil_until[1]=0;
         once_more_tick[0]=once_more_tick[1]=0;
@@ -607,8 +623,8 @@ void mp_update_guest_blade(uintptr_t owner){
     }
     if(guest_blade) wr32(guest_blade+0x4dc,2);
 }
-static void practice_dummy_guard_recovery(uintptr_t actor){
-    if(!dummy_guard.last_hit || combat_tick==dummy_guard.last_hit) return;
+static void practice_dummy_recovery(uintptr_t actor){
+    if(!dummy_defense.last_hit || combat_tick==dummy_defense.last_hit) return;
     unsigned motion=rd32(actor+0x184),flags=rd32(actor+0x18c);
 #ifdef _WIN32
     int airborne=practice_airborne(actor);
@@ -616,18 +632,73 @@ static void practice_dummy_guard_recovery(uintptr_t actor){
     int airborne=(flags&0x40)!=0;
 #endif
     if(airborne){
-        dummy_guard.last_air=combat_tick;
+        dummy_defense.last_air=combat_tick;
         return;
     }
     int ready=((flags&4) && !(motion>=10 && motion<=19)) || motion==214;
 #ifdef _WIN32
     if(mp_is_boss(mp.cpu)) ready=!motion || motion==1024+R_IDLE;
 #endif
-    unsigned long long ground_since=dummy_guard.last_air>dummy_guard.last_hit?dummy_guard.last_air:dummy_guard.last_hit;
+    unsigned long long ground_since=dummy_defense.last_air>dummy_defense.last_hit?dummy_defense.last_air:dummy_defense.last_hit;
     if(!ready && combat_tick-ground_since<150) return;
-    dummy_guard.last_hit=0;
-    dummy_guard.armed=1;
+    dummy_defense.last_hit=0;
+    if(mp.dummy_response==DUMMY_RECOVERY_GUARD){
+        if(ready) dummy_defense.until=combat_tick+(mp.cpu==MP_RIKU?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
+    }else dummy_defense.armed=1;
     mp_life[1]=PRACTICE_HP;
+}
+static int practice_dummy_reversal(uintptr_t attacker,uintptr_t actor){
+    float from[3],to[3],yaw;
+    memcpy(from,(const void *)(actor+0x670),sizeof from);
+    memcpy(to,(const void *)(attacker+0x670),sizeof to);
+    memcpy(&yaw,(const void *)(actor+0x68c),sizeof yaw);
+    float heading=arena_reversal_heading(from[0]-to[0],from[2]-to[2],yaw);
+    if(!isfinite(from[0]) || !isfinite(from[2]) || !isfinite(to[0]) ||
+       !isfinite(to[2]) || !isfinite(heading)) return 0;
+    dummy_defense.actor=actor;
+    dummy_defense.path=arena_reversal_path(from[0],from[2],heading);
+    dummy_defense.reversing=1;
+#ifdef _WIN32
+    ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,heading);
+    unsigned slot=mp_is_boss(mp.cpu)?1024+R_DODGE:mp.cpu==MP_SORA?814:2;
+    uintptr_t bank=rd64(actor+0x158);
+    if(bank && call4(0x40d7a0,bank,slot,0,0)){
+        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,slot,0.f,0.f);
+        dummy_defense.motion=slot;
+    }
+#endif
+    return 1;
+}
+static int practice_dummy_blocks(uintptr_t attacker,uintptr_t actor,uintptr_t attack){
+    practice_dummy_recovery(actor);
+    if(mp.dummy_response==DUMMY_RECOVERY_GUARD){
+        if(combat_tick>=dummy_defense.until ||
+           !arena_guard_reaches(attacker,actor,!mp_is_boss(mp.fighter) && arena_standard_spell(attack))) return 0;
+        dummy_defense.until=combat_tick+1; /* Cover subsequent contacts in the same frame. */
+        return 1;
+    }
+    if(dummy_defense.armed){
+        dummy_defense.armed=0;
+        enum dummy_response response=mp.dummy_response;
+        if(response==DUMMY_MIXED){
+            if(dummy_mixed_next){
+                response=dummy_mixed_next;
+                dummy_mixed_next=DUMMY_PASSIVE;
+            }else{
+#ifdef _WIN32
+                response=(GetTickCount64()>>1)&1?DUMMY_REVERSAL:DUMMY_GUARD;
+#else
+                response=combat_tick&1?DUMMY_REVERSAL:DUMMY_GUARD;
+#endif
+                dummy_mixed_next=response==DUMMY_REVERSAL?DUMMY_GUARD:DUMMY_REVERSAL;
+            }
+        }
+        if(response==DUMMY_REVERSAL){
+            if(!practice_dummy_reversal(attacker,actor)) return 0;
+            dummy_defense.until=combat_tick+ARENA_REVERSAL_FRAMES;
+        }else dummy_defense.until=combat_tick+(mp.cpu==MP_RIKU?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
+    }
+    return combat_tick<dummy_defense.until;
 }
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
     if(!attacker || !arena_memory(player,0xd70,0)) return 0;
@@ -769,15 +840,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #endif
     if(!practice && !damage) return 0;
     int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
-    if(!blocked && damage>0 && practice && !mp.level && i==1 && mp.dummy_guard){
-        practice_dummy_guard_recovery(actors[i]);
-        if(dummy_guard.armed){
-            /* Guard spends the first follow-up after recovery. */
-            dummy_guard.armed=0;
-            dummy_guard.until=combat_tick+(mp.cpu==MP_RIKU?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
-        }
-        blocked=combat_tick<dummy_guard.until;
-    }
+    if(!blocked && damage>0 && practice && !mp.level && i==1 && mp.dummy_response)
+        blocked=practice_dummy_blocks(attacker,actors[i],attack);
     if(blocked && !practice && !reversal && arena_guard_reaches(attacker,actors[i],0))
         mp_note_guard_recoil(1-i);
 #ifdef _WIN32
@@ -821,7 +885,10 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         /* KH2 discards the damage at 1 HP if we clamp it to zero. */
         if(rd32(victim)==1) wr32(victim,PRACTICE_HP);
         practice_dummy_pinned=0;
-        if(mp.dummy_guard) dummy_guard.last_hit=combat_tick;
+        if(mp.dummy_response){
+            dummy_defense.last_hit=combat_tick;
+            dummy_defense.until=0;
+        }
 #ifdef _WIN32
         roster[1].actor=0;
         practice_dummy_jump_frame=0;
@@ -1876,7 +1943,7 @@ int practice_frame(void){
     }
     int new_attempt=!mp_until || reset_now;
     if(new_attempt){
-        memset(&dummy_guard,0,sizeof dummy_guard);
+        memset(&dummy_defense,0,sizeof dummy_defense);
         int circle_held=host_defense.circle_held,dash_circle=host_defense.dash_circle;
         mp_release_stock_defense_pose(host);
         mp_reset_host_defense();
@@ -1891,9 +1958,15 @@ int practice_frame(void){
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
     mp_round_clock(now,1);
     if(mp_outcome)return 1;
-    if(!mp.level && mp.dummy_guard){
+    if(!mp.level && mp.dummy_response){
         ++combat_tick;
-        practice_dummy_guard_recovery(cpu);
+        practice_dummy_recovery(cpu);
+        if(combat_tick>=dummy_defense.until && dummy_defense.reversing){
+            if(dummy_defense.actor==cpu && dummy_defense.motion && rd32(cpu+0x184)==dummy_defense.motion)
+                ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(cpu+0x158,0,0.f,0.f);
+            dummy_defense.reversing=0;
+            dummy_defense.motion=0;
+        }
     }
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);

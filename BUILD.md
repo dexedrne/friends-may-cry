@@ -51,6 +51,8 @@ For an aerial combo drill, hold **L1** and press **R3** to reset and launch the 
 
 In Windows Combo Dummy, cycle **CPU** in **Options / Start** to **Dummy Guard**. The dummy takes the combo, refills HP on recovery, then blocks the first follow-up and any contacts in its 8-frame Guard window. Riku guards for 12 frames. Choose **Combo Dummy** on the CPU row for a passive opponent.
 
+**Dummy Reversal** sidesteps the first follow-up after recovery and avoids hits for 12 frames. **Dummy Mixed** uses Guard and Reversal once each per pair of attempts. **Recovery Guard** opens its block window as soon as the dummy recovers. Its first block also covers other contacts on the same frame.
+
 In Windows Practice, Riku and Larxene guard standard spells at range and other contacts within 240 units.
 
 On current Windows source, Hard Practice uses both windup windows for Axel’s opener when his Friends motion bank is loaded. The base bank keeps its own opener cue.

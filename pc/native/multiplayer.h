@@ -6,6 +6,7 @@
 #include <string.h>
 enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE, MP_CRITICAL };
 enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
+enum dummy_response { DUMMY_PASSIVE, DUMMY_GUARD, DUMMY_REVERSAL, DUMMY_MIXED, DUMMY_RECOVERY_GUARD };
 #include "arena_roster.h"
 static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum","Station Plaza"};
 static const unsigned short mp_places[]={0x0402,0x0502,0x0006,0x0802};
@@ -27,7 +28,8 @@ static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
     int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap, critical;
-    int gauntlet_fighter, riku_look[2], axel_host_chakrams, dummy_guard;
+    int gauntlet_fighter, riku_look[2], axel_host_chakrams;
+    enum dummy_response dummy_response;
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
 static int saved_practice_fighter=-1,saved_practice_arena,saved_practice_looks[2];
@@ -234,8 +236,11 @@ static void mp_label(int row,char *s,size_t n){
         else snprintf(s,n,"Player  %s",riku_looks[mp.riku_look[0]].label);
         break;
     case MP_OPTIONS:
-        if(row==0) snprintf(s,n,"CPU  %s",mp.level?((const char *[]){"","Easy","Normal","Hard"})[mp.level]:
-                            mp.dummy_guard?"Dummy Guard":"Combo Dummy");
+        if(row==0){
+            const char *label=mp.level?((const char *[]){"","Easy","Normal","Hard"})[mp.level]:
+                ((const char *[]){"Combo Dummy","Dummy Guard","Dummy Reversal","Dummy Mixed","Recovery Guard"})[mp.dummy_response];
+            snprintf(s,n,"CPU  %s",label);
+        }
         if(row==1) snprintf(s,n,"Infinite  %s",((const char *[]){"Off","HP","MP","HP + MP","Drive","HP + Drive","MP + Drive","All"})[mp.unlimited]);
         if(row==2){
             if(!mp.level) snprintf(s,n,"Start gap  %s",mp.practice_gap?"Dash Range":"Close");
@@ -343,9 +348,9 @@ static enum mp_action mp_select(int row){
         break;
     case MP_OPTIONS:
         if(row==0){
-            if(!mp.level && !mp.dummy_guard) mp.dummy_guard=1;
+            if(!mp.level && mp.dummy_response<DUMMY_RECOVERY_GUARD) ++mp.dummy_response;
             else{
-                mp.dummy_guard=0;
+                mp.dummy_response=DUMMY_PASSIVE;
                 mp.level=(mp.level+1)%4;
             }
         }
