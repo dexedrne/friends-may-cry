@@ -604,8 +604,13 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int missed_defense=0,recovery_punish=0;
     if(master && !counter_now && !airborne && height_gap>=-90 && height_gap<=110 &&
        frame>=cpu->next_recovery_punish){
-        missed_defense=arena_cpu_missed_defense(!side,frame);
-        recovery_punish=missed_defense || arena_attack_phase(g,opponent,side,1);
+        const SoraGuestStrike *sora_strike=arena_fighter(side)==MP_SORA?
+            sora_guest_strike(own_motion==620?616:own_motion==736?732:own_motion):NULL;
+        /* Keep the punish available until Sora's current strike has finished contacting. */
+        if(!sora_strike || roster_float(g,actor+0x19c)>sora_strike->last_contact){
+            missed_defense=arena_cpu_missed_defense(!side,frame);
+            recovery_punish=missed_defense || arena_attack_phase(g,opponent,side,1);
+        }
     }
     if(!counter_now && !recovery_punish && frame<cpu->next_attack) return '.';
     int attack=scripted_punish?'U':'F';
@@ -4412,6 +4417,34 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     wr32(g,member+0x184,0);
     arena_cpu_ai[1]=(ArenaCpu){0};
     arena_counter[1]=(ArenaCounter){0};
+    int saved_sora_host=mp.fighter;
+    mp.fighter=MP_SORA;
+    u64 punish_frame=995;
+    arena_guard[1].until=punish_frame;
+    arena_guard[1].ready=punish_frame+ARENA_GUARD_REARM-ARENA_GUARD_FRAMES;
+    const unsigned sora_punish_strikes[][2]={{604,26},{612,39},{620,32},{736,32},{776,124}};
+    for(unsigned i=0;i<sizeof sora_punish_strikes/sizeof *sora_punish_strikes;i++){
+        unsigned motion=sora_punish_strikes[i][0],last=sora_punish_strikes[i][1];
+        arena_cpu_ai[0]=(ArenaCpu){.next_attack=punish_frame+52};
+        wr32(g,host+0x184,motion);
+        roster_set(g,host+0x19c,last);
+        if(arena_cpu_move(g,0,punish_frame,host,member,100,0,100)!='.' ||
+           arena_cpu_ai[0].next_recovery_punish)
+            kh_fatal(g,"Master Sora spent a recovery punish during strike %u's contact window",motion);
+        roster_set(g,host+0x19c,last+1);
+        if(arena_cpu_move(g,0,punish_frame+1,host,member,100,0,100)!='F')
+            kh_fatal(g,"Master Sora missed the recovery punish after strike %u",motion);
+    }
+    arena_cpu_ai[0]=(ArenaCpu){.next_attack=punish_frame+52};
+    wr32(g,host+0x184,604);
+    roster_set(g,host+0x19c,27);
+    if(arena_cpu_move(g,0,punish_frame+23,host,member,100,0,100)!='.')
+        kh_fatal(g,"Master Sora used a recovery punish after the opponent's Guard had rearmed");
+    wr32(g,host+0x184,0);
+    roster_set(g,host+0x19c,0);
+    memset(&arena_guard[1],0,sizeof arena_guard[1]);
+    arena_cpu_ai[0]=(ArenaCpu){0};
+    mp.fighter=saved_sora_host;
     u64 saved_duel_actor=duel_actor,saved_duel_last_attack=duel_last_attack;
     duel_actor=member;
     duel_last_attack=1000;
