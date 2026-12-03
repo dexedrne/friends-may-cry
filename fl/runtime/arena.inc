@@ -583,7 +583,8 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
         return reversal?'V':'G';
     }
     if(sora_guest){
-        int link=arena_sora_cpu_link(g,actor,distance<=110 && in_air_attack_reach);
+        float link_range=master && !airborne?ground_range:110;
+        int link=arena_sora_cpu_link(g,actor,distance<=link_range && in_air_attack_reach);
         if(link) return link;
     }
     /* The finisher pose can linger after the companion's attack script ends. */
@@ -4414,9 +4415,21 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     wr64(g,member+0x4b0,0);
     if(arena_cpu_move(g,1,1001,member,host,100,0,100)!='F')
         kh_fatal(g,"Master missed a counter while stuck in a finished companion finisher pose");
-    wr32(g,member+0x184,0);
     arena_cpu_ai[1]=(ArenaCpu){0};
     arena_counter[1]=(ArenaCounter){0};
+    int saved_sora_guest=mp_peer;
+    mp_peer=MP_SORA;
+    wr32(g,member+0x184,604);
+    roster_set(g,member+0x19c,22);
+    if(arena_cpu_move(g,1,1010,member,host,135,0,135)!='.')
+        kh_fatal(g,"Master Sora tried a grounded follow-up before its link phase");
+    roster_set(g,member+0x19c,23);
+    if(arena_cpu_move(g,1,1011,member,host,135,0,135)!='F' ||
+       arena_cpu_move(g,1,1012,member,host,136,0,136)!='.')
+        kh_fatal(g,"Master Sora must link within grounded attack range");
+    mp_peer=saved_sora_guest;
+    wr32(g,member+0x184,0);
+    roster_set(g,member+0x19c,0);
     int saved_sora_host=mp.fighter;
     mp.fighter=MP_SORA;
     u64 punish_frame=995;
