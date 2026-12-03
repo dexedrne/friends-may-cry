@@ -173,7 +173,7 @@ int practice_player_windup(u64 actor){
         reaction=motion==616?20:13;
         if(motion==620){
             switch(roster_picks[0]){
-            case 0: reaction=21; break;
+            case 0: case 2: reaction=21; break;
             case 1: return phase>=6 && phase<10;
             case MP_KAIRI: reaction=25; break;
             default: reaction=16; break;
