@@ -454,7 +454,7 @@ int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
         int sora=arena && mp.fighter==MP_SORA;
         const char *fighter=sora?"Sora":look==KH_LOOK_XION?"Xion":look==KH_LOOK_AXEL?"Axel":look==KH_LOOK_KAIRI?"Kairi":NULL;
         u64 player=rd64(g,GS_BASE+0x2a11100);
-        if(fighter && (arena?arena_combo_dummy() && (look==KH_LOOK_XION || look==KH_LOOK_KAIRI || sora):kh_friends_campaign(g)) &&
+        if(fighter && (arena?arena_combo_dummy():kh_friends_campaign(g)) &&
            attacker && GA_OK(player+0xd68) && victim!=rd64(g,player+0x5c0) &&
            (attacker==player || attacker==rd64(g,player+0xd60) || attacker==rd64(g,player+0xd68)))
             fprintf(stderr,"%s %s hit motion=%u id=%u push=%d damage=%d target=%llx frame=%llu\n",
