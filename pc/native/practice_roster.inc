@@ -444,18 +444,25 @@ static int roster_spar_input(int level,u64 cpu,u64 host,u64 frame){
     return practice_cpu_input(level,x,y,z,f->hit_frame?(unsigned)(frame-f->hit_frame):120,
                               reversal_ready && frame>=f->next_dash);
 }
-static int roster_damage(int side,u64 attack){
-    RFighter *f=&roster[side];
+static int roster_contact_power(int side,u64 attack){
+    const RFighter *f=&roster[side];
     if(!attack || !f->actor || f->hit || f->bank<0 || (f->bank>=R_GUARD && f->bank!=R_AIR))return 0;
     int id=rd16(attack+2);
     for(int i=0;i<f->count;i++){
         const RContact *r=&f->rows[i];
         if(r->bank!=f->bank || r->attack!=id)continue;
-        f->hit=1;
-        f->hit_frame=f->step_frame;
         return f->shared_riku?r->power:f->bank==5?12:f->bank>=3?7:4;
     }
     return 0;
+}
+static void roster_confirm_contact(RFighter *f){
+    f->hit=1;
+    f->hit_frame=f->step_frame;
+}
+static int roster_damage(int side,u64 attack){
+    int damage=roster_contact_power(side,attack);
+    if(damage>0) roster_confirm_contact(&roster[side]);
+    return damage;
 }
 void coop_roster_guest_hit(void);
 static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){

@@ -678,14 +678,17 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     int once_more=!practice && mp.critical && (mp_life[i]>1 || mp_once_more_active(i,actors[i]));
 #ifdef _WIN32
     if(practice){
-        if(!i && (!mp.level || (mp.unlimited&1)))return 0;
+        if(!i && !mp.level)return 0;
         int profiled_cpu=mp.level && roster_profile_controlled(1);
         if(i && profiled_cpu && damage>0 &&
            (roster_blocks(&roster[1]) || roster[1].bank==R_DODGE)) return 0;
         if(i && mp_is_boss(mp.fighter))damage=roster_damage(0,attack);
-        if(!i && profiled_cpu)damage=roster_damage(1,attack);
+        if(!i && profiled_cpu)damage=roster_contact_power(1,attack);
         if(!i && mp_is_boss(mp.fighter) && damage>0 && (roster_blocks(&roster[0]) || roster[0].bank==R_DODGE))return 0;
         if(damage<=0)return 0;
+        if(!i && profiled_cpu) roster_confirm_contact(&roster[1]);
+        /* Confirm the CPU's combo even when the player's gauge is pinned. */
+        if(!i && (mp.unlimited&1))return 0;
         if(i && profiled_cpu) roster_hurt(&roster[1]);
         if(!i && mp_is_boss(mp.fighter)) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
