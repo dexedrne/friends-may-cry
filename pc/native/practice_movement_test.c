@@ -25,6 +25,12 @@ int look_xion_combo_bound(uint64_t actor){
 }
 #include "practice_roster.inc"
 
+static int roster_damage(int side,u64 attack){
+    int damage=roster_contact_power(side,attack);
+    if(damage>0) roster_confirm_contact(&roster[side]);
+    return damage;
+}
+
 static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
 static u64 airborne(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 0;}
 static u64 reset_actors[2];
@@ -295,6 +301,51 @@ static void test_guest_combo_resume(void){
         }
     }
     assert(roster_load(1,0));
+}
+
+static void test_network_scripted_guard(u64 host,u64 guest){
+    const u64 actors[]={host,guest};
+    unsigned char attack[48]={0};
+    for(int side=0;side<2;side++){
+        u64 attacker=actors[side],defender=actors[1-side];
+        RFighter *source=&roster[side],*target=&roster[1-side];
+        assert(roster_load(side,MP_LARXENE) && roster_load(1-side,MP_RIKU));
+        roster_set(attacker+0x670,0); roster_set(defender+0x670,150);
+        roster_step(side,attacker,defender,'F',2500);
+        roster_step(1-side,defender,attacker,'.',2500);
+        roster_step(side,attacker,defender,'.',2509);
+        wr16((uintptr_t)attack+2,1847);
+        assert(roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17)==4);
+        roster_step(side,attacker,defender,'F',2510);
+        roster_step(1-side,defender,attacker,'G',2517);
+        assert(source->bank==1 && target->bank==R_GUARD);
+        u64 guard_until=target->guard_until;
+        wr16((uintptr_t)attack+2,0xffff);
+        assert(!roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17));
+        assert(target->guard_until==guard_until && !target->blocked && !source->contact_blocked);
+
+        wr16((uintptr_t)attack+2,1924);
+        roster_step(1-side,defender,attacker,'.',2523);
+        roster_step(side,attacker,defender,'.',2523);
+        assert(!roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17));
+        assert(target->blocked && source->contact_blocked && !source->hit);
+        assert(source->contact_frame==2523 && !target->hurt_until);
+        roster_step(side,attacker,defender,'F',2524);
+        assert(source->bank==1);
+        roster_step(1-side,defender,attacker,'.',2545);
+        roster_step(side,attacker,defender,'.',2545);
+        wr16((uintptr_t)attack+2,1848);
+        assert(!roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17));
+        assert(!target->hurt_until && !source->hit);
+
+        u64 recovery=source->until;
+        roster_step(side,attacker,defender,'F',recovery);
+        assert(source->bank==0 && !source->contact_blocked);
+        wr16((uintptr_t)attack+2,1847);
+        assert(roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17)==4);
+        assert(source->hit && target->hurt_until);
+    }
+    puts("Invalid scripted rows kept Guard. Blocking Larxene's first dagger spent both contacts in either seat.");
 }
 
 static void test_roster_attack_after_defense(void){
@@ -886,6 +937,7 @@ int main(void){
         assert(roster[side].bank==R_IDLE && !roster[side].dagger_followup);
     }
     test_guest_combo_resume();
+    test_network_scripted_guard(a,b);
     const int scripted_defenders[]={MP_RIKU,MP_LARXENE};
     for(int side=0;side<2;side++){
         u64 target=side?b:a, source=side?a:b;

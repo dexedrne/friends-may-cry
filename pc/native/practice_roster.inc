@@ -474,27 +474,30 @@ static void roster_confirm_contact(RFighter *f){
     f->hit=1;
     f->contact_frame=f->step_frame;
 }
-static int roster_damage(int side,u64 attack){
-    int damage=roster_contact_power(side,attack);
-    if(damage>0) roster_confirm_contact(&roster[side]);
-    return damage;
+static void roster_block_contact(RFighter *f){
+    /* Start recovery without opening a combo link. */
+    f->contact_blocked=1;
+    f->contact_frame=f->step_frame;
+}
+static int roster_network_contact_power(int side,u64 attacker,u64 attack){
+    return roster[side].actor==attacker?roster_contact_power(side,attack):0;
 }
 void coop_roster_guest_hit(void);
 static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,int damage){
     RFighter *source=&roster[1-defender],*target=&roster[defender];
     int scripted_source=roster_profile_controlled(1-defender);
-    if(roster_profile_controlled(defender) && target->actor==victim){
-        if(target->bank==R_DODGE) return 0;
-        if(target->bank==R_GUARD &&
-           arena_guard_reaches(attacker,victim,!scripted_source && arena_standard_spell(attack)) &&
-           roster_blocks(target)) return 0;
-    }
-    if(scripted_source){
-        if(source->actor!=attacker) return 0;
-        damage=roster_damage(1-defender,attack);
-    }
+    int scripted_target=roster_profile_controlled(defender) && target->actor==victim;
+    if(scripted_target && target->bank==R_DODGE) return 0;
+    if(scripted_source) damage=roster_network_contact_power(1-defender,attacker,attack);
     if(damage<=0) return 0;
-    if(roster_profile_controlled(defender) && target->actor==victim){
+    if(scripted_target && target->bank==R_GUARD &&
+       arena_guard_reaches(attacker,victim,!scripted_source && arena_standard_spell(attack)) &&
+       roster_blocks(target)){
+        if(scripted_source) roster_block_contact(source);
+        return 0;
+    }
+    if(scripted_source) roster_confirm_contact(source);
+    if(scripted_target){
         roster_hurt(target);
         if(defender) coop_roster_guest_hit();
     }

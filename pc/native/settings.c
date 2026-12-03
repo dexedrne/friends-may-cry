@@ -674,25 +674,27 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         guard=&host_defense.guard;
         reversal=host_defense.reversal;
     }
+    uintptr_t guard_attack=attack;
 #ifdef _WIN32
     int profiled_cpu=practice && mp.level && roster_profile_controlled(1);
     int custom_player=practice && mp_is_boss(mp.fighter);
     int roster_contact=practice && (i?custom_player:profiled_cpu);
+    int scripted_versus=!practice && roster_profile_controlled(1-i);
+    if(scripted_versus){
+        if(!reversal && guard && *guard && !roster_network_contact_power(1-i,attacker,attack)) return 0;
+        guard_attack=0;
+    }
     if(roster_contact){
         damage=roster_contact_power(1-i,attack);
         if(damage<=0)return 0;
     }
 #endif
-    int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],attack,guard,reversal);
+    int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
 #ifdef _WIN32
     if(!blocked && damage>0 && (i?profiled_cpu:custom_player))
         blocked=roster_blocks(&roster[i]) || roster[i].bank==R_DODGE;
-    if(blocked && roster_contact){
-        /* Spend the swing and start recovery without opening a combo link. */
-        RFighter *source=&roster[1-i];
-        source->contact_blocked=1;
-        source->contact_frame=source->step_frame;
-    }
+    if(blocked && (roster_contact || (scripted_versus && !reversal)))
+        roster_block_contact(&roster[1-i]);
 #endif
     if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
