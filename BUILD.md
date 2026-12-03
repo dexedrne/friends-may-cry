@@ -36,6 +36,8 @@ make -C pc/native EDITION=roxas KH_EXE=/path/to/kh2fm.exe all test
 
 Both editions run the shared Windows combat fixtures. The menu, title, and look fixtures check the features available in the selected edition.
 
+In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits from their attack row’s authored power in either seat. This uses the native Arena scale. For Xion’s middle swing, attack 128 scores 4 HP and attack 147 scores 2 HP when they land.
+
 In a Windows Combo Dummy build from current source, hold **LT** and press **R3** while both fighters are grounded to save their positions and facing. Press **R3** by itself to reset to that mark. Hold **LT** and press **R3** again to clear the mark and return to the chosen start gap on the next reset. Leaving Combo Dummy clears the mark.
 
 For an aerial combo drill, hold **L1** and press **R3** to reset and launch the opponent. The air reset uses your saved positions if you have a mark. Otherwise, it starts the opponent at close range. This shortcut is available when both fighters are from the seven-character Versus roster.

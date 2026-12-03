@@ -693,7 +693,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #endif
     if(blocked)return 0;
     int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
-    if(fighter==MP_SORA && attack && damage>0 && rd8(attack+5)==0)
+    int authored_melee=fighter==MP_SORA || (!practice && ((unsigned)fighter<3 || fighter==MP_KAIRI));
+    if(authored_melee && attack && damage>0 && rd8(attack+5)==0)
         damage=arena_contact_damage((s16)rd16(attack+6),damage,!practice);
     int once_more=!practice && mp.critical && (mp_life[i]>1 || mp_once_more_active(i,actors[i]));
 #ifdef _WIN32
