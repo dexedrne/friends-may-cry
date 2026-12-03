@@ -206,7 +206,7 @@ static void sora_guest_input(uintptr_t host,uintptr_t actor,int attack){
     float dx=to[0]-from[0],dz=to[2]-from[2];
     if(isfinite(dx) && isfinite(dz) && (dx || dz))
         ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
-    if(air) mp_start_jump(actor,1,SORA_AIR_STRIKE_LIFT);
+    if(air) mp_start_jump(actor,1,sora_air_strike_lift(next));
     ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,next,0.f,0.f);
     sora_guest_repeated_opener=link.repeated_opener;
     queued_attack=0;

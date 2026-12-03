@@ -818,7 +818,7 @@ int main(void){
     assert(last_motion==724 && queued_attack && jumps==4);
     phase(22);
     input('.');
-    assert(last_motion==776 && !queued_attack && jumps==5);
+    assert(last_motion==776 && !queued_attack && jumps==5 && jump_action==1 && jump_height==14.f);
     wr32(guest+0x184,728);
     phase(20);
     input('F');

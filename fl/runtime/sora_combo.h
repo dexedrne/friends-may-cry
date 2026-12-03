@@ -1,7 +1,11 @@
 #pragma once
 
-/* Stock jump and attack lift, measured from the primary actor’s aerial action. */
-enum { SORA_JUMP_HEIGHT=310, SORA_AIR_STRIKE_LIFT=16 };
+/* Stock jump and attack lift, measured from the primary actor's aerial actions. */
+enum { SORA_JUMP_HEIGHT=310, SORA_AIR_STRIKE_LIFT=16, SORA_AIR_FINISHER_LIFT=14 };
+
+static inline int sora_air_strike_lift(unsigned motion){
+    return motion==776?SORA_AIR_FINISHER_LIFT:SORA_AIR_STRIKE_LIFT;
+}
 
 /* Base Sora's stationary ground chain and stock aerial links. */
 typedef struct {unsigned motion,next;float link,end,first_contact,last_contact;} SoraGuestStrike;

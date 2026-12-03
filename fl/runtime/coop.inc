@@ -549,7 +549,7 @@ static void duel_sora_attack(KCtx *g,u64 frame,u64 host,u64 actor){
     unsigned next=link.motion;
     if(!next) return;
     roster_face(g,actor,host);
-    if(air) arena_start_jump(g,actor,ACTION_JUMP,SORA_AIR_STRIKE_LIFT);
+    if(air) arena_start_jump(g,actor,ACTION_JUMP,sora_air_strike_lift(next));
     arena_play_motion(g,actor,next);
     sora_guest_repeated_opener=link.repeated_opener;
     if(coop_trace) fprintf(stderr,"arena Sora guest strike motion=%u previous=%u phase=%.1f frame=%llu\n",
