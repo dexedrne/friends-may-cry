@@ -340,12 +340,24 @@ static void test_network_scripted_guard(u64 host,u64 guest){
 
         u64 recovery=source->until;
         roster_step(side,attacker,defender,'F',recovery);
-        assert(source->bank==0 && !source->contact_blocked);
-        wr16((uintptr_t)attack+2,1847);
+        assert(source->bank==2 && !source->contact_blocked);
+        wr16((uintptr_t)attack+2,1920);
         assert(roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17)==4);
         assert(source->hit && target->hurt_until);
+
+        assert(roster_load(side,MP_RIKU) && roster_load(1-side,MP_LARXENE));
+        roster_step(side,attacker,defender,'F',2600);
+        roster_step(1-side,defender,attacker,'G',2608);
+        roster_step(side,attacker,defender,'.',2609);
+        wr16((uintptr_t)attack+2,128);
+        assert(!roster_network_hit(1-side,attacker,defender,(uintptr_t)attack,17));
+        assert(source->bank==0 && source->contact_blocked && !source->hit);
+        roster_step(side,attacker,defender,'F',2610);
+        assert(source->bank==0);
+        roster_step(side,attacker,defender,'F',source->until);
+        assert(source->bank==1 && !source->contact_blocked);
     }
-    puts("Invalid scripted rows kept Guard. Blocking Larxene's first dagger spent both contacts in either seat.");
+    puts("Invalid scripted rows kept Guard, blocked swings spent both contacts, and the next attack kept its stage after recovery.");
 }
 
 static void test_roster_attack_after_defense(void){

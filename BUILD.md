@@ -40,6 +40,7 @@ In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits f
 Standard offensive spell contacts from these fighters also use the authored-power scale and can exceed the 12 HP melee cap. Cure still uses the engine’s healing amount, up to the Arena HP cap.
 Against Riku or Larxene, damaging special spells and standard spells with no positive authored power use a 4 HP fallback. Their Guard blocks standard spells from stock fighters at range and covers other contacts within 240 units.
 In Network Versus, Guard checks that Riku’s or Larxene’s contact belongs to the active swing before ending the stance. Blocking a valid contact stops the rest of that swing and leaves its next combo link closed.
+A new attack can reach the next stage once the blocked swing’s recovery ends.
 
 With Kairi as the Network Versus guest, press **RT + B / R2 + Circle** while grounded to cast Blizzard. On keyboard, use **Right Ctrl + Enter**. A successful cast spends 12 MP. Use this build on both PCs with the current `pc/net/relay.py` so the guest receives the host’s MP and recharge state.
 

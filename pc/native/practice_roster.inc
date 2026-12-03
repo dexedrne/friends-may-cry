@@ -375,7 +375,9 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     if(air_attack || frame>=f->until){
         if(key=='V' && frame<f->next_reversal)key='.';
         if(key=='G' && (frame<f->next_guard || frame<f->next_reversal))key='.';
-        if(!linked && !f->hit && (f->shared_riku || f->contact_blocked)) f->combo=0;
+        /* In Versus a block spends the swing but preserves the next attack stage. */
+        int reset_combo=f->contact_blocked?practice:f->shared_riku;
+        if(!linked && !f->hit && reset_combo) f->combo=0;
         int walking=key && strchr("WASD",key);
         int bank=air_attack?R_AIR:key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
