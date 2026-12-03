@@ -5,6 +5,7 @@
 struct guest_pad {
     int jump_down, jump_pending, attack_down, attack_pending;
     int defense_down, defense_pending;
+    int rt_down;
 };
 
 static inline void guest_sample_buttons(struct guest_pad *pad,int jump,int attack){
@@ -35,7 +36,7 @@ static inline void guest_sample_shortcut(struct guest_pad *pad,int jump,int atta
 
 static inline void guest_suspend_buttons(struct guest_pad *pad){
     /* The first live sample can release buttons but cannot replay held presses. */
-    *pad=(struct guest_pad){.jump_down=1,.attack_down=1,.defense_down=1};
+    *pad=(struct guest_pad){.jump_down=1,.attack_down=1,.defense_down=1,.rt_down=1};
 }
 
 static inline void guest_sample_arena(struct guest_pad *pad,unsigned buttons,unsigned lt,unsigned rt,int blizzard){
@@ -44,9 +45,14 @@ static inline void guest_sample_arena(struct guest_pad *pad,unsigned buttons,uns
     if(buttons&0x100) guest_sample_shortcut(pad,jump,attack,defense);
     else{
         int action=lt>=128 && !defense?'H':blizzard && rt>=128 && !defense?'M':'F';
+        /* Keep Blizzard selected until Circle releases, even if RT registered late. */
+        if(blizzard && !defense && action=='F' && pad->attack_down=='M') action='M';
+        if(attack && !jump && action=='M' && rt>=128 && !pad->rt_down && pad->attack_down=='F')
+            pad->attack_pending='M';
         guest_sample_buttons(pad,jump,attack?action:0);
         guest_sample_defense(pad,defense);
     }
+    pad->rt_down=rt>=128;
 }
 
 static inline char guest_command(struct guest_pad *pad,int attack,char direction){

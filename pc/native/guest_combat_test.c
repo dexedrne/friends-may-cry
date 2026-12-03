@@ -369,7 +369,7 @@ static void test_kairi_guest_blizzard(void){
     input('M');
     assert(attacks==initial+2 && rd32((uintptr_t)sheets[1]+0x180)==12);
     blizzard_accepted=1;
-    input('M');
+    input('.');
     assert(attacks==initial+3 && blizzard_spent==13 && rd32((uintptr_t)sheets[1]+0x180)==0);
     last_attack=host_tick-45;
     input('M');
@@ -394,6 +394,16 @@ static void test_kairi_guest_blizzard(void){
     wr32((uintptr_t)sheets[1]+0x180,100);
     input('M');
     assert(attacks==initial+4 && !queued_attack);
+    strcpy((char *)row+8,"MP_KAIRI_RTN");
+    kairi_guest=1;
+    blizzard_accepted=0;
+    wr64(field_guest+0x4a8,0);
+    wr64(field_guest+0x4b0,0);
+    last_attack=host_tick-45;
+    input('M');
+    for(unsigned frame=0;frame<KAIRI_BLIZZARD_RETRY;frame++) input('.');
+    assert(attacks==initial+4+KAIRI_BLIZZARD_RETRY && !queued_attack);
+    assert(rd32((uintptr_t)sheets[1]+0x180)==100);
 }
 
 static void expect_roster_input(const char *packets,int key){
@@ -546,7 +556,11 @@ static void test_guest_magic_snapshot(void){
     test_magic_snapshot=1;
     assert(guest_frame_at(now+80,snapshot++,VK_RETURN)=='.');
     assert(rd32(local_sheet+0x180)==12 && rd32(local_sheet+0x184)==100);
-    assert(rd32(local_sheet+0x1bc)==0x41f00000 && rd32(local_sheet+0x1c0)==0x42a00000);
+    assert(!rd64(local_sheet+0x1bc)); /* Positive MP never carries Charge. */
+    uint32_t charging[4]={0,100,0x41f00000,0x42a00000};
+    assert(snapshot_magic_valid(charging) && charging[2]==0x41f00000);
+    uint32_t damaged[4]={0,100,0x7fc00000,0x42a00000};
+    assert(snapshot_magic_valid(damaged) && !damaged[2] && !damaged[3]);
     assert(!rd32((uintptr_t)sheets[0]+0x184));
     assert(guest_frame_at(now+120,0,0)=='.');
     drop_guest_packet=1;
@@ -618,6 +632,13 @@ static void test_guest_input_after_snapshot_gap(void){
 }
 
 int main(void){
+    struct guest_pad blizzard_chord={0};
+    guest_sample_arena(&blizzard_chord,0x2000,0,0,1);
+    guest_sample_arena(&blizzard_chord,0x2000,0,255,1);
+    assert(guest_command(&blizzard_chord,0,'.')=='M');
+    guest_sample_arena(&blizzard_chord,0x2000,0,0,1);
+    guest_sample_arena(&blizzard_chord,0x2000,0,255,1);
+    assert(guest_command(&blizzard_chord,0,'.')=='.');
     motion_original=stock_motion_after_facing;
     assert(companion_motion(field_host,1,0,0)==1);
     uintptr_t guest=(uintptr_t)guest_data;

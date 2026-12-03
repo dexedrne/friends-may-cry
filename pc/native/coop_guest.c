@@ -73,10 +73,11 @@ static int in_friends_field(uint16_t room){
            !rd64(data_at(0x2ae9fa8)) && !rd32(data_at(0x2a10504));
 }
 
-enum { KAIRI_BLIZZARD_COST=12, KAIRI_BLIZZARD_MOTION=212 };
+enum { KAIRI_BLIZZARD_COST=12, KAIRI_BLIZZARD_MOTION=212, KAIRI_BLIZZARD_RETRY=18 };
 static const char guest_blizzard_action[]="atk_blizzard";
 static const unsigned magic_offsets[]={0x180,0x184,0x1bc,0x1c0};
 static unsigned dash_frames,dash_recovery;
+static uint32_t blizzard_first_refusal,blizzard_last_attempt;
 static void advance_dash(void){
     if(dash_frames) --dash_frames;
     if(dash_recovery) --dash_recovery;
@@ -222,6 +223,7 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     if(key=='M'){
         if(!arena || !network_guest || !mp_pc_kairi_guest() || strcmp(name,"MP_KAIRI_RTN")) return;
         queued_attack='M';
+        blizzard_first_refusal=0;
     }else if(arena && network_guest && key=='F' && (!sora || held!='F')) queued_attack='F';
     if(arena && mp_guest_reversal(0)) return;
     if(arena && key=='V'){
@@ -280,6 +282,11 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     int blizzard=queued_attack=='M';
     uintptr_t sheet=0;
     if(blizzard){
+        if(blizzard_first_refusal && host_tick-blizzard_first_refusal>=KAIRI_BLIZZARD_RETRY){
+            queued_attack=0;
+            return;
+        }
+        if(blizzard_last_attempt==host_tick) return;
         sheet=rd64(actor+0x5c0);
         if(!sheet || (s32)rd32(sheet+0x180)<=0 || duel_airborne(actor)){
             queued_attack=0;
@@ -326,7 +333,12 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     }
     call4(0x3cae60,actor+0x390,action,0,0);
     if(blizzard){
-        if(rd64(actor+0x4a8)!=cast || !rd64(actor+0x4b0)) return;
+        blizzard_last_attempt=host_tick;
+        if(rd64(actor+0x4a8)!=cast || !rd64(actor+0x4b0)){
+            if(!blizzard_first_refusal) blizzard_first_refusal=host_tick;
+            queued_attack='M';
+            return;
+        }
         unsigned mp=rd32(sheet+0x180);
         call4(0x3d3cf0,actor,(u32)-(KAIRI_BLIZZARD_COST+(mp==KAIRI_BLIZZARD_COST)),0,0);
     }
