@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "xion_swap.h"
 #include "route_state.h"
+#include "axel_combo.h"
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -1133,7 +1134,12 @@ static void load(KCtx *g,int bounded,int allocate){
     kh_look_font_loaded(gstr(g,path),hp(g,dst),n);
     shorten_friends_switch_label(gstr(g,path),hp(g,dst),n);
     if(kh_mp_arena_active()){
-        unsigned changed=arena_balance_riku_collision(gstr(g,path),hp(g,dst),n);
+        const char *name=gstr(g,path);
+        const char *leaf=name+strlen(name);
+        while(leaf>name && leaf[-1]!='/' && leaf[-1]!='\\') --leaf;
+        if(!strcasecmp(leaf,"MP_AXEL_RTN.mset"))
+            arena_axel_finisher_air_hold(hp(g,dst),n);
+        unsigned changed=arena_balance_riku_collision(name,hp(g,dst),n);
         if(changed && getenv("KHNMC_TEST_CHEAT_LOG"))
             fprintf(stderr,"arena normalized %u Riku collision shapes in %s\n",changed,gstr(g,path));
     }
