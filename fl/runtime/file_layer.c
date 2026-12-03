@@ -14,6 +14,7 @@
 #include "xion_swap.h"
 #include "route_state.h"
 #include "axel_combo.h"
+#include "riku_collision.h"
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -1061,44 +1062,9 @@ static unsigned arena_balance_riku_collision(const char *path,u8 *bar,size_t siz
     if(strncasecmp(name,"AR_SOLO_RIKU",12) && strncasecmp(name,"AG_SOLO_RIKU",12) &&
        !(shared_kit && !strcasecmp(name,"AR_N_EX940_BTL.mdlx"))) return 0;
     const char *extension=strrchr(name,'.');
-    if(!extension || strcasecmp(extension,".mdlx") || size<16 || memcmp(bar,"BAR\1",4)) return 0;
-    u32 entries;
-    memcpy(&entries,bar+4,4);
-    if(entries>(size-16)/16) return 0;
-    for(unsigned i=0;i<entries;i++){
-        const u8 *entry=bar+16+16*i;
-        if(entry[0]!=23 || entry[1]) continue;
-        u32 offset,length,count;
-        memcpy(&offset,entry+8,4);
-        memcpy(&length,entry+12,4);
-        if(offset>size || length>size-offset || length<64) return 0;
-        u8 *collision=bar+offset;
-        memcpy(&count,collision,4);
-        if(count>(length-64)/20) return 0;
-        unsigned changed=0;
-        for(unsigned j=0;j<count;j++){
-            u8 *row=collision+64+20*j;
-            int hurtbox=!row[0] && row[4]==2 && row[5]==3;
-            int melee=row[0]>=8 && row[0]<=14 && row[4]==6 && row[5]==3;
-            if(!hurtbox && !melee) continue;
-            /* Use the stock body and Keyblade radii while retaining each move's bone and reach. */
-            int limit=hurtbox?18:60;
-            s16 x,radius,height;
-            memcpy(&x,row+8,2);
-            memcpy(&radius,row+16,2);
-            memcpy(&height,row+18,2);
-            if(radius<=limit && height<=limit && (!hurtbox || (x>=-12 && x<=12))) continue;
-            if(hurtbox) x=x>12?12:x< -12?-12:x;
-            if(radius>limit) radius=limit;
-            if(height>limit) height=limit;
-            memcpy(row+8,&x,2);
-            memcpy(row+16,&radius,2);
-            memcpy(row+18,&height,2);
-            ++changed;
-        }
-        return changed;
-    }
-    return 0;
+    if(!extension || strcasecmp(extension,".mdlx")) return 0;
+    int changed=arena_normalize_riku_shapes(bar,size);
+    return changed>0?(unsigned)changed:0;
 }
 
 static void load(KCtx *g,int bounded,int allocate){

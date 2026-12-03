@@ -118,7 +118,7 @@ The [campaign replay](verification/kairi-campaign-ground.route) starts with an i
 
 Run `python verification/check_riku_grip.py` to check the blade’s attachment point through all three raw ground clips. The Windows and native shared motion banks matched byte for byte in this check. In the native close-range replay, Crosscut, Rising Turn and Twilight Break dealt 4, 5 and 7 damage, and the dummy counted a single 16-damage combo. In the capture, the fighters overlap during the finisher, obscuring the weapon hand. [Replay inputs](verification/riku-ground-contacts.route) · [Contact frames](verification/riku-ground-contacts.png)
 
-For the Windows OpenKH build, include both models from `pc/riku-practice/obj`, the shared motion bank in that folder, and `pc/riku-practice/roster/riku-shared.bin`. The opponent model carries its own collision data. Run `make -C pc/native check-settings` to exercise the sparring AI with the shipped profile. The test supplies contact events, checks the 4/5/7 ground chain and single 6-damage aerial hit, and checks Hard difficulty’s defensive and dash decisions. In Windows Practice, verify that the actual blade makes contact and that both gauges reflect those hits.
+For the Windows OpenKH build, include both models from `pc/riku-practice/obj`, the shared motion bank in that folder, and `pc/riku-practice/roster/riku-shared.bin`. Apply the [collision staging step](#verify-the-windows-riku-appearance-pack) to the models for both seats. Run `make -C pc/native check-settings` to exercise the sparring AI with the shipped profile. The test supplies contact events, checks the 4/5/7 ground chain and single 6-damage aerial hit, and checks Hard difficulty’s defensive and dash decisions. In Windows Practice, verify that the actual blade makes contact and that both gauges reflect those hits.
 
 Run `python verification/check_riku_hp.py REPLAY_LOG FRAME_DIRECTORY` with full back-buffer PPM dumps from the native ground-combo replay, sampled every two or three presents. It checks the rendered player and foe bars against all three damage events and the dummy refill. At 1920×1080 the 366-pixel foe bar measured 353, 338 and 317 pixels for 356, 351 and 344 HP. It returned to 366 pixels at 360 HP while the player bar stayed full. The 960×640 capture also passed. [Native capture at one-third speed](verification/riku-foe-hp.webp)
 
@@ -216,5 +216,24 @@ The TSV contains local animation channels in root-to-hand order, sampled on each
 ## Verify the Windows Riku appearance pack
 
 Run `python verification/check_riku_grip.py --package path/to/preview.zip` to compare all four player and four CPU skeletons, check the packaged moveset and contact data, and measure grip drift across the opening combo.
+
+When preparing a Windows preview, stage the eight Riku Arena models with the same collision limits as the native runtime. Run this from the repository root, then put the staged `obj/` files into the full OpenKH ZIP.
+
+```sh
+(
+    set -e
+    work=$(mktemp -d "${TMPDIR:-.}/riku-collision.XXXXXX")
+    trap 'rm -f "$work/normalize" "$work/input.mdlx"; rmdir "$work"' EXIT
+    cc -std=c11 -O2 pc/tools/normalize_riku_collision.c -o "$work/normalize"
+    mkdir -p staging/obj
+    for side in AR AG; do
+        for look in N_EX940_BTL SOLO_RIKU SOLO_RIKU_KH2 SOLO_RIKU_DARK; do
+            model="obj/${side}_${look}.mdlx"
+            unzip -p PREVIEW.zip "$model" > "$work/input.mdlx"
+            "$work/normalize" "$work/input.mdlx" "staging/$model"
+        done
+    done
+)
+```
 
 Four native Practice replays loaded KH3, KH2, Hooded, and Dark Riku respectively. Each landed three hits for 4, 5, and 7 damage against the 360-HP dummy, ending at 344 HP. The replay uses `verification/riku-ground-contacts.route` for KH3 with Sora installed. If Sora is absent, remove one Left press before opening Riku’s appearance picker. For KH2, Hooded, or Dark, press Right once, twice, or three times inside the appearance picker before confirming. The Windows menu uses the player and CPU appearance rows described in the README.
