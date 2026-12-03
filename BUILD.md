@@ -37,6 +37,7 @@ make -C pc/native EDITION=roxas KH_EXE=/path/to/kh2fm.exe all test
 Both editions run the shared Windows combat fixtures. The menu, title, and look fixtures check the features available in the selected edition.
 
 In Windows Network Versus, Roxas, Xion, Axel, Kairi, and Sora score melee hits from their attack row’s authored power in either seat. This uses the native Arena scale. For Xion’s middle swing, attack 128 scores 4 HP and attack 147 scores 2 HP when they land.
+Standard offensive spell contacts from these fighters also use the authored-power scale and can exceed the 12 HP melee cap. Cure still uses the engine’s healing amount, up to the Arena HP cap.
 
 In a Windows Combo Dummy build from current source, hold **LT** and press **R3** while both fighters are grounded to save their positions and facing. Press **R3** by itself to reset to that mark. Hold **LT** and press **R3** again to clear the mark and return to the chosen start gap on the next reset. Leaving Combo Dummy clears the mark.
 

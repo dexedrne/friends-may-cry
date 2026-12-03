@@ -472,6 +472,7 @@ static void test_four_rows(void) {
             hp-=hits[hit][2];
             assert(mp_pc_wire_hp(target)==(unsigned)hp);
         }
+        attack[4]=5;
         attack[5]=1;
         assert(mp_pc_hit(fighters[side],gauges[target],(uintptr_t)attack,17,0)==17);
         assert(mp_pc_wire_hp(target)==(unsigned)(hp-17));
@@ -1941,7 +1942,7 @@ static void test_axel_weapon_modes(void){
     assert(mp_decode() && !mp.axel_host_chakrams && !rmc_versus_axel_chakrams());
 }
 
-static void test_native_versus_melee(void){
+static void test_native_versus_damage(void){
     unsigned char fighters[2][0xe00]={{0}},attack[48]={0};
     unsigned sheets[2][2]={{360,360},{360,360}};
     typeof(mp) saved=mp;
@@ -1961,8 +1962,9 @@ static void test_native_versus_melee(void){
     practice=0;
     mp_until=1000;
     const int picks[]={0,1,2,MP_KAIRI,MP_SORA};
-    const struct { u16 attack; s16 power; int damage; } hits[]={
-        {128,65,4},{147,33,2},{129,250,12},{158,0,6}
+    const struct { u16 attack; s16 power; int damage; u8 kind,subtype; } hits[]={
+        {128,65,4,0,0},{147,33,2,0,0},{129,250,12,0,0},{158,0,6,0,0},
+        {206,100,6,1,0},{248,150,9,1,1},{248,300,18,1,4}
     };
     for(int side=0;side<2;side++){
         int target=1-side;
@@ -1973,6 +1975,8 @@ static void test_native_versus_melee(void){
             int hp=360;
             for(size_t hit=0;hit<sizeof hits/sizeof *hits;hit++){
                 wr16((uintptr_t)attack+2,hits[hit].attack);
+                attack[4]=hits[hit].subtype;
+                attack[5]=hits[hit].kind;
                 wr16((uintptr_t)attack+6,(u16)hits[hit].power);
                 assert(mp_pc_hit(actors[side],gauges[target],(uintptr_t)attack,side?17:29,0)==hits[hit].damage);
                 hp-=hits[hit].damage;
@@ -1981,6 +1985,7 @@ static void test_native_versus_melee(void){
         }
     }
     mp.fighter=2; mp_partner=1;
+    attack[4]=attack[5]=0;
     wr16((uintptr_t)attack+2,147);
     wr16((uintptr_t)attack+6,33);
     mp_life[0]=360;
@@ -1989,10 +1994,33 @@ static void test_native_versus_melee(void){
     mp_life[1]=360;
     guard_window=ARENA_GUARD_FRAMES;
     assert(!mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,17,0) && mp_life[1]==360);
-    guard_window=saved_guard;
+    /* Guard can block a standard spell beyond melee range. */
+    guard_window=ARENA_GUARD_FRAMES;
+    memcpy(fighters[1]+0x670,(float[]){300.f},sizeof(float));
+    attack[4]=5;
     attack[5]=1;
+    assert(mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,17,0)==17 && mp_life[1]==343);
+    assert(guard_window==ARENA_GUARD_FRAMES);
+    mp_life[1]=360;
+    attack[4]=1;
+    wr16((uintptr_t)attack+6,150);
+    assert(!mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,17,0) && mp_life[1]==360);
+    assert(guard_window==1);
+    memset(fighters[1]+0x670,0,sizeof(float));
+    guard_window=saved_guard;
+    attack[4]=5;
     assert(mp_pc_hit(actors[1],gauges[0],(uintptr_t)attack,17,0)==17 && mp_life[0]==343);
-    attack[5]=0;
+    attack[4]=3;
+    wr16((uintptr_t)attack+6,0);
+    mp_life[0]=360;
+    assert(mp_pc_hit(actors[1],gauges[0],(uintptr_t)attack,17,0)==17 && mp_life[0]==343);
+    attack[4]=6;
+    wr16((uintptr_t)attack+6,150);
+    assert(!mp_pc_hit(actors[1],gauges[0],(uintptr_t)attack,17,0) && mp_life[0]==343);
+    mp_life[1]=355;
+    assert(mp_pc_hit(actors[1],gauges[1],(uintptr_t)attack,17,0)==5 && mp_life[1]==360);
+    attack[4]=attack[5]=0;
+    wr16((uintptr_t)attack+6,33);
     pc_arena=0;
     assert(mp_pc_hit(actors[1],gauges[0],(uintptr_t)attack,17,0)==17 && mp_life[0]==343);
     pc_arena=1;
@@ -2004,12 +2032,16 @@ static void test_native_versus_melee(void){
     mp.fighter=MP_SORA;
     mp_life[1]=360;
     assert(mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,17,0)==2 && mp_life[1]==358);
+    attack[4]=1;
+    attack[5]=1;
+    wr16((uintptr_t)attack+6,150);
+    assert(mp_pc_hit(actors[0],gauges[1],(uintptr_t)attack,17,0)==17 && mp_life[1]==341);
 
     mp=saved;
     arena_host=saved_host; arena_partner=saved_partner; practice_cpu=saved_cpu;
     mp_partner=saved_pick; mp_life[0]=saved_hp[0]; mp_life[1]=saved_hp[1];
     pc_arena=saved_arena; practice=saved_practice; mp_until=saved_until;
-    puts("Windows native Versus fighters score authored melee power in both seats. Practice, campaign, spells and non-HP lanes retain their existing results.");
+    puts("Windows native Versus fighters score authored melee and standard spell power in both seats. Guard, Cure, special spells, Practice, campaign and non-HP lane controls passed.");
 }
 
 static void test_sora_host_aerial_facing(void){
@@ -2129,7 +2161,7 @@ static void test_axel_guest_air_link_row(void){
 }
 
 int main(void) {
-    test_native_versus_melee();
+    test_native_versus_damage();
     test_sora_host_aerial_facing();
     test_axel_guest_air_link_row();
     char err[128];
