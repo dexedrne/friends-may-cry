@@ -24,9 +24,9 @@ typedef struct {
     float floor,move_x,move_z;
     struct arena_reversal_path reversal_path;
     unsigned reversal_elapsed;
+    ArenaShadowCounter shadow;
 } RFighter;
 static RFighter roster[2];
-static ArenaShadowCounter solo_shadow;
 static float arena_positions[2][3];
 static struct { float positions[2][3],yaw[2]; int saved; } practice_reset_mark;
 static float practice_dummy_anchor[2];
@@ -330,6 +330,17 @@ static int roster_blocks(RFighter *f){
     f->until=f->guard_until;
     return 1;
 }
+static int roster_arm_shadow(RFighter *f){
+    return f->shared_riku && (f->bank==R_GUARD || (f->bank==R_DODGE && f->reversing)) &&
+        shadow_arm(&f->shadow,f->step_frame,f->start);
+}
+static int roster_shadow_bonus(RFighter *f,u64 victim,int damage){
+    if(shadow_status(&f->shadow,f->step_frame)!=SHADOW_READY) return 0;
+    float dx=roster_float(f->actor+0x670)-roster_float(victim+0x670);
+    float dy=roster_float(f->actor+0x674)-roster_float(victim+0x674);
+    float dz=roster_float(f->actor+0x678)-roster_float(victim+0x678);
+    return shadow_bonus(&f->shadow,f->step_frame,damage,shadow_in_range(dx,dy,dz));
+}
 static void roster_note_spar_counter(RFighter *f,char action){
     if(f->spar_counter_defense==f->start) return;
     f->spar_counter_defense=f->start;
@@ -339,6 +350,7 @@ static void roster_note_spar_counter(RFighter *f,char action){
 static void roster_hurt(RFighter *f){
     if(!f->actor)return;
     disable_practice_contacts(f->actor,0);
+    shadow_hurt(&f->shadow);
     f->bank=-1;
     f->spar_counter=0;
     f->combo=f->queued_attack=f->dagger_followup=0;
@@ -385,7 +397,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     RFighter *f=&roster[side];
     int new_actor=f->actor!=actor;
     if(new_actor){
-        if(solo_riku && !side) solo_shadow=(ArenaShadowCounter){0};
+        f->shadow=(ArenaShadowCounter){0};
         f->actor=actor;f->contact_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;
         f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;
         f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;
@@ -458,7 +470,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         int reset_combo=f->contact_blocked?practice:f->shared_riku;
         if(!linked && !f->hit && reset_combo) f->combo=0;
         int walking=key && strchr("WASD",key);
-        int counter=solo_riku && !side && !f->jump_end && shadow_status(&solo_shadow,frame)==SHADOW_READY;
+        int counter=!f->jump_end && shadow_status(&f->shadow,frame)==SHADOW_READY;
         int bank=air_attack?R_AIR:key=='F'?(counter?5:(int)(f->combo++%3)):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
@@ -595,17 +607,24 @@ static int roster_network_hit(int defender,u64 attacker,u64 victim,u64 attack,in
     RFighter *source=&roster[1-defender],*target=&roster[defender];
     int scripted_source=roster_profile_controlled(1-defender);
     int scripted_target=roster_profile_controlled(defender) && target->actor==victim;
-    if(scripted_target && target->bank==R_DODGE) return 0;
     if(scripted_source) damage=roster_network_contact_power(1-defender,attacker,attack);
     if(damage<=0) return 0;
+    if(scripted_target && target->bank==R_DODGE){
+        roster_arm_shadow(target);
+        return 0;
+    }
     if(scripted_target && target->bank==R_GUARD &&
        arena_guard_reaches(attacker,victim,!scripted_source && arena_standard_spell(attack)) &&
        roster_blocks(target)){
+        roster_arm_shadow(target);
         if(scripted_source) roster_block_contact(source);
         if(arena_guard_reaches(attacker,victim,0)) mp_note_guard_recoil(1-defender);
         return 0;
     }
-    if(scripted_source) roster_confirm_contact(source);
+    if(scripted_source){
+        roster_confirm_contact(source);
+        damage+=roster_shadow_bonus(source,victim,damage);
+    }
     if(scripted_target){
         roster_hurt(target);
         if(defender) coop_roster_guest_hit();
