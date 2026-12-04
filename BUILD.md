@@ -153,6 +153,22 @@ Use native Station Plaza, one 30-second round, 360 HP and Critical off. Append t
 
 Run `python verification/check_xion_guest_aerial.py HOST_LOG GUEST_LOG`. The host must score Xion’s three companion motions (204, 205 and 206) for 6, 5 and 12 HP. The guest must show those motions in the air. Both clients must finish with Axel at 337 HP and Xion at 360. In a Windows controller test, use Cross to jump and tap Circle once during ascent.
 
+### Reconnecting during Xion’s guest aerial
+
+Use the native Station Plaza setup above with Axel hosting, Xion joining, 360 HP, one 30-second round and Critical off. Run the test relay on the machine both clients use for their relay connection. Launch both games with `KHNMC_ROUTE_TRACE=2`. Start a fresh relay for each match. For separate machines, pass `--bind` with the relay’s reachable interface address. Pass the seat whose outgoing packets should drop. The relay interrupts that direction for 1.6 seconds when the host reports Axel at 354 HP and Xion at 360.
+
+```sh
+python verification/xion_reconnect_relay.py host
+```
+
+Use the [Axel host route](verification/axel-host-reconnect.route) and [Xion guest route](verification/xion-guest-reconnect.route) after invite setup. Xion jumps and taps Attack once. During the outage she holds Attack through the get-ready countdown, releases it for 33 frames, then taps again. Repeat with `guest` as the relay argument.
+
+```sh
+python verification/check_xion_reconnect.py HOST_LOG GUEST_LOG
+```
+
+The checker matches the guest’s two input sequence numbers to the attacks Axel’s client accepted. It requires Attack to be held and suppressed when the guest resumes. A second aerial hit can land during the connection grace period. Only contacts that landed before the pause count toward the aerial. The fresh ground string must deal 6, 5 and 12 HP, and both seats must agree on the result.
+
 ## Kairi’s native battle voice
 
 From the repository root, build the Kairi look’s 24 replacement banks using the loose KH2 files and numbered English WAVs decoded from the KH3 `Battle_Kairi` bank. The builder uses FFmpeg and writes into the output folder you choose.

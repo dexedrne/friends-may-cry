@@ -54,8 +54,9 @@ class Relay:
                 return room.host
 
 
-def serve(sock):
-    relay = Relay()
+def serve(sock, relay=None):
+    if relay is None:
+        relay = Relay()
     while True:
         try:
             data, address = sock.recvfrom(128)

@@ -1,0 +1,10 @@
+@wait field timeout 5500
+@expect world 2
+@expect area 8
+@wait frames 95
+@goto object N_PO010_RTN radius 80 stall 300 timeout 900
+@wait frames 85
+@wait frames 425
+@goto object N_PO010_RTN radius 80 stall 400 timeout 900
+@wait arena-result timeout 15000
+@wait frames 12
