@@ -479,11 +479,16 @@ int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
         const char *fighter=sora?"Sora":roxas?"Roxas":look==KH_LOOK_XION?"Xion":
                             look==KH_LOOK_AXEL?"Axel":look==KH_LOOK_KAIRI?"Kairi":NULL;
         u64 player=rd64(g,GS_BASE+0x2a11100);
-        if(fighter && (arena?arena_combo_dummy():kh_friends_campaign(g)) &&
+        const char *mode=NULL;
+        if(arena){
+            if(arena_combo_dummy()) mode="dummy";
+            else if(challenge_stage && !arena_solo_riku) mode="gauntlet";
+        }else if(kh_friends_campaign(g)) mode="campaign";
+        if(fighter && mode &&
            attacker && GA_OK(player+0xd68) && victim!=rd64(g,player+0x5c0) &&
            (attacker==player || attacker==rd64(g,player+0xd60) || attacker==rd64(g,player+0xd68)))
             fprintf(stderr,"%s %s hit motion=%u id=%u push=%d damage=%d target=%llx frame=%llu\n",
-                arena?"dummy":"campaign",fighter,rd32(g,player+0x184),rd16(g,attack+2),
+                mode,fighter,rd32(g,player+0x184),rd16(g,attack+2),
                 (s16)rd16(g,attack+12),damage,
                 (unsigned long long)victim,(unsigned long long)kh_game_frames());
     }

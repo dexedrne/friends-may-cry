@@ -1833,6 +1833,10 @@ static void test_gauntlet(int with_kairi){
             mp_pc_round(102);
         }
         assert(mp_outcome==2 && select_row(1)==-2 && soft_reset);
+        int result_hp=mp_life[0];
+        assert(!mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,6,0));
+        mp_pc_item_heal((uintptr_t)status[0],4);
+        assert(mp_life[0]==result_hp && !mp_life[1]);
         soft_reset=0;
         mp_return_to_title();
     }
