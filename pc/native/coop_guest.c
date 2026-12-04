@@ -151,13 +151,13 @@ static u64 companion_motion(u64 actor,u64 out,u64 c,u64 d){
 
 extern int friends_network_mode;
 static int host_role;
-static uintptr_t duel_actor,duel_sheet;
+static uintptr_t duel_actor,duel_sheet,manual_jump_actor;
 static u32 original_team,last_attack;
 static int queued_attack;
 static int sora_guest_repeated_opener;
 static unsigned practice_counter_frame;
 static int practice_counter_pending,practice_defense_counted;
-enum { GUEST_JUMP_ACTION=0x14 };
+enum { ACTION_JUMP=1, GUEST_JUMP_ACTION=0x14 };
 
 static void release_duel(void){
     mp_release_guest_blade();
@@ -167,7 +167,7 @@ static void release_duel(void){
     queued_attack=0;
     sora_guest_repeated_opener=0;
     dash_frames=dash_recovery=0;
-    duel_actor=0;
+    duel_actor=manual_jump_actor=0;
 }
 
 static int duel_airborne(uintptr_t actor){
@@ -276,7 +276,8 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     if(key=='J' && arena && !cpu_aerial){
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
-        mp_start_jump(actor,sora?1:GUEST_JUMP_ACTION,sora?SORA_JUMP_HEIGHT:140.f);
+        mp_start_jump(actor,sora?ACTION_JUMP:GUEST_JUMP_ACTION,sora?SORA_JUMP_HEIGHT:140.f);
+        if(network_guest && (!strcmp(name,"N_PO010_RTN") || !strcmp(name,"MP_AXEL_RTN"))) manual_jump_actor=actor;
         if(!sora) ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
@@ -331,10 +332,13 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
     call4(0x3bee60,target,host,0,0);
     call4(0x1b8070,actor,1,target,0);
     unsigned motion=rd32(actor+0x184);
-    if(network_guest && aerial && (motion==3 || motion==4) && !strcmp(name,"MP_AXEL_RTN") &&
-       call4(0x4ad270,rd32(actor+0xc),0,0,0)==call4(0x409d20,GUEST_JUMP_ACTION,0,0,0)){
-        /* Axel's companion aerial script takes over from the manual Jump action. */
-        call4(0x3b4da0,actor,0,0,0);
+    if(network_guest && aerial && actor==manual_jump_actor && (motion==3 || motion==4)){
+        /* The companion combo starts its own takeoff. Release only the manual Jump action. */
+        uintptr_t active=call4(0x4ad270,rd32(actor+0xc),0,0,0);
+        if(active && (active==call4(0x409d20,GUEST_JUMP_ACTION,0,0,0) ||
+                      active==call4(0x409d20,ACTION_JUMP,0,0,0)))
+            call4(0x3b4da0,actor,0,0,0);
+        manual_jump_actor=0;
     }
     call4(0x3cae60,actor+0x390,action,0,0);
     if(blizzard){
@@ -372,6 +376,8 @@ static void host_frame(SOCKET link,const char *header){
         if(!live_replica(host) || !live_replica(guest) || guest==host) host=guest=0;
     }
     if(!guest) room=0;
+    if(manual_jump_actor && (guest!=manual_jump_actor || mp_pc_result() || rd32(guest+0x184)<3 || rd32(guest+0x184)>4))
+        manual_jump_actor=0;
     int duel=friends_network_mode==2 && (mp_pc_active() || room==0x0402);
     if(duel_actor && (!duel || guest!=duel_actor || rd64(guest+0x5c0)!=duel_sheet ||
        host_tick-held_tick>6)) release_duel();

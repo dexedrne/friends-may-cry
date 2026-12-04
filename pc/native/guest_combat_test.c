@@ -38,7 +38,7 @@ static int roster_input_key;
 static int reversal_rearming;
 static unsigned last_motion,jump_action,jumps;
 static unsigned action_at_attack;
-static int axel_jump_fixture;
+static int guest_jump_fixture;
 static float jump_height;
 static uint16_t room;
 static int host_facing_sampled;
@@ -233,8 +233,8 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags){
 
 static u64 object_row(u64 id,u64 b,u64 c,u64 d){
     assert(!b && !c && !d);
-    if(axel_jump_fixture && id==2) return (uintptr_t)row+72;
-    if(axel_jump_fixture && id==3) return (uintptr_t)row+80;
+    if(guest_jump_fixture && id==2) return (uintptr_t)row+72;
+    if(guest_jump_fixture && id==3) return (uintptr_t)row+80;
     assert(id==1);
     return (uintptr_t)row;
 }
@@ -247,7 +247,7 @@ static u64 unused_result(u64 a,u64 b,u64 c,u64 d){
 static void face(uintptr_t actor,float yaw){ assert(actor==(uintptr_t)guest_data && isfinite(yaw)); }
 
 static void move(uintptr_t motion,int slot,float start,float blend){
-    assert(motion==(uintptr_t)guest_data+0x158 && (sora || slot==2 || (axel_jump_fixture && slot==3)) && !start && !blend);
+    assert(motion==(uintptr_t)guest_data+0x158 && (sora || slot==2 || (guest_jump_fixture && slot==3)) && !start && !blend);
     last_motion=(unsigned)slot;
     if(sora) wr32((uintptr_t)guest_data+0x184,last_motion);
 }
@@ -283,12 +283,12 @@ static void jump(uintptr_t actor,float height){
 static u64 jump_state(u64 actor,u64 action,u64 c,u64 d){
     assert(actor==(uintptr_t)guest_data && !c && !d);
     jump_action=(unsigned)action;
-    if(axel_jump_fixture) wr32(actor+0xc,action==0x14?2:3);
+    if(guest_jump_fixture) wr32(actor+0xc,action==0x14?2:3);
     return 0;
 }
 static u64 action_descriptor(u64 action,u64 b,u64 c,u64 d){
-    assert(axel_jump_fixture && action==0x14 && !b && !c && !d);
-    return (uintptr_t)row+72;
+    assert(guest_jump_fixture && (action==0x14 || action==1) && !b && !c && !d);
+    return (uintptr_t)row+(action==0x14?72:80);
 }
 static u64 motion_present(u64 bank,u64 motion,u64 c,u64 d){
     assert(bank==1 && motion==692 && !c && !d);
@@ -331,11 +331,11 @@ static void input(char key){
 
 static void phase(float value){ memcpy(guest_data+0x19c,&value,sizeof value); }
 
-static void test_axel_guest_jump_handoff(void){
+static void test_guest_jump_handoff(const char *model,int normalized){
     const unsigned initial_attacks=attacks;
-    axel_jump_fixture=1;
+    guest_jump_fixture=1;
     test_coop_client=sora=guard=reversal=queued_attack=dash_frames=dash_recovery=0;
-    strcpy((char *)row+8,"MP_AXEL_RTN");
+    strcpy((char *)row+8,model);
     wr32(field_guest+0x184,0);
     wr32(field_guest+0x18c,0);
     wr64(field_guest+0x4a0,1);
@@ -343,6 +343,8 @@ static void test_axel_guest_jump_handoff(void){
     last_attack=host_tick-45;
     input('J');
     assert(jump_action==0x14 && last_motion==3 && attacks==initial_attacks);
+    /* KH2 can switch the manual Jump to its ordinary airborne action before Attack arrives. */
+    if(normalized) jump_state(field_guest,1,0,0);
     wr32(field_guest+0x184,3);
     wr32(field_guest+0x18c,0x40);
     input('F');
@@ -354,11 +356,12 @@ static void test_axel_guest_jump_handoff(void){
     last_attack=host_tick-45;
     input('F');
     assert(attacks==initial_attacks+2 && !strcmp(last_action,"atk_combo_a") && action_at_attack==1);
+    assert(!manual_jump_actor);
 }
 
 static void test_kairi_guest_blizzard(void){
     const unsigned initial=attacks;
-    axel_jump_fixture=test_coop_client=sora=guard=reversal=queued_attack=dash_frames=0;
+    guest_jump_fixture=test_coop_client=sora=guard=reversal=queued_attack=dash_frames=0;
     strcpy((char *)row+8,"MP_KAIRI_RTN");
     wr64(field_guest+0x5c0,(uintptr_t)sheets[1]);
     wr32(field_guest+0x184,0);
@@ -944,7 +947,10 @@ int main(void){
     test_companion_reversal_recovery();
     test_guest_input_after_snapshot_gap();
     test_guest_magic_snapshot();
-    test_axel_guest_jump_handoff();
+    test_guest_jump_handoff("MP_AXEL_RTN",0);
+    test_guest_jump_handoff("MP_AXEL_RTN",1);
+    test_guest_jump_handoff("N_PO010_RTN",0);
+    test_guest_jump_handoff("N_PO010_RTN",1);
     test_kairi_guest_blizzard();
     test_guest_guard_recoil();
     /* The host's results menu has released the field actors. Deliver the resulting H1 to a guest. */
