@@ -3,6 +3,9 @@
 #include "arena_shadow_counter.h"
 
 int main(void){
+    assert(shadow_in_range(138.f,-110.f,184.f));
+    assert(!shadow_in_range(138.f,-110.f,185.f));
+    assert(!shadow_in_range(0.f,111.f,0.f));
     ArenaShadowCounter counter={0};
     assert(!shadow_arm(&counter,100,0));
     assert(shadow_arm(&counter,105,100));

@@ -806,6 +806,13 @@ static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int
     if(!*life && victim!=hero) return sheet_hp;
     return damage<sheet_hp?damage:sheet_hp>1?sheet_hp-1:0;
 }
+#ifdef _WIN32
+static void solo_shadow_notice(const char *text){
+    static u8 message[48];
+    menu_encode(message,text);
+    call4(0x17b710,(uintptr_t)message,0,0,0);
+}
+#endif
 int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,int lane){
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
@@ -892,10 +899,15 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
 #ifdef _WIN32
     int scripted_defender=i?profiled_cpu:custom_player;
     scripted_evade=scripted_defender && roster[i].bank==R_DODGE;
-    if(!blocked && damage>0 && scripted_defender)
+    if(!blocked && damage>0 && scripted_defender){
         blocked=scripted_evade ||
                 (arena_guard_reaches(attacker,actors[i],!roster_contact && arena_standard_spell(attack)) &&
                  roster_blocks(&roster[i]));
+        if(blocked && solo_riku && !i && roster[0].shared_riku &&
+           (!scripted_evade || roster[0].reversing) &&
+           shadow_arm(&solo_shadow,roster[0].step_frame,roster[0].start))
+            solo_shadow_notice("Shadow Counter ready");
+    }
     /* Duel Reversal avoids the contact without spending the scripted attack. */
     if(blocked && ((roster_contact && (!duel_damage || (!reversal && !scripted_evade))) ||
                    (scripted_versus && !reversal)))
@@ -939,7 +951,18 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
             void practice_clear_companion_counter(void);
             practice_clear_companion_counter();
         }
-        if(!i && custom_player) roster_hurt(&roster[0]);
+        if(!i && custom_player){
+            roster_hurt(&roster[0]);
+            if(solo_riku) shadow_hurt(&solo_shadow);
+        }
+        if(i && solo_riku && shadow_status(&solo_shadow,roster[0].step_frame)==SHADOW_READY){
+            float dx=roster_float(attacker+0x670)-roster_float(actors[i]+0x670);
+            float dy=roster_float(attacker+0x674)-roster_float(actors[i]+0x674);
+            float dz=roster_float(attacker+0x678)-roster_float(actors[i]+0x678);
+            int bonus=shadow_bonus(&solo_shadow,roster[0].step_frame,damage,shadow_in_range(dx,dy,dz));
+            if(bonus) solo_shadow_notice("Shadow Counter landed");
+            damage+=bonus;
+        }
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
     }else if(network_roster_active()){

@@ -116,7 +116,7 @@ $(BUILD)/settings-test: settings_test.c arena_snapshot.h guest_dash.h guest_pad.
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror settings_test.c names.c config.c -o $@ -lm
 $(BUILD)/logo-test: logo_test.c logo.c config.h settings.h | $(BUILD)
 	$(CC) $(EDITION_FLAGS) -std=gnu11 -O2 -Wall -Wextra -Werror logo_test.c -o $@
-$(BUILD)/practice-movement-test: practice_movement_test.c practice_roster.inc ../../fl/runtime/kairi_combo_timing.h ../../fl/runtime/xion_combo_timing.h controller.h guest_pad.h guest_dash.h multiplayer.h arena_roster.h arena_defense.h tweaks_game.h look.h ../../fl/runtime/axel_combo.h ../../fl/runtime/sora_combo.h | $(BUILD)
+$(BUILD)/practice-movement-test: practice_movement_test.c practice_roster.inc ../../fl/runtime/arena_shadow_counter.h ../../fl/runtime/kairi_combo_timing.h ../../fl/runtime/xion_combo_timing.h controller.h guest_pad.h guest_dash.h multiplayer.h arena_roster.h arena_defense.h tweaks_game.h look.h ../../fl/runtime/axel_combo.h ../../fl/runtime/sora_combo.h | $(BUILD)
 	$(CC) -std=gnu11 -O2 -fshort-wchar -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -I$(WINE_DEV)/include/wine/windows $< -o $@ -lm
 $(BUILD)/guest-combat-test: guest_combat_test.c coop_guest.c controller.h guest_pad.h guest_dash.h arena_defense.h arena_snapshot.h tweaks_game.h ../../fl/runtime/sora_combo.h | $(BUILD)
 	$(CC) -std=gnu11 -O2 -fshort-wchar -ffunction-sections -fdata-sections -Wall -Wextra -Werror -I$(WINE_DEV)/include/wine/windows $< -o $@ -Wl,--gc-sections -lm

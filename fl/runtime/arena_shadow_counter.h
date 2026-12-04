@@ -15,6 +15,10 @@ static inline int shadow_arm(ArenaShadowCounter *counter,uint64_t frame,uint64_t
     return 1;
 }
 
+static inline int shadow_in_range(float dx,float dy,float dz){
+    return dx*dx+dz*dz<=230.f*230.f && dy>=-110.f && dy<=110.f;
+}
+
 static inline int shadow_bonus(ArenaShadowCounter *counter,uint64_t frame,int damage,int in_range){
     if(damage<2 || !in_range || shadow_status(counter,frame)!=SHADOW_READY) return 0;
     counter->state=SHADOW_LANDED;
