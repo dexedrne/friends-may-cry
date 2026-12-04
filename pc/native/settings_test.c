@@ -1763,9 +1763,9 @@ static void test_gauntlet(int with_kairi){
     arena_host=(uintptr_t)fighters[0]; page=MULTIPLAYER;
     mp.screen=MP_VERSUS;mp.fighter=15;mp.cpu=12;mp.level=3;mp.arena=3;
     mp.practice_time=2;mp.unlimited=4;
-    assert(mp_select(3)==MP_STAY && mp_select(0)==MP_STAY && mp_back());
+    assert(mp_select(3)==MP_STAY && mp_select(0)==MP_STAY && mp_select(0)==MP_STAY && mp_back() && mp_back());
     assert(mp.fighter==15 && mp.screen==MP_VERSUS);
-    assert(mp_select(3)==MP_STAY && mp.screen==MP_GAUNTLET);
+    assert(mp_select(3)==MP_STAY && mp.screen==MP_CHALLENGES && mp_select(0)==MP_STAY && mp.screen==MP_GAUNTLET);
     assert(mp_select(0)==MP_STAY);
     assert(mp_browse_fighter(0,-1) && mp.gauntlet_fighter==0);
     assert(mp_browse_fighter(0,-1) && mp.gauntlet_fighter==(with_kairi?MP_KAIRI:2));
@@ -1903,6 +1903,59 @@ static void test_gauntlet(int with_kairi){
     assert(mp_outcome==2 && gauntlet_warnings==2);
     mp_cleanup();arena_host=0;soft_reset=0;mp=saved;
     mp_kairi_ready=kairi_installed=0;
+}
+static void test_solo_riku(void){
+    struct mp_settings saved=mp;
+    u8 seed[0x10fc0]={0},fighters[2][0xd70]={0};
+    unsigned sheets[2][2]={{40,40},{24,24}};
+    for(int i=0;i<2;i++) wr64((uintptr_t)fighters[i]+0x5c0,(uintptr_t)sheets[i]);
+    arena_host=(uintptr_t)fighters[0];
+    page=MULTIPLAYER;
+    mp=(struct mp_settings){.fighter=2,.cpu=MP_LARXENE,.riku_look={3,2}};
+    unsigned looks=mp_riku_practice_ready[0];
+    mp_riku_practice_ready[0]=0xa;
+    assert(mp_select(3)==MP_STAY && mp_select(1)==MP_STAY && mp.screen==MP_SOLO);
+    assert(mp.solo_look==1 && mp_select(0)==MP_STAY && mp.solo_look==3);
+    assert(mp_back() && mp.screen==MP_CHALLENGES && mp_select(1)==MP_STAY);
+    assert(mp_count()==2 && mp_select(1)==MP_CONNECT);
+    pre_gauntlet=mp;
+    gauntlet_start(1,SOLO_RIKU_HP);
+    for(int stage=1;stage<=3;stage++){
+        assert(gauntlet_stage==stage && mp.fighter==MP_RIKU && mp.riku_look[0]==3);
+        assert(mp.cpu==(stage==1?3:stage==2?MP_LARXENE:SOLO_ROXAS));
+        assert(mp.level==(stage==3?PRACTICE_EXPERT:2));
+        assert(mp.arena==(stage==2?3:0) && !gauntlet_partner_hp);
+        gauntlet_seed((uintptr_t)seed);
+        assert(seed[0x24ff]==1 && !rd32((uintptr_t)seed+0x36e0) && !rd16((uintptr_t)seed+0x32a));
+        mp_departure=0;
+        practice_cpu=(uintptr_t)fighters[1];
+        mp_pc_round(100);
+        assert(mp_life[0]==(stage==1?40:stage==2?33:40));
+        assert(mp_life[1]==(stage==1?24:stage==2?36:40) && mp_until==90100);
+        if(stage==1){
+            assert(mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,27,0)==12 && mp_life[0]==28);
+        }else if(stage==2){
+            mp_pc_round(mp_until);
+            assert(mp_outcome==3 && select_row(1)==-2);
+            mp_return_to_title();
+            assert(gauntlet_stage==2 && gauntlet_carry==33);
+            mp_departure=0;
+            practice_cpu=(uintptr_t)fighters[1];
+            mp_pc_round(100);
+            assert(mp_life[0]==33 && mp_life[1]==36);
+            mp_pc_hit(practice_cpu,(uintptr_t)sheets[0],0,20,0);
+            assert(mp_life[0]==13);
+            assert(mp_restore_health(0,80)==27 && mp_life[0]==40);
+        }
+        mp_life[1]=0;
+        mp_pc_round(101);
+        assert(mp_outcome==2 && select_row(1)==-2);
+        mp_return_to_title();
+    }
+    assert(!pc_session && !solo_riku && !gauntlet_stage && mp.fighter==2 && mp.cpu==MP_LARXENE);
+    assert(mp.riku_look[0]==3 && mp.riku_look[1]==2);
+    mp_riku_practice_ready[0]=looks;
+    mp=saved; arena_host=0; soft_reset=0;
 }
 static void test_arena_item_healing(void){
     struct mp_settings saved=mp;
@@ -2744,6 +2797,7 @@ int main(void) {
     }
     test_gauntlet(0);
     test_gauntlet(1);
+    test_solo_riku();
     test_arena_item_healing();
     if(RMC_ROXAS_ONLY){
         roxas_menu_path();

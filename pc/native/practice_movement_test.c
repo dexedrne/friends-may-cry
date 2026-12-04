@@ -10,6 +10,8 @@ static short keys[256];
 #include "guest_pad.h"
 #undef GetAsyncKeyState
 static int practice=1,gauntlet_stage,mp_outcome,mp_departure,network_roster;
+static int solo_riku;
+static int solo_final(void){return solo_riku && gauntlet_stage==3;}
 static unsigned roster_guest_hits;
 void coop_roster_guest_hit(void){ ++roster_guest_hits; }
 static int network_roster_active(void){return network_roster;}
@@ -1326,6 +1328,17 @@ int main(void){
     wr32(a+0x18c,0);
     roster_step(0,a,b,'.',1679);
     assert(roster[0].bank==R_IDLE && practice_motion(a+0x158,0,0,0)==1);
+    gauntlet_stage=1;
+    assert(practice_motion(a+0x158,0,0,0)==77 && !practice_horizontal(a,(uintptr_t)delta));
+    solo_riku=1;
+    assert(practice_motion(a+0x158,0,0,0)==1 && practice_horizontal(a,(uintptr_t)delta));
+    int previous_pick=roster_picks[1],shared=roster[1].shared_riku;
+    roster_picks[1]=19; roster[1].shared_riku=0;
+    assert(!roster_profile_controlled(1));
+    gauntlet_stage=3;
+    assert(roster_profile_controlled(1));
+    roster_picks[1]=previous_pick; roster[1].shared_riku=shared;
+    solo_riku=gauntlet_stage=0;
     roster_step(0,a,b,'F',1680);
     assert(roster[0].bank==0);
     roster_step(0,a,b,'.',1740);

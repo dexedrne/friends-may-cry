@@ -97,11 +97,14 @@ int rmc_legacy_practice_damage(void){return practice && mp.level<PRACTICE_EXPERT
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
 static const float station_plaza_starts[2][3]={{-1500,-12,100},{-300,-12,100}};
-enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
+enum { GAUNTLET_MAX_HP=20, SOLO_RIKU_HP=40, SOLO_ROXAS=19, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
 static uintptr_t gauntlet_partner_slot,gauntlet_partner;
-static int gauntlet_warned;
+static int gauntlet_warned,solo_riku;
+static int solo_final(void){return solo_riku && gauntlet_stage==GAUNTLET_STAGES;}
+static int gauntlet_max_hp(void){return solo_riku?SOLO_RIKU_HP:GAUNTLET_MAX_HP;}
+static int gauntlet_enemy_hp(void){return solo_final()?40:gauntlet_fights[gauntlet_stage-1].hp;}
 static int mp_stock_defense_active(uintptr_t actor){
     return actor && actor==host_defense.actor && pc_arena && !mp_joined && !mp_departure &&
            !mp_outcome && !round_paused_at && mp_until;
@@ -252,17 +255,19 @@ static void gauntlet_start(int stage,int hp){
     mp_until=round_paused_at=0;
     mp_seen_field=mp_outcome=mp_notice=mp_round=0;
     gauntlet_stage=stage; gauntlet_carry=hp; gauntlet_warned=0;
-    mp.fighter=mp.gauntlet_fighter;
-    gauntlet_partner_hp=stage==GAUNTLET_STAGES?GAUNTLET_PARTNER_HP:0;
+    solo_riku=mp.screen==MP_SOLO;
+    mp.fighter=solo_riku?MP_RIKU:mp.gauntlet_fighter;
+    if(solo_riku) mp.riku_look[0]=mp.solo_look;
+    gauntlet_partner_hp=!solo_riku && stage==GAUNTLET_STAGES?GAUNTLET_PARTNER_HP:0;
     practice=pc_session=pc_arena=mp_departure=1;
     mp.coop=mp_joined=mp.unlimited=mp.practice_time=0;
-    mp.level=2; mp.arena=gauntlet_fights[stage-1].arena;
-    mp_partner=mp.cpu=gauntlet_fights[stage-1].cpu;
+    mp.level=solo_final()?PRACTICE_EXPERT:2; mp.arena=gauntlet_fights[stage-1].arena;
+    mp_partner=mp.cpu=solo_final()?SOLO_ROXAS:gauntlet_fights[stage-1].cpu;
 }
 static void gauntlet_seed(uintptr_t save){
     wr8(save+0x24ff,1);
     wr32(save+0x36e0,0);
-    if(gauntlet_stage==GAUNTLET_STAGES) wr16(save+0x32a,0x7e);
+    if(gauntlet_partner_hp) wr16(save+0x32a,0x7e);
 }
 static char practice_names[64];
 #ifdef _WIN32
@@ -393,7 +398,7 @@ void mp_pc_round(unsigned long long now){
         if(gauntlet_stage){
             mp_until=now+1000ULL*GAUNTLET_SECONDS;
             mp_life[0]=gauntlet_carry;
-            mp_life[1]=gauntlet_fights[gauntlet_stage-1].hp;
+            mp_life[1]=gauntlet_enemy_hp();
         }else if(practice){
             mp_until=mp.level && mp.practice_time ? now+1000ULL*mp_seconds[mp.practice_time-1] : ~0ULL;
             mp_life[0]=mp_life[1]=PRACTICE_HP;
@@ -553,7 +558,7 @@ void mp_round_clock(unsigned long long now,int ready){
 #ifdef _WIN32
         if(mp_until){
             if(!practice) roster_pause_network(&network_host_input);
-            else if(!gauntlet_stage){
+            else if(!gauntlet_stage || solo_riku){
                 practice_defense_clear();
                 practice_reset_held=1;
                 if(mp_is_boss(mp.fighter)) roster_suspend_input(&practice_input);
@@ -756,7 +761,7 @@ static int mp_blocks_contact(uintptr_t attacker,uintptr_t defender,uintptr_t att
 }
 static int mp_restore_health(int side,int amount){
     if(amount<=0 || mp_outcome || round_paused_at || mp_life[side]<=0) return 0;
-    int maximum=gauntlet_stage?GAUNTLET_MAX_HP:practice?PRACTICE_HP:mp_max_hp();
+    int maximum=gauntlet_stage?gauntlet_max_hp():practice?PRACTICE_HP:mp_max_hp();
     int missing=maximum-mp_life[side];
     if(missing<=0) return 0;
     int restored=amount<missing?amount:missing;
@@ -811,7 +816,8 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if(!mp_joined && actors[0] && attacker!=actors[0] && victim!=rd64(actors[0]+0x5c0) &&
        player_weapon_hit(actors[0],attacker)) attacker=actors[0];
-    if(gauntlet_stage) return gauntlet_hit(attacker,victim,attack,damage,actors[0]);
+    if(solo_riku && (round_paused_at || mp_outcome || !mp_life[0] || !mp_life[1])) return 0;
+    if(gauntlet_stage && !solo_riku) return gauntlet_hit(attacker,victim,attack,damage,actors[0]);
     if(mp_joined){
         for(int side=0;side<2;side++){
             if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
@@ -824,7 +830,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
     if(practice){
         actors[1]=practice_cpu;
-        if(mp.level && mp_is_boss(mp.cpu) && mp_slot && practice_cpu && actors[0] &&
+        if(mp.level && !solo_final() && mp_is_boss(mp.cpu) && mp_slot && practice_cpu && actors[0] &&
            attacker!=actors[0] && attacker!=practice_cpu && victim==rd64(actors[0]+0x5c0) &&
            arena_memory(attacker,0x920,0) && rd64(attacker+0x918)==mp_slot)
             attacker=practice_cpu;
@@ -954,11 +960,13 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         practice_dummy_jump_frame=0;
 #endif
     }
+    if(!i && solo_riku && gauntlet_stage==1 && damage>12) damage=12;
     if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=arena_hp_after_hit(mp_life[i],damage,once_more);
     if(once_more && mp_life[i]>0) once_more_tick[i]=combat_tick;
     /* Another contact can arrive before practice_frame refreshes the gauge. */
     if(practice && !mp.level && i==1 && !mp_life[1]) mp_life[1]=PRACTICE_HP;
     int hp=(int)rd32(victim);
+    if(solo_riku && !solo_final() && i && !mp_life[i]) return hp;
     return hp>damage?damage:hp>1?hp-1:0;
 }
 static unsigned char arena_start[0x10fc0];
@@ -1004,7 +1012,8 @@ static void mp_refresh_fighters(void){
             mp_larxene_ready=profile!=NULL;
             if(profile) fclose(profile);
         }
-    }else if(mp.screen!=MP_PRACTICE && mp.screen!=MP_APPEARANCE && mp.screen!=MP_OPTIONS) return;
+    }else if(mp.screen!=MP_PRACTICE && mp.screen!=MP_APPEARANCE && mp.screen!=MP_OPTIONS &&
+             mp.screen!=MP_CHALLENGES && mp.screen!=MP_SOLO) return;
     mp_riku_ready=mp_riku_practice_ready[0]=mp_riku_practice_ready[1]=0;
     FILE *profile=open_packed("roster/riku-shared.bin");
     mp_riku_shared_profile=profile!=NULL;
@@ -1156,11 +1165,11 @@ static void draw_page(void) {
         if(page==MULTIPLAYER){
             if(mp_outcome && gauntlet_stage){
                 if(!i){
-                    const char *result=gauntlet_stage==GAUNTLET_STAGES?"Gauntlet clear":"Fight won";
+                    const char *result=gauntlet_stage==GAUNTLET_STAGES?(solo_riku?"Solo Riku clear":"Gauntlet clear"):"Fight won";
                     if(mp_outcome==3) result=mp_life[0]>0?"Time up":"Defeated";
                     snprintf(text,sizeof text,"%s",result);
                 }
-                else if(i==1) snprintf(text,sizeof text,"%s",mp_outcome==3?"Retry gauntlet":gauntlet_stage==GAUNTLET_STAGES?"Return to title":"Next fight");
+                else if(i==1) snprintf(text,sizeof text,"%s",mp_outcome==3?(solo_riku?"Retry fight":"Retry gauntlet"):gauntlet_stage==GAUNTLET_STAGES?"Return to title":"Next fight");
                 else text[0]=0;
             }else if(mp_outcome){
                 if(!i) versus_result_label(text,sizeof text);
@@ -1402,9 +1411,14 @@ static int select_row(int row) {
         if(mp_outcome){
             if(row<0){wr8(data_at(0xabac5a),1);return -2;}
             if(gauntlet_stage && row==1){
-                gauntlet_next=mp_outcome==3?1:gauntlet_stage<GAUNTLET_STAGES?gauntlet_stage+1:0;
-                gauntlet_carry=gauntlet_next==1?GAUNTLET_MAX_HP:mp_life[0]+GAUNTLET_HEAL;
-                if(gauntlet_carry>GAUNTLET_MAX_HP) gauntlet_carry=GAUNTLET_MAX_HP;
+                if(mp_outcome==3){
+                    gauntlet_next=solo_riku?gauntlet_stage:1;
+                    if(!solo_riku) gauntlet_carry=GAUNTLET_MAX_HP;
+                }else if(gauntlet_stage<GAUNTLET_STAGES){
+                    gauntlet_next=gauntlet_stage+1;
+                    gauntlet_carry=mp_life[0]+GAUNTLET_HEAL;
+                    if(gauntlet_carry>gauntlet_max_hp()) gauntlet_carry=gauntlet_max_hp();
+                }else gauntlet_next=0;
                 wr8(data_at(0xabac5a),1);return -2;
             }
             if(!mp_joined && row==1){mp_next_round();return -2;}
@@ -1440,7 +1454,7 @@ static int select_row(int row) {
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&
                         !mp_kairi_versus_ready()) feedback="Missing Kairi Versus data";
                 else{
-                    int offline=mp.screen==MP_OPTIONS || mp.screen==MP_GAUNTLET;
+                    int offline=mp.screen==MP_OPTIONS || mp.screen==MP_GAUNTLET || mp.screen==MP_SOLO;
                     if(guest) mp.riku_look[1]=before_join.riku_look[0];
                     if(!offline && !mp.coop){
                         if(!mp_load_network_fighter(0,mp.fighter,mp.riku_look[0]) ||
@@ -1461,8 +1475,14 @@ static int select_row(int row) {
                     if(!feedback && !offline && !coop_menu_start(mp.code,guest,mp.coop)) feedback="Relay unavailable";
                     if(!feedback && mp.screen==MP_OPTIONS &&
                        (!roster_load(0,mp.fighter) || !roster_load(1,mp.cpu)))feedback="Missing fighter data";
-                    if(!feedback && mp.screen==MP_GAUNTLET){
-                        pre_gauntlet=mp; gauntlet_start(1,GAUNTLET_MAX_HP);return -2;
+                    if(!feedback && mp.screen==MP_SOLO){
+                        if(!(mp_riku_practice_ready[0]&mp_riku_look_bit(mp.solo_look)) ||
+                           !roster_load(0,MP_RIKU) || !roster[0].shared_riku) feedback="Missing Solo Riku data";
+                        else if(!mp_is_bar("obj/AG_N_EX820_BTL.mdlx") || !mp_is_bar("obj/AR_N_EX820_BTL.mset") ||
+                                !roster_load(1,SOLO_ROXAS)) feedback="Missing Solo Roxas data";
+                    }
+                    if(!feedback && (mp.screen==MP_GAUNTLET || mp.screen==MP_SOLO)){
+                        pre_gauntlet=mp; gauntlet_start(1,mp.screen==MP_SOLO?SOLO_RIKU_HP:GAUNTLET_MAX_HP);return -2;
                     }
                     if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;host_next_round=guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
                 }
@@ -1751,7 +1771,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             uintptr_t blade_row=axel_guest?call4(0x3e0f10,0x872,0,0,0):0;
             uintptr_t sora_row=sora_guest?call4(0x3e0f10,0x54,0,0,0):0;
             if(!row || !ally || !model || (axel_guest && !blade_row) || (sora_guest && !sora_row)){mp_cleanup();return 0;}
-            if(gauntlet_stage==GAUNTLET_STAGES){
+            if(gauntlet_partner_hp){
                 gauntlet_partner_slot=call4(0x3e0f10,practice_boss[12],0,0,0);
                 if(!gauntlet_partner_slot){mp_cleanup();return 0;}
             }
@@ -1762,7 +1782,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             if(practice && mp_is_boss(partner)){
                 int profiled=0,shared_riku=0;
 #ifdef _WIN32
-                profiled=!gauntlet_stage && roster_profile_controlled(1);
+                profiled=(!gauntlet_stage || solo_final()) && roster_profile_controlled(1);
                 shared_riku=profiled && roster[1].shared_riku;
 #endif
                 if(mp.level && !profiled){
@@ -1839,9 +1859,12 @@ static void mp_cleanup(void){
     if(mp_slot && mp_slot==call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0))
         memcpy((void *)mp_slot,mp_old_row,96);
     if(practice_player){memcpy((void *)(practice_player+8),practice_names,64);practice_player=0;}
+#ifdef _WIN32
+    if(solo_riku) roster[0].actor=roster[1].actor=0;
+#endif
     if(gauntlet_stage) mp=pre_gauntlet;
     restore_practice_selection();
-    gauntlet_stage=gauntlet_next=gauntlet_partner_hp=0;
+    gauntlet_stage=gauntlet_next=gauntlet_partner_hp=solo_riku=0;
     gauntlet_partner=gauntlet_partner_slot=0;
     host_next_round=guest_score_changed=mp_round=0;
     mp_until=0;
@@ -1963,7 +1986,10 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
         return;
     }
     int first=!mp_until;
-    practice_cpu=(first || mp_life[1])?practice_boss_actor(mp_slot):0;
+    if(solo_final()){
+        practice_cpu=rd64(data_at(0x2a239b0));
+        if(practice_cpu==host || !practice_live(practice_cpu)) practice_cpu=0;
+    }else practice_cpu=(first || mp_life[1])?practice_boss_actor(mp_slot):0;
     gauntlet_partner=gauntlet_partner_hp?practice_boss_actor(gauntlet_partner_slot):0;
     if(first && (!practice_cpu || (gauntlet_partner_hp && !gauntlet_partner))) return;
     uintptr_t target=mp_stock_defense_target();
@@ -1977,22 +2003,38 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
             {{-1500,-12,100},{-300,-12,100}},
             {{-1460,-12,-820},{-1000,-12,-1050},{-1350,-12,-600}}
         };
-        const float (*at)[3]=starts[gauntlet_stage-1];
+        static const float final_duel[2][3]={{-700,-12,-380},{170,-12,-380}};
+        const float (*at)[3]=solo_final()?final_duel:starts[gauntlet_stage-1];
+        if(solo_riku){
+            practice_input=(struct roster_input){0};
+            roster_suspend_input(&practice_input);
+            for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
+        }
         memcpy((void *)(host+0x670),at[0],12);
         memcpy((void *)(practice_cpu+0x670),at[1],12);
         roster_face(host,practice_cpu);roster_face(practice_cpu,host);
         if(gauntlet_partner){memcpy((void *)(gauntlet_partner+0x670),at[2],12);roster_face(gauntlet_partner,host);}
     }
     mp_round_clock(now,1);
-    arena_gauge(rd64(host+0x5c0),mp_life[0],GAUNTLET_MAX_HP);
-    if(practice_cpu) arena_gauge(rd64(practice_cpu+0x5c0),mp_life[1],gauntlet_fights[gauntlet_stage-1].hp);
+    arena_gauge(rd64(host+0x5c0),mp_life[0],gauntlet_max_hp());
+    if(practice_cpu) arena_gauge(rd64(practice_cpu+0x5c0),mp_life[1],gauntlet_enemy_hp());
     if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
     if(mp_outcome || !target) return;
     int focused=game_window_focused();
     if(!focused) host_defense.dash_pending=0;
     XINPUT_GAMEPAD pad={0};
     if(focused){pad=read_pad();arena_keyboard(&pad);}
-    mp_stock_host_defense(host,target,pad,focused);
+    if(solo_riku){
+        static unsigned frame;
+        ++frame;
+        mp_pc_combat_tick(host,target);
+        roster_step(0,host,target,roster_input_key(pad,&practice_input,focused),frame);
+        if(solo_final()){
+            wr32(target+0x4dc,2);
+            int key=mp_pc_guard_recoiling(1)?'.':roster_spar_input(mp.level,target,host,frame);
+            roster_step(1,target,host,key,frame);
+        }
+    }else mp_stock_host_defense(host,target,pad,focused);
 }
 int practice_frame(void){
     static unsigned frame,blocked_buttons;
