@@ -5,7 +5,7 @@
 #include "guest_dash.h"
 #include <stdio.h>
 #include <string.h>
-enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE, MP_CRITICAL };
+enum mp_page { MP_VERSUS, MP_SETUP, MP_RULES, MP_ROLE, MP_HOST, MP_KEYS, MP_DIGIT, MP_JOIN, MP_PRACTICE, MP_OPTIONS, MP_GAUNTLET, MP_APPEARANCE, MP_NETWORK_APPEARANCE, MP_CRITICAL, MP_CHALLENGES, MP_SOLO };
 enum mp_action { MP_STAY, MP_CREATE, MP_CONNECT };
 enum dummy_response { DUMMY_PASSIVE, DUMMY_GUARD, DUMMY_REVERSAL, DUMMY_MIXED, DUMMY_RECOVERY_GUARD };
 #include "arena_roster.h"
@@ -29,7 +29,7 @@ static const char mp_hex[]="0123456789abcdef";
 static struct mp_settings {
     enum mp_page screen;
     int coop, fighter, arena, rounds, hp, time, bank, cpu, level, unlimited, practice_time, practice_gap, critical;
-    int gauntlet_fighter, riku_look[2], axel_host_chakrams;
+    int gauntlet_fighter, solo_look, riku_look[2], axel_host_chakrams;
     enum dummy_response dummy_response;
     char code[17];
 } mp={.hp=LONG_DUEL_HP_INDEX,.time=2};
@@ -65,13 +65,14 @@ static int mp_larxene_ready;
 static int mp_larxene_versus_ready(void){return mp_larxene_ready && !mp.coop;}
 static unsigned mp_riku_look_bit(int look){return look>=0 && look<RIKU_LOOKS?1u<<look:0;}
 static int mp_riku_look_ready(int look){return (mp_riku_ready&mp_riku_look_bit(look))!=0;}
-static void mp_cycle_riku_look(int side,unsigned available){
-    int current=mp_riku_look_bit(mp.riku_look[side])?mp.riku_look[side]:-1;
+static void mp_next_riku_look(int *pick,unsigned available){
+    int current=mp_riku_look_bit(*pick)?*pick:-1;
     for(int i=1;i<=RIKU_LOOKS;i++){
         int look=(current+i)%RIKU_LOOKS;
-        if(available&(1u<<look)){mp.riku_look[side]=look;return;}
+        if(available&(1u<<look)){*pick=look;return;}
     }
 }
+static void mp_cycle_riku_look(int side,unsigned available){mp_next_riku_look(&mp.riku_look[side],available);}
 static int riku_appearance_rows(void){return (mp.fighter==MP_RIKU)+(mp.cpu==MP_RIKU);}
 static int riku_appearance_side(int row){return mp.fighter!=MP_RIKU || row==1;}
 static int mp_riku_practice_look_ready(int side){
@@ -206,17 +207,23 @@ static int mp_decode(void){
     return 1;
 }
 static const char *mp_heading(void){
-    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options","Level 1 Gauntlet","Riku appearance","Riku appearance","Critical"};
+    static const char *const titles[]={"Arena","Network Versus","Rules","Connection","Host invite","Enter invite","Choose digit","Join","Practice","Practice options","Level 1 Gauntlet","Riku appearance","Riku appearance","Critical","Solo challenges","Solo Riku"};
     return titles[mp.screen];
 }
 static int mp_count(void){
-    static const int counts[]={4,4,4,2,2,4,4,2,4,4,2,0,2,2};
+    static const int counts[]={4,4,4,2,2,4,4,2,4,4,2,0,2,2,2,2};
     return mp.screen==MP_APPEARANCE?riku_appearance_rows()+1:counts[mp.screen];
 }
 static void mp_label(int row,char *s,size_t n){
     static const char *const keys[]={"0  1  2  3","4  5  6  7","8  9  a  b","c  d  e  f"};
     switch(mp.screen){
-    case MP_VERSUS: snprintf(s,n,"%s",((const char *[]){"Practice","Combo Dummy","Network Versus","Level 1 Gauntlet"})[row]); break;
+    case MP_VERSUS: snprintf(s,n,"%s",((const char *[]){"Practice","Combo Dummy","Network Versus","Solo challenges"})[row]); break;
+    case MP_CHALLENGES: snprintf(s,n,"%s",row?"Solo Riku":"Level 1 Gauntlet"); break;
+    case MP_SOLO:
+        if(row) snprintf(s,n,"Start Solo Riku");
+        else snprintf(s,n,"Appearance  %s",(mp_riku_practice_ready[0]&mp_riku_look_bit(mp.solo_look))?
+                      riku_looks[mp.solo_look].label:"Data missing");
+        break;
     case MP_GAUNTLET:
         if(!row) snprintf(s,n,"Player  %s",mp_fighters[mp.gauntlet_fighter]);
         else snprintf(s,n,"Start (%d sec per fight)",GAUNTLET_SECONDS);
@@ -310,7 +317,7 @@ static enum mp_action mp_select(int row){
     case MP_VERSUS:
         if(row==3){
             mp.gauntlet_fighter=(mp.fighter<3 || (mp.fighter==MP_KAIRI && mp_kairi_ready))?mp.fighter:0;
-            mp.screen=MP_GAUNTLET;
+            mp.screen=MP_CHALLENGES;
         }else if(row==2){
             saved_practice_fighter=mp.fighter;
             saved_practice_arena=mp.arena;
@@ -326,6 +333,15 @@ static enum mp_action mp_select(int row){
             else if(!mp.level) mp.level=2;
             mp.screen=MP_PRACTICE;
         }
+        break;
+    case MP_CHALLENGES:
+        mp.screen=row?MP_SOLO:MP_GAUNTLET;
+        if(row && !(mp_riku_practice_ready[0]&mp_riku_look_bit(mp.solo_look)))
+            mp_next_riku_look(&mp.solo_look,mp_riku_practice_ready[0]);
+        break;
+    case MP_SOLO:
+        if(row==1) return MP_CONNECT;
+        mp_next_riku_look(&mp.solo_look,mp_riku_practice_ready[0]);
         break;
     case MP_GAUNTLET:
         if(row==1) return MP_CONNECT;
@@ -418,7 +434,8 @@ static int mp_back(void){
     case MP_OPTIONS: mp.screen=riku_appearance_rows()?MP_APPEARANCE:MP_PRACTICE; break;
     case MP_APPEARANCE: mp.screen=MP_PRACTICE; break;
     case MP_SETUP: restore_practice_selection(); mp.screen=MP_VERSUS; break;
-    case MP_PRACTICE: case MP_GAUNTLET: mp.screen=MP_VERSUS; break;
+    case MP_SOLO: case MP_GAUNTLET: mp.screen=MP_CHALLENGES; break;
+    case MP_PRACTICE: case MP_CHALLENGES: mp.screen=MP_VERSUS; break;
     case MP_RULES: mp.screen=MP_SETUP; break;
     case MP_CRITICAL: mp.screen=MP_RULES; break;
     case MP_ROLE: mp.screen=mp.fighter==MP_RIKU?MP_NETWORK_APPEARANCE:MP_SETUP; break;

@@ -55,7 +55,7 @@ static void practice_defense_sample(u64 actor,char action,unsigned window){
         practice_defense_clear(); /* An interrupted stance never reached recovery. */
 }
 
-static int roster_profile_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE;}
+static int roster_profile_controlled(int side){return roster[side].shared_riku || roster_picks[side]==MP_LARXENE || (side && solo_final());}
 static int roster_load(int side,int pick){
     RFighter *f=&roster[side];
     memset(f,0,sizeof *f); f->bank=-1;roster_picks[side]=pick;
@@ -345,7 +345,7 @@ static void roster_hurt(RFighter *f){
 }
 static Fn4 original_motion;
 static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
-    if((practice && !gauntlet_stage) || network_roster_active()) for(int i=0;i<2;i++)
+    if((practice && (!gauntlet_stage || solo_riku)) || network_roster_active()) for(int i=0;i<2;i++)
         if(roster[i].actor && !roster[i].hurt_until && motion==roster[i].actor+0x158)return 1;
     return original_motion(motion,b,c,d);
 }
@@ -353,7 +353,7 @@ void practice_plan(void){
     rmc_hook(0x3c88c0,practice_motion,(void **)&original_motion);
 }
 int practice_horizontal(u64 actor,u64 delta){
-    if((!practice && !network_roster_active()) || gauntlet_stage || mp_outcome || mp_departure || !actor || !delta)return 0;
+    if((!practice && !network_roster_active()) || (gauntlet_stage && !solo_riku) || mp_outcome || mp_departure || !actor || !delta)return 0;
     for(int i=0;i<2;i++){
         RFighter *f=&roster[i];
         if(f->actor!=actor || (f->bank!=R_RUN && f->bank!=R_IDLE && f->bank!=R_DODGE && f->bank!=R_GUARD &&
