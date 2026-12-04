@@ -19,7 +19,7 @@
 
 #define N(a) (sizeof(a)/sizeof(*(a)))
 static const char *const packs[] = {"roxas","xion","xion-hooded","axel","roxas-hd","kairi"};
-enum { LOOKS=6, AXEL=3, ROXAS_HD=4, KAIRI=5 };
+enum { LOOKS=6, AXEL=3, ROXAS_HD=4, KAIRI=LOOK_KAIRI };
 /* 0 Roxas's own battle voice, 1 Xion's (both costumes share it), 2 Axel's. */
 static int voice_set(int look) {return look==KAIRI ? 3 : look==AXEL ? 2 : look==1 || look==2;}
 static const struct { const char *stem; int face; } forms[] = {

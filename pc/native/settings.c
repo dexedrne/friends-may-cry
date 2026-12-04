@@ -932,6 +932,12 @@ int coop_menu_start(const char *,int,int);
 #endif
 #include "look.h"
 
+int rmc_player_blocks_drive(void){
+    if(!pc_arena) return campaign_friends() && look_current()==LOOK_KAIRI;
+    int fighter=mp_joined?mp_local:mp.fighter;
+    return fighter==MP_KAIRI || fighter==MP_RIKU;
+}
+
 #ifdef _WIN32
 static int mp_is_bar(const char *path){
     FILE *pack=open_packed(path);

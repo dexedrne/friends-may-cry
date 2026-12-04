@@ -4,6 +4,7 @@
 extern const wchar_t *rmc_folder;
 int settings_store(const char *section, const char *key, int value);
 int rmc_player_weapon_allowed(void);
+int rmc_player_blocks_drive(void);
 int rmc_versus_axel_chakrams(void);
 int rmc_practice_active(void);
 int rmc_legacy_practice_damage(void);

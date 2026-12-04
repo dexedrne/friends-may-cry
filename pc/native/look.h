@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+enum { LOOK_KAIRI=5 };
 void look_plan(void);
 void look_frame(void);
 void look_party_frame(void);

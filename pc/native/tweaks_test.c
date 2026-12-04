@@ -74,6 +74,7 @@ void campaign_command_done(uint64_t controller,uint64_t actor) { (void)controlle
 
 void look_shopface(char *path, size_t capacity) { (void)path; (void)capacity; }
 
+int rmc_player_blocks_drive(void) { return 0; }
 int campaign_friends(void) { return 0; }
 int look_current(void) { return 0; }
 int look_available(int look) { return look==0; }

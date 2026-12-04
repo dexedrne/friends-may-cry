@@ -46,7 +46,7 @@ static void rows_3_to_6(u64 self, u64 list) {
     }
 }
 
-static void menu_main(u64 self) {
+static void menu_main(u64 self, int drive_blocked) {
     u64 list = self + 0x28;
     if ((u8)call4(0x3b27e0, self, 0, 0, 0)) {
         rows_3_to_6(self, list);
@@ -99,11 +99,13 @@ static void menu_main(u64 self) {
         obj = need(rd64(self + 0xae0), "[this+0xae0]");
         if (rd32(obj + 0xde0) == 6 && (u8)call4(0x3abb20, obj, 0, 0, 0))
             wr8(need(e, "the row returned by 0x3b0f20") + 5, 5);
-    } else {
+    } else if (!drive_blocked) {
         u64 e = call4(0x3b0f20, list, 4, 0, 1);
         obj = need(rd64(self + 0xae0), "[this+0xae0]");
         if (rd32(obj + 0xde0) != 0)
             wr8(need(e, "the row returned by 0x3b0f20") + 5, 5);
+    } else if (rd32(list + 0x74) >= rd32(list + 0x10)) {
+        call4(0x3b1b80, list, 0, 0, 0);
     }
 }
 
@@ -173,7 +175,9 @@ static u64 build_field_commands(u64 a) {
         call4(0x3b1840, self + 0x6a8, Lx, 0, 0);
     }
     call4(0x3f3300, self, 0, 0, 0);
-    call4(0x3f3110, self, 0, 0, 0);
+    int drive_blocked = rmc_player_blocks_drive();
+    if (drive_blocked) call4(0x3b11d0, self + 0x1a8, 0, 0, 0);
+    else call4(0x3f3110, self, 0, 0, 0);
     call4(0x3e7b30, self + 0x4a8, 0, 0, 0);
     if ((u8)call4(0x3bfb30, obj, 0, 0, 0))
         call4(0x3e6d10, self + 0xb76, 0, 0, 0);
@@ -188,7 +192,7 @@ static u64 build_field_commands(u64 a) {
     }
     call4(0x3b11d0, self + 0x3a8, 0, 0, 0);
     call4(0x3b1840, self + 0x3a8, self + 0xb76, 0, 0);
-    menu_main(self);
+    menu_main(self, drive_blocked);
     menu_sub(self);
     call4(0x3b11d0, self + 0x2a8, 0, 0, 0);
     u64 save = need(call4(0x152380, 0, 0, 0, 0), "the save block returned by 0x152380");

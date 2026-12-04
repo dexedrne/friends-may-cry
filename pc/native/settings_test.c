@@ -1979,6 +1979,29 @@ static void test_station_versus(void){
     }
     puts("Windows Station Plaza Versus fixture passed invites, both seats and rematch spawn");
 }
+static void test_drive_access(void){
+    int old_save=friends_save, old_look=appearance;
+    int old_arena=pc_arena, old_joined=mp_joined, old_local=mp_local, old_fighter=mp.fighter;
+    pc_arena=0;
+    friends_save=0; appearance=LOOK_KAIRI;
+    assert(!rmc_player_blocks_drive());
+    friends_save=1;
+    assert(rmc_player_blocks_drive());
+    appearance=1;
+    assert(!rmc_player_blocks_drive());
+    pc_arena=1;
+    const int fighters[]={0,1,2,MP_SORA,MP_KAIRI,MP_RIKU,MP_LARXENE};
+    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+        int fighter=fighters[i], blocked=fighter==MP_KAIRI || fighter==MP_RIKU;
+        mp.fighter=fighter; mp_local=blocked?0:MP_KAIRI;
+        mp_joined=0;
+        assert(rmc_player_blocks_drive()==blocked);
+        mp_joined=1;
+        assert(rmc_player_blocks_drive()==!blocked);
+    }
+    pc_arena=old_arena; mp_joined=old_joined; mp_local=old_local; mp.fighter=old_fighter;
+    friends_save=old_save; appearance=old_look;
+}
 static void test_axel_weapon_modes(void){
     pc_arena=practice=gauntlet_stage=0;
     assert(rmc_player_weapon_allowed());
@@ -2601,6 +2624,7 @@ int main(void) {
     test_versus_rematch_mp();
     test_critical_round();
     test_station_versus();
+    test_drive_access();
     test_axel_weapon_modes();
     if(RMC_ROXAS_ONLY) puts("Roxas settings routes, shared combat, message control codes and tutorial HP passed");
     else {
