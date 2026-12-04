@@ -1823,6 +1823,9 @@ static void test_gauntlet(int with_kairi){
         wr64(hand,0);
         assert(mp_pc_hit(w,(uintptr_t)status[1],0,4,0)==0);
         assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,40,0)==(int)status[1][0]);
+        int hp_at_ko=mp_life[0];
+        assert(!mp_outcome && !mp_life[1]);
+        assert(!mp_pc_hit(practice_cpu,(uintptr_t)status[0],0,20,0) && mp_life[0]==hp_at_ko);
         mp_pc_round(101);
         if(stage==3){
             assert(!mp_outcome && !mp_life[1] && gauntlet_partner_hp==28);
