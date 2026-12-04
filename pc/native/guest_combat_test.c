@@ -20,6 +20,8 @@ static unsigned char sheets[2][0x278],save[0x41a0],zero[8];
 static uintptr_t field_host=(uintptr_t)host_data,field_guest=(uintptr_t)guest_data;
 static unsigned defense_ticks,active_ticks,packet_sequence;
 static int relay_ready,guard_tick_seen,round_result;
+static unsigned char menu_open,result_packet[HOST_SNAPSHOT_SIZE];
+static int check_result_packet,read_result_score;
 static const char invite_header[]="G10123456789abcdef";
 static const char *incoming,*repeat_input_sequence_at;
 static uint32_t host_packet_snapshot;
@@ -80,6 +82,10 @@ int mp_pc_active(void){ return 1; }
 int mp_pc_pick(void){ assert(!"unexpected lobby input"); return 0; }
 int mp_pc_room(void){ return room; }
 int mp_pc_snapshot(unsigned state,unsigned place,unsigned host,unsigned guest){
+    if(check_result_packet){
+        assert(state==3 && place==room && host==0 && guest==17);
+        return 1;
+    }
     assert(state==1 && place==room && host==360 && guest==360);
     return 0;
 }
@@ -92,7 +98,12 @@ int mp_pc_lobby_state(void){ return 0; }
 int mp_pc_custom_guest(void){ return custom_guest; }
 void mp_pc_lobby(int key){ assert(key); }
 void mp_release_guest_blade(void){}
-unsigned mp_pc_wire_hp(int side){ assert(side==0 || side==1); return 360; }
+void mp_pc_write_score(unsigned char field[12]){ memcpy(field,"ARENAWIN\0\3\2\1",12); }
+void mp_pc_read_score(const unsigned char field[12]){
+    assert(check_result_packet && !memcmp(field,"ARENAWIN\0\3\2\1",12));
+    ++read_result_score;
+}
+unsigned mp_pc_wire_hp(int side){ assert(side==0 || side==1); return check_result_packet?(side?17:0):360; }
 void mp_pc_host_gauges(uintptr_t host,uintptr_t guest){
     assert(host==(uintptr_t)sheets[0] && guest==(uintptr_t)sheets[1]);
 }
@@ -151,6 +162,12 @@ static int fixture_recv(SOCKET link,char *packet,int capacity,int flags){
     assert(link==1 && capacity>=31 && !flags);
     if(test_guest_client){
         if(!guest_snapshot) return SOCKET_ERROR;
+        if(check_result_packet){
+            assert(capacity>=HOST_SNAPSHOT_SIZE);
+            memcpy(packet,result_packet,HOST_SNAPSHOT_SIZE);
+            guest_snapshot=0;
+            return HOST_SNAPSHOT_SIZE;
+        }
         int length=test_magic_snapshot?MAGIC_SNAPSHOT_SIZE:HOST_SNAPSHOT_SIZE;
         assert(capacity>=length);
         memset(packet,0,length);
@@ -201,6 +218,10 @@ static int fixture_send(SOCKET link,const char *packet,int size,int flags){
         }
     }else{
         assert(packet[0]=='H');
+        if(check_result_packet){
+            assert(size==HOST_SNAPSHOT_SIZE && !memcmp(packet,"H1",2) && packet[32]==3);
+            memcpy(result_packet,packet,size);
+        }
         if(packet[1]=='3'){
             assert(size==MAGIC_SNAPSHOT_SIZE);
             host_magic_mp=ntohl(rd32((uintptr_t)packet+MAGIC_SNAPSHOT_FIELDS));
@@ -281,7 +302,8 @@ unsigned char *rmc_site(unsigned id){
     case 0x2a11100: return (void *)&field_host;
     case 0x2a239b0: return (void *)&field_guest;
     case 0x2a17290: return (void *)sheets;
-    case 0x9006b0: case 0xb1d5ec: case 0x2a11268: case 0x9ba928: case 0x9ba8d1:
+    case 0x9006b0: return &menu_open;
+    case 0xb1d5ec: case 0x2a11268: case 0x9ba928: case 0x9ba8d1:
     case 0x2a11478: case 0x2a244d8: case 0x2a11428: case 0x2ae9fa8: case 0x2a10504:
         return zero;
     case 0x4ad270: return (void *)object_row;
@@ -925,6 +947,21 @@ int main(void){
     test_axel_guest_jump_handoff();
     test_kairi_guest_blizzard();
     test_guest_guard_recoil();
+    /* The host's results menu has released the field actors. Deliver the resulting H1 to a guest. */
+    check_result_packet=menu_open=1;
+    test_coop_client=test_guest_client=0;
+    friends_network_mode=2;
+    round_result=3;
+    room=0x0802;
+    incoming="";
+    host_tick=50000;
+    for(int frame=0;frame<3;frame++) host_frame(1,invite_header);
+    assert(result_packet[30]==8 && result_packet[31]==2);
+    test_guest_client=1;
+    host_role=0;
+    assert(guest_frame_at(50100,1,0)=='?');
+    assert(read_result_score==1);
+    puts("Windows Versus delivered the host's final score and HP while both result menus were open.");
     puts("Windows Kairi guest Blizzard used host MP, retried once, and synchronized MP and charge.");
     puts("Windows Versus guest snapshots cleared stale taps and required fresh presses after a gap.");
     puts("Windows Versus recovered a dropped guest Attack and ignored duplicates, acknowledged taps and old-epoch retries.");

@@ -54,6 +54,7 @@ void mp_pc_roster_input(uintptr_t,uintptr_t,int);
 void mp_pc_host_gauges(uintptr_t,uintptr_t);
 void mp_pc_guest_gauges(uintptr_t,uintptr_t);
 unsigned mp_pc_wire_hp(int);
+void mp_pc_write_score(unsigned char [12]),mp_pc_read_score(const unsigned char [12]);
 int mp_pc_snapshot(unsigned,unsigned,unsigned,unsigned);
 int practice_dummy_released(void);
 void mp_guest_guard_tick(void);
@@ -450,8 +451,11 @@ static void host_frame(SOCKET link,const char *header){
         uintptr_t base=(uintptr_t)p;
         memcpy(p,header,18); p[0]='H';
         wr32(base+18,htonl(epoch)); wr32(base+22,htonl(host_tick)); wr32(base+26,htonl(ack));
-        p[30]=room>>8; p[31]=(u8)room;
-        p[32]=mp_pc_result()?mp_pc_result():mp_pc_arena() && mp_pc_partner()>=0 && (!guest || !ack)?mp_pc_lobby_state():!!guest;
+        int result=mp_pc_result();
+        /* The results menu suspends field input while the guest still needs the final snapshot. */
+        uint16_t snapshot_room=arena && result?rd16(data_at(0x717008)):room;
+        p[30]=snapshot_room>>8; p[31]=(u8)snapshot_room;
+        p[32]=result?result:mp_pc_arena() && mp_pc_partner()>=0 && (!guest || !ack)?mp_pc_lobby_state():!!guest;
         if(guest){
             uintptr_t actors[]={host,guest};
             for(int i=0;i<2;i++){
@@ -460,6 +464,7 @@ static void host_frame(SOCKET link,const char *header){
             }
         }
         if(mp_pc_arena()){
+            if(result) mp_pc_write_score(p+33);
             for(int i=0;i<2;i++) wr32(base+45+i*16,htonl(mp_pc_wire_hp(i)));
         }
         send(link,(char *)p,HOST_SNAPSHOT_SIZE,0);
@@ -730,8 +735,10 @@ void coop_guest_frame(void) {
         received=now;
         tick=incoming;
         if(mp_pc_snapshot((unsigned char)p[32],((unsigned char)p[30]<<8)|(unsigned char)p[31],
-                          ntohl(rd32((uintptr_t)p+45)),ntohl(rd32((uintptr_t)p+61))))
+                          ntohl(rd32((uintptr_t)p+45)),ntohl(rd32((uintptr_t)p+61)))){
+            mp_pc_read_score((const unsigned char *)p+33);
             mirror_positions(p);
+        }
         memcpy(command+18,p+18,4);
         memcpy(command+26,p+22,4);
         if (now-reported >= 1000) {

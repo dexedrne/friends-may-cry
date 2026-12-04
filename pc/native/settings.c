@@ -19,7 +19,7 @@ static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
 static unsigned long long combat_tick,once_more_tick[2];
 static unsigned long long guard_recoil_until[2];
-static int guest_round_hp;
+static int guest_round_hp,guest_score_changed,host_next_round;
 static unsigned guard_window,guard_rearm,reversal_window,reversal_rearm;
 static struct {
     uintptr_t actor,dash_target;
@@ -358,6 +358,7 @@ int mp_pc_custom_guest(void){return pc_arena && (mp_partner==MP_RIKU || mp_partn
 static void mp_next_round(void){
     if(practice)practice_reset=1;
     else{
+        host_next_round=1;
         uintptr_t host=rd64(data_at(0x2a11100)),guest=rd64(data_at(0x2a239b0));
         uintptr_t host_sheet=host?rd64(host+0x5c0):0;
         uintptr_t guest_sheet=guest && mp_pc_kairi_guest()?rd64(guest+0x5c0):0;
@@ -377,6 +378,7 @@ void mp_pc_round(unsigned long long now){
     if(!pc_arena || mp_joined || mp_outcome) return;
     mp_seen_field=1;
     if(!mp_until){
+        host_next_round=0;
         mp_reset_host_defense();
 #ifdef _WIN32
         network_host_input=(struct roster_input){0};
@@ -481,8 +483,34 @@ void mp_pc_host_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
    so a new guest can still play with an older host. Long invites already carry HP. */
 static unsigned mp_hp_tag(void){return mp.hp==LONG_DUEL_HP_INDEX && !mp.critical?0:(unsigned)mp_max_hp()<<16;}
 unsigned mp_pc_wire_hp(int side){
-    if(!pc_arena || mp_joined || !mp_until) return UINT32_MAX;
+    if(!pc_arena || mp_joined) return UINT32_MAX;
+    /* Let the guest close its result screen before its field input starts the next clock. */
+    if(!mp_until) return host_next_round?(mp_hp_tag() | (unsigned)mp_max_hp()):UINT32_MAX;
     return mp_hp_tag() | (unsigned)mp_life[side];
+}
+/* Result H1 packets have no movement. Both tag words also pass older guests' coordinate checks. */
+static const char score_tag[]="ARENAWIN";
+void mp_pc_write_score(unsigned char field[12]){
+    if(practice || !mp.rounds || !mp_outcome) return;
+    memcpy(field,score_tag,8);
+    field[8]=0;
+    field[9]=mp_round;
+    field[10]=mp_wins[0];
+    field[11]=mp_wins[1];
+}
+void mp_pc_read_score(const unsigned char field[12]){
+    if(!pc_arena || !mp_joined || !mp.rounds) return;
+    int round=field[9],host=field[10],guest=field[11];
+    if(!guest_round_hp || !mp_outcome || memcmp(field,score_tag,8) || field[8] ||
+       !round || round>mp.rounds+1 || host+guest>round ||
+       (mp_outcome==2 && !host) || (mp_outcome==3 && !guest) ||
+       (mp_outcome==4 && host+guest==round))
+        round=host=guest=0;
+    if(mp_notice && (round!=mp_round || host!=mp_wins[0] || guest!=mp_wins[1]))
+        guest_score_changed=1;
+    mp_round=round;
+    mp_wins[0]=host;
+    mp_wins[1]=guest;
 }
 int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
     if(!pc_session || !mp_joined) return 1;
@@ -1090,6 +1118,25 @@ static void label(int row, const char *s) {
     menu_encode(rows[row] + 2, s);
     wr64(widget(active_list, row) + 0x1f8, (u64)rows[row]);
 }
+static void versus_result_label(char *text,size_t size){
+    int series=mp.rounds && !practice;
+    int final=series && mp_round==mp.rounds+1;
+    if(final){
+        const char *label=mp_wins[0]==mp_wins[1]?"Match draw":
+                          mp_wins[0]>mp_wins[1]?"Host wins match":"Guest wins match";
+        snprintf(text,size,"%s  %d - %d",label,mp_wins[0],mp_wins[1]);
+        return;
+    }
+    const char *label;
+    if(series) label=mp_outcome==4?"Round draw":mp_outcome==2?"Host wins round":"Guest wins round";
+    else if(practice) label=mp_outcome==4?"Draw":mp_outcome==2?"Player wins":"CPU wins";
+    else label=mp_outcome==4?"Draw":mp_outcome==2?"Host wins":"Guest wins";
+    snprintf(text,size,"%s",label);
+    if(!practice && (!series || !mp_round) && (!mp_joined || guest_round_hp)){
+        size_t used=strlen(text);
+        snprintf(text+used,size-used,"  %d - %d",mp_life[0],mp_life[1]);
+    }
+}
 static void draw_page(void) {
     static const char *const fixed[][4] = {
         [HOME] = {"Character", "Cheats", "Controller", "More"},
@@ -1115,12 +1162,12 @@ static void draw_page(void) {
                 }
                 else if(i==1) snprintf(text,sizeof text,"%s",mp_outcome==3?"Retry gauntlet":gauntlet_stage==GAUNTLET_STAGES?"Return to title":"Next fight");
                 else text[0]=0;
-            }else if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
-            else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
-            if(mp_outcome && !i && !practice && (!mp_joined || guest_round_hp)){
-                size_t used=strlen(text);
-                snprintf(text+used,sizeof text-used,"  %d - %d",mp_life[0],mp_life[1]);
-            }
+            }else if(mp_outcome){
+                if(!i) versus_result_label(text,sizeof text);
+                else if(i==1) snprintf(text,sizeof text,"%s",mp_joined?"Waiting for host":
+                                        (practice || mp_round>=mp.rounds+1)?"Rematch":"Next round");
+                else text[0]=0;
+            }else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
             s=text;
         }else if (page == GUIDE) {
             int start = reader.pos[reader.depth], count = guide_count(&reader);
@@ -1233,7 +1280,11 @@ static void show_help(void) {
         [NETWORK]="Co-op / PvP", [GUIDE]="Guide", [MULTIPLIERS]="Multipliers", [ROXAS_COSTUME]="Roxas"
     };
     char line[sizeof help];
-    if(page==MULTIPLAYER){
+    if(page==MULTIPLAYER && mp_outcome && !practice && mp.rounds && mp_round){
+        snprintf(line,sizeof line,"Round %d/%d   Host - Guest   Score %d - %d   HP %d - %d",
+                 mp_round,mp.rounds+1,mp_wins[0],mp_wins[1],mp_life[0],mp_life[1]);
+        guest_score_changed=0;
+    }else if(page==MULTIPLAYER){
         const char *tip="Select a row";
         if(mp.screen==MP_KEYS || mp.screen==MP_DIGIT) tip=mp.code;
         else if(!mp_outcome && (mp.screen==MP_PRACTICE || mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP))
@@ -1413,7 +1464,7 @@ static int select_row(int row) {
                     if(!feedback && mp.screen==MP_GAUNTLET){
                         pre_gauntlet=mp; gauntlet_start(1,GAUNTLET_MAX_HP);return -2;
                     }
-                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
+                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;host_next_round=guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
                 }
                 if(guest) mp=before_join;
             }
@@ -1508,6 +1559,11 @@ static u64 input(u64 list, u64 b, u64 c, u64 d) {
     if(mp_joined && mp_notice && !mp_outcome && page==MULTIPLAYER && list==active_list){mp_notice=0;return (u32)-2;}
     if (caller != data_at(0x2e9ebf) || list != active_list || rd32(data_at(0x900724)) != 3)
         return (u32)row;
+    if(page==MULTIPLAYER && mp_outcome && mp_joined && guest_score_changed){
+        guest_score_changed=0;
+        draw_page();
+        show_help();
+    }
     int guide_key=menu_buttons()==0x100 || menu_key(3);
     int press=guide_key && !guide_held;
     guide_held=guide_key;
@@ -1787,7 +1843,7 @@ static void mp_cleanup(void){
     restore_practice_selection();
     gauntlet_stage=gauntlet_next=gauntlet_partner_hp=0;
     gauntlet_partner=gauntlet_partner_slot=0;
-    mp_round=0;
+    host_next_round=guest_score_changed=mp_round=0;
     mp_until=0;
     practice=practice_reset=0;practice_cpu=0;mp_slot=0;
     round_paused_at=0;

@@ -260,6 +260,80 @@ int settings_store(const char *s, const char *k, int v) {
     return 1;
 }
 #include "guest_pad.h"
+static void assert_menu_text(const unsigned char *actual,const char *expected){
+    unsigned char encoded[128];
+    menu_encode(encoded,expected);
+    assert(!strcmp((const char *)actual,(const char *)encoded));
+}
+
+static void test_versus_series_menu(void){
+    struct mp_settings saved=mp;
+    int session=pc_session;
+    unsigned char score[12]={0};
+    pc_session=pc_arena=1;
+    mp_joined=practice=mp_outcome=mp_round=guest_round_hp=0;
+    host_next_round=mp_wins[0]=mp_wins[1]=0;
+    assert(mp_pc_wire_hp(0)==UINT32_MAX);
+    mp=(struct mp_settings){.rounds=2,.fighter=1,.hp=LONG_DUEL_HP_INDEX};
+    mp_partner=2;
+    mp_room=mp_places[0];
+    for(int round=1;round<=3;round++){
+        mp_pc_round(100);
+        assert(mp_round==round && mp_life[0]==360 && mp_life[1]==360);
+        mp_life[0]=round==3?0:17;
+        mp_life[1]=round==3?17:0;
+        mp_pc_round(200);
+        draw_page();
+        assert_menu_text(rows[0]+2,round==3?"Host wins match  2 - 1":"Host wins round");
+        assert_menu_text(rows[1]+2,round==3?"Rematch":"Next round");
+        if(round<3) assert(select_row(1)==-2);
+    }
+    mp_pc_write_score(score);
+    assert(!memcmp(score,"ARENAWIN\0\3\2\1",12));
+    unsigned host=mp_pc_wire_hp(0),guest=mp_pc_wire_hp(1);
+    assert(select_row(1)==-2);
+    mp_round_clock(250,0);
+    unsigned ready_host=mp_pc_wire_hp(0),ready_guest=mp_pc_wire_hp(1);
+    assert(!mp_until && ready_host==360 && ready_guest==360);
+    mp_pc_round(300);
+    assert(mp_round==1 && !mp_wins[0] && !mp_wins[1] && mp_life[0]==360 && mp_life[1]==360);
+
+    /* The guest missed both earlier results. Repeat the final snapshot without awarding another point. */
+    mp_joined=1;
+    assert(mp_pc_snapshot(1,mp_room,360,360));
+    for(int repeat=0;repeat<2;repeat++){
+        assert(mp_pc_snapshot(3,mp_room,host,guest));
+        mp_pc_read_score(score);
+        draw_page();
+        show_help();
+        assert_menu_text(rows[0]+2,"Host wins match  2 - 1");
+        assert_menu_text(rows[1]+2,"Waiting for host");
+        assert_menu_text(help,"Round 3/3   Host - Guest   Score 2 - 1   HP 0 - 17");
+    }
+    score[11]=3;
+    mp_pc_read_score(score);
+    assert(!mp_round);
+    draw_page();
+    assert_menu_text(rows[0]+2,"Guest wins round  0 - 17");
+    score[9]=2; score[10]=score[11]=1;
+    mp.rounds=1;
+    mp_pc_read_score(score);
+    draw_page();
+    assert_menu_text(rows[0]+2,"Match draw  1 - 1");
+    score[0]=0;
+    mp_pc_read_score(score);
+    assert(!mp_round);
+    assert(mp_pc_snapshot(1,mp_room,ready_host,ready_guest));
+    mp_pc_read_score(score);
+    assert(!mp_outcome && mp_life[0]==360 && mp_life[1]==360);
+    puts("Windows Versus series fixture passed host and guest results, tied series and rematch handshake.");
+    mp=saved;
+    pc_session=session;
+    mp_until=0;
+    mp_room=mp_round=mp_joined=mp_outcome=guest_round_hp=pc_arena=0;
+    mp_partner=-1;
+}
+
 static void test_four_rows(void) {
     assert(snapshot_pose_due(12,9,9) && snapshot_pose_due(12,12,9));
     assert(!snapshot_pose_due(12,12,12) && !snapshot_pose_due(12,15,9));
@@ -854,7 +928,7 @@ static void test_four_rows(void) {
     draw_page();
     menu_encode(result_text,"Guest wins");
     assert(!strcmp((char *)rows[0]+2,(char *)result_text));
-    mp_joined=mp_outcome=0;
+    test_versus_series_menu();
     draw_page();
     assert(cursor_group(0,0,0,0)==0 && mp_count()==4);
     assert(select_row(-2)==-2);
