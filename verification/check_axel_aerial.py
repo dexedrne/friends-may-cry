@@ -8,7 +8,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("mode", choices=["campaign", "dummy"])
 parser.add_argument("log", type=Path)
 parser.add_argument("--air-combo-plus", action="store_true")
-parser.add_argument("--lunar-phase", action="store_true")
+finisher = parser.add_mutually_exclusive_group()
+finisher.add_argument("--lunar-phase", action="store_true")
+finisher.add_argument("--assault-slam", action="store_true",
+                      help="check the campaign slam combo or the stock dummy slam drill")
 args = parser.parse_args()
 text = args.log.read_text()
 dummy = args.mode == "dummy"
@@ -19,6 +22,9 @@ if not found or setup not in setup_log or not re.search(r"^kh: route: all \d+ st
     raise SystemExit("Missing Axel setup, fight start or route completion")
 
 expected = [724, 728] + ([724] if args.air_combo_plus else []) + [776 if args.lunar_phase else 732]
+dummy_slam = dummy and args.assault_slam
+if dummy_slam:
+    expected = [724, 728, 724, 776, 732]
 room = "world=02 area=04" if dummy else "world=04 area=08"
 samples = re.findall(rf"^kh: route probe game-frame=(\d+) {room} .* motion=(-?\d+)$", fight, re.M)
 stages = [(int(motion), int(next(group)[0])) for motion, group in groupby(samples, key=lambda row: row[1])]
@@ -32,11 +38,13 @@ end = first + len(chain)
 stop = stages[end][1] if end < len(stages) else int(samples[-1][0]) + 8
 hits = re.findall(rf"^{args.mode} Axel hit motion=(\d+) id=(\d+) push=(-?\d+) damage=[1-9]\d* "
                   r"target=([0-9a-f]+) frame=(\d+)$", fight, re.M)
-required = [(0, 433, 60)]
+required = [] if dummy_slam else [(0, 433, 60)]
 if not dummy:
     required.append((1, 431, 10))
 if args.lunar_phase:
     required.append((len(chain) - 1, 132, 8))
+elif args.assault_slam:
+    required.append((len(chain) - 1, 435, 500))
 common = None
 for stage, attack, push in required:
     motion, frame = chain[stage]
@@ -51,10 +59,17 @@ if dummy:
     opener = re.split(r"^combo dummy move=", fight, maxsplit=2, flags=re.M)
     if len(opener) < 2:
         raise SystemExit("No scored move on the dummy")
-    scored = re.match(r"724 style=\d+ frame=(\d+) air=1,1 ", opener[1])
+    stage, attack, push = required[0]
+    motion, frame = chain[stage]
+    until = chain[stage + 1][1] if stage + 1 < len(chain) else stop
+    air = "1,0" if dummy_slam else "1,1"
+    scored = re.match(rf"{motion} style=\d+ frame=(\d+) air={air} ", opener[1])
+    if not scored or not frame - 7 <= int(scored[1]) < until:
+        raise SystemExit(f"Expected motion {motion} as the first scored move during its aerial stage")
+    row = (str(motion), str(attack), str(push), scored[1])
+    if not any((m, a, p, f) == row and t in common for m, a, p, t, f in hits):
+        raise SystemExit(f"Missing attack {attack} on the scoring frame")
     hp = re.search(r"^arena damage target=1 amount=(\d+) remaining=(\d+)$", opener[1], re.M)
-    if not scored or not hp or hp.groups() != ("6", "354") or not any(
-        (m, a, p, f) == ("724", "433", "60", scored[1]) and t in common for m, a, p, t, f in hits
-    ):
-        raise SystemExit("The aerial opener did not take the dummy from 360 to 354 HP")
+    if not hp or hp.groups() != ("6", "354"):
+        raise SystemExit("The first scored aerial contact did not take the dummy from 360 to 354 HP")
 print(f"{args.mode}: aerial motions {expected}, confirmed attack IDs {[attack for _, attack, _ in required]}")
