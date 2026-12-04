@@ -136,6 +136,17 @@ In Hollow Bastion, Xion lands attacks 131, 132 and 133 on the same enemy. The st
 
 In the Gauntlet opener, Xion’s attack 915 takes Axel’s last 4 HP. Confirm the next fight while the finisher is still playing. Attack 917 can contact Axel during the transition. The checker requires the health totals to stay at 20–0 until Larxene starts at 36 HP against Xion’s 20.
 
+### Kairi’s aerial finishers in campaign and Arena
+
+Use the same native replay settings with Kairi’s [campaign](verification/kairi-campaign-aerial.route), [Air Reset dummy](verification/kairi-air-reset.route) and [Gauntlet opener](verification/kairi-gauntlet-aerial.route) routes. For a second campaign run, change the three-frame wait immediately after `@goto 970 520` to 15 frames. For a second dummy run, unequip Air Combo Plus and Lunar Phase in a separate Arena profile.
+
+```sh
+python verification/check_xion_aerial.py --fighter Kairi CAMPAIGN_LOG DUMMY_LOG \
+    --base-dummy BASE_DUMMY_LOG --crowd-campaign LATER_APPROACH_LOG --gauntlet GAUNTLET_LOG
+```
+
+The early approach in Hollow Bastion lands attacks 131, 132 and 133 on one enemy. The later approach lands 131, 132 and 134 on each of two enemies. The base dummy takes the early string for 24 HP. The stock dummy takes four hits for 21 HP. In the Gauntlet, Kairi’s finisher takes Axel’s last 4 HP. Its remaining contacts leave the score frozen until Larxene enters with 36 HP.
+
 ### Xion’s guest aerial in Network Versus
 
 Use native Station Plaza, one 30-second round, 360 HP and Critical off. Append the [Axel host](verification/axel-host-xion-air.route) and [Xion guest](verification/xion-guest-air.route) field inputs after host setup and guest invite entry. Axel approaches and stands still. Xion locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.
