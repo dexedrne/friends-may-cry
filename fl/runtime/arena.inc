@@ -2591,7 +2591,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         float dx=roster_float(g,attacker+0x670)-roster_float(g,defender+0x670);
         float dz=roster_float(g,attacker+0x678)-roster_float(g,defender+0x678);
         float dy=roster_float(g,attacker+0x674)-roster_float(g,defender+0x674);
-        int bonus=shadow_bonus(&arena_shadow[1-target],arena_combat_frames,damage,dx*dx+dz*dz<=230.f*230.f && fabsf(dy)<=110);
+        int bonus=shadow_bonus(&arena_shadow[1-target],arena_combat_frames,damage,shadow_in_range(dx,dy,dz));
         if(bonus && test_log) fprintf(stderr,"arena Shadow Counter landed side=%d base=%d bonus=%d frame=%llu\n",
                                      1-target,damage,bonus,(unsigned long long)frame);
         damage+=bonus;

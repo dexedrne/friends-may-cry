@@ -1,4 +1,5 @@
 #include "guest_dash.h"
+#include "../../fl/runtime/arena_shadow_counter.h"
 #include "look.h"
 #include "../../fl/runtime/axel_combo.h"
 #include "../../fl/runtime/kairi_combo_timing.h"
@@ -25,6 +26,7 @@ typedef struct {
     unsigned reversal_elapsed;
 } RFighter;
 static RFighter roster[2];
+static ArenaShadowCounter solo_shadow;
 static float arena_positions[2][3];
 static struct { float positions[2][3],yaw[2]; int saved; } practice_reset_mark;
 static float practice_dummy_anchor[2];
@@ -383,6 +385,7 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
     RFighter *f=&roster[side];
     int new_actor=f->actor!=actor;
     if(new_actor){
+        if(solo_riku && !side) solo_shadow=(ArenaShadowCounter){0};
         f->actor=actor;f->contact_frame=0;f->floor=roster_float(actor+0x674);f->bank=-1;
         f->queued_attack=0;f->dagger_followup=0;f->jump_end=0;
         f->guard_until=f->next_guard=f->hurt_until=f->until=f->next_reversal=f->dash_until=f->next_dash=0;
@@ -455,7 +458,8 @@ static void roster_step(int side,u64 actor,u64 other,int key,u64 frame){
         int reset_combo=f->contact_blocked?practice:f->shared_riku;
         if(!linked && !f->hit && reset_combo) f->combo=0;
         int walking=key && strchr("WASD",key);
-        int bank=air_attack?R_AIR:key=='F'?(int)(f->combo++%3):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
+        int counter=solo_riku && !side && !f->jump_end && shadow_status(&solo_shadow,frame)==SHADOW_READY;
+        int bank=air_attack?R_AIR:key=='F'?(counter?5:(int)(f->combo++%3)):key=='U'?3:key=='T'?4:key=='L' && frame>=f->next_limit?5:
                  key=='G'?R_GUARD:(key=='V' || key=='E')?R_DODGE:key=='J'?R_JUMP:walking?R_RUN:R_IDLE;
         if(bank<R_IDLE || bank!=f->bank){
             if(bank==R_GUARD){

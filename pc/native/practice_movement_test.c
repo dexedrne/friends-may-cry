@@ -1332,6 +1332,14 @@ int main(void){
     assert(practice_motion(a+0x158,0,0,0)==77 && !practice_horizontal(a,(uintptr_t)delta));
     solo_riku=1;
     assert(practice_motion(a+0x158,0,0,0)==1 && practice_horizontal(a,(uintptr_t)delta));
+    RFighter before_counter=roster[0];
+    assert(shadow_arm(&solo_shadow,1680,1679));
+    roster_step(0,a,b,'F',1680);
+    assert(roster[0].bank==5 && !roster[0].combo);
+    roster[0].actor=0;
+    roster_step(0,a,b,'F',1681);
+    assert(roster[0].bank==0 && !shadow_status(&solo_shadow,1681));
+    roster[0]=before_counter;
     int previous_pick=roster_picks[1],shared=roster[1].shared_riku;
     roster_picks[1]=19; roster[1].shared_riku=0;
     assert(!roster_profile_controlled(1));
