@@ -568,9 +568,9 @@ static void trace2(KCtx *g,u64 n){                         /* KHNMC_ROUTE_TRACE=
     KhPlayerSheet ps; float x=0,y=0,z=0,h=0,cy=0; int p=kh_route_player_pos(g,&x,&y,&z,&h), c=kh_route_camera_yaw(g,&cy);
     kh_route_player_sheet(g,&ps);
     u64 bl=rd64(g,GS_BASE+0x2a0d628ull); char blname[40]="-"; if(readable(bl,0x30)){ memcpy(blname,(void*)XL(g,bl+8),39); blname[39]=0; for(char *q=blname;*q;q++) if(*q<32||*q>126) *q='?'; }
-    fprintf(stderr,"kh: route probe game-frame=%llu world=%02x area=%02x player=%llx sheet=%llx char=%d hp=%d/%d mp=%d/%d pos=%s%.1f,%.1f,%.1f facing=%.3f camera-yaw=%s%.3f fc24=%x list628=%llx(%s type %d)\n",
+    fprintf(stderr,"kh: route probe game-frame=%llu world=%02x area=%02x player=%llx sheet=%llx char=%d hp=%d/%d mp=%d/%d pos=%s%.1f,%.1f,%.1f facing=%.3f camera-yaw=%s%.3f fc24=%x list628=%llx(%s type %d) motion=%d\n",
             (unsigned long long)n,rd8(g,NOW_WORLD),rd8(g,NOW_WORLD+1),(unsigned long long)ps.obj,(unsigned long long)ps.sheet,(int)ps.chr,(int)ps.hp,(int)ps.hp_max,(int)ps.mp,(int)ps.mp_max,
-            p?"":"(none)",x,y,z,h,c?"":"(none)",cy,rd32(g,FC+0x24),(unsigned long long)bl,blname,readable(bl,0x30)?(int)rd32(g,bl+4):-1);
+            p?"":"(none)",x,y,z,h,c?"":"(none)",cy,rd32(g,FC+0x24),(unsigned long long)bl,blname,readable(bl,0x30)?(int)rd32(g,bl+4):-1,ps.ok?(int)rd32(g,ps.obj+0x184):-1);
 }
 static void trace_objs(KCtx *g,u64 n){                     /* KHNMC_ROUTE_TRACE=2: the object list and the running mission every 64 game frames */
     if(n%64 || rd8(g,NOW_WORLD)==0xff) return;

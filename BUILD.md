@@ -192,6 +192,27 @@ The Arena starting loadout has Finishing Plus equipped. The fresh campaign start
 
 Run either Axel route with `KHNMC_AXEL_WEAPON=chakrams` and an installed Axel look weapon pack. Pass `--weapon chakrams` to the checker to require the chakram model load and a completed route. The Keyblade control uses `KHNMC_AXEL_WEAPON=keyblade` and `--weapon keyblade`.
 
+#### Axel’s aerial string
+
+Run the native desktop build with fresh, separate test profiles and set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1`. The [campaign route](verification/axel-campaign-aerial.route) selects Axel through SWITCH, locks onto a Hollow Bastion enemy, jumps and taps Attack. The [Combo Dummy route](verification/axel-air-reset.route) launches Roxas with LB + R3, then jumps and attacks. Keep the route probe lines in both logs.
+
+```sh
+python verification/check_axel_aerial.py campaign CAMPAIGN_LOG
+python verification/check_axel_aerial.py dummy DUMMY_LOG --air-combo-plus --lunar-phase
+```
+
+The fresh campaign and the Arena seed have different abilities equipped. The controls varied only Air Combo Plus (163) and Lunar Phase (272) within each mode. Repeating each route with those equipment settings yielded the same first aerial motion sequence in both modes.
+
+| Air Combo Plus | Lunar Phase | Aerial motions in order |
+| --- | --- | --- |
+| Off | Off | 724, 728, 732 |
+| On | Off | 724, 728, 724, 732 |
+| Off | On | 724, 728, 776 |
+| On | On | 724, 728, 724, 776 |
+
+In the fresh campaign, the Assault opener and air link hit the same enemy with attacks 433 and 431 for 7 damage each. In the stock Air Reset drill, the air link played and missed. Two Assault contacts and two Lunar Phase contacts each took 6 HP before the dummy recovered. With Lunar Phase off, motion 732 played the Assault slam. Its authored disc contact is attack 435. These runs did not land that contact.
+
+
 ## Axel’s Guard against Hard Roxas
 
 The [paired Guard replay](verification/axel-hard-guard.route) starts Axel at 360 HP and waits for two Roxas attack windups. For the control run, replace both `+1 +3 X` lines with `+1 +3 -` to keep the timing and send neutral input. Both native runs saw the windups on frames 827 and 872. With neutral input, Axel took two 10-damage hits and ended at 340 HP. With Square, Guard started on frames 828 and 873 and Axel kept all 360 HP. The guarded run produced no damage callbacks, so the replay establishes the health outcome without identifying where the engine rejected contact.
