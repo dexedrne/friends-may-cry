@@ -150,6 +150,14 @@ static u64 kairi_bar(KCtx *g, int i){
 static int kairi_owned(KCtx *g, u64 bar){
     return kairi_combo && (bar==kairi_bar(g,0) || bar==kairi_bar(g,1));
 }
+static int friends_blade_playing(KCtx *g,u64 actor){
+    if(!friends_pack || !GA_OK(actor) || !GA_OK(actor+0xd70-1) ||
+       rd64(g,actor+0x170)-(friends_pack+FRIEND_BODY)>=FRIEND_WEAPON-FRIEND_BODY) return 0;
+    u64 blade=rd64(g,actor+0xd60);
+    return GA_OK(blade) && GA_OK(blade+0xc10-1) && rd64(g,blade+0xbf8)==actor &&
+        rd32(g,blade+0x184)==rd32(g,actor+0x184) &&
+        rd64(g,blade+0x170)-(friends_pack+FRIEND_WEAPON)<FRIEND_ACTIONS-FRIEND_WEAPON;
+}
 static int xion_combo_bound(KCtx *g,u64 actor){
     if(!friends_pack || !GA_OK(actor) || !GA_OK(actor+0xd70-1)) return 0;
     if(rd64(g,actor+0x158)!=friends_pack+FRIEND_BODY || rd64(g,actor+0x160)) return 0;

@@ -446,6 +446,8 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         }
         return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
+    if(side && (motion==768 || motion==776) && friends_blade_playing(g,opponent))
+        return friends_air_ability_phase(motion,phase,recovery);
     if(arena_fighter(!side)==MP_SORA){
         int cue=sora_strike_phase(motion,phase,recovery);
         if(cue>=0) return cue;
@@ -4229,6 +4231,24 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             if(arena_attack_phase(g,host,1,0)!=windup || arena_attack_phase(g,host,1,1)!=recovery)
                 kh_fatal(g,"CPU misread Xion player slot 612 at phase %d",phase);
         }
+        u64 saved_clip=rd64(g,host+0x170);
+        ArenaCpu saved_cpu=arena_cpu_ai[1];
+        wr64(g,host+0x170,friends_pack+FRIEND_BODY+16);
+        wr64(g,weapon+0x170,friends_pack+FRIEND_WEAPON+16);
+        wr32(g,host+0x184,776);
+        wr32(g,weapon+0x184,776);
+        arena_cpu_ai[1]=(ArenaCpu){.reactions=1};
+        roster_set(g,host+0x19c,13);
+        if(arena_cpu_move(g,1,1350,member,host,115,0,115)!='G')
+            kh_fatal(g,"CPU missed Guard before the first Lunar Phase hit");
+        roster_set(g,host+0x19c,30);
+        if(arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU saw an opening between overlapping Lunar Phase hits");
+        roster_set(g,host+0x19c,90);
+        if(!arena_attack_phase(g,host,1,1)) kh_fatal(g,"CPU missed Lunar Phase recovery");
+        arena_cpu_ai[1]=saved_cpu;
+        wr64(g,host+0x170,saved_clip);
+        wr32(g,host+0x184,612);
         roster_set(g,host+0x19c,13);
         wr64(g,weapon+0x160,weapon);
         if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU lost fallback timing under a weapon overlay");

@@ -30,6 +30,17 @@ static void friends_test(const char *root){
     wr64((u64)weapon+0x160,0);
     assert(look_xion_combo_bound(a));
     u64 xion_weapon=friends_pack+FRIEND_WEAPON;
+    wr64(a+0x170,retail+16);
+    wr64((u64)weapon+0x170,xion_weapon+16);
+    wr32(a+0x184,776); wr32((u64)weapon+0x184,776);
+    assert(look_friends_blade_playing(a));
+    wr32((u64)weapon+0x184,768);
+    assert(!look_friends_blade_playing(a));
+    wr32((u64)weapon+0x184,776);
+    wr64((u64)weapon+0x170,(u64)baked_weapon);
+    assert(!look_friends_blade_playing(a));
+    wr64((u64)weapon+0x170,0); wr64(a+0x170,0);
+    wr32((u64)weapon+0x184,0); wr32(a+0x184,0);
     u64 finisher=xion_weapon+rd32(xion_weapon+24+620*16);
     u64 finisher_trigger=finisher+rd32(finisher+40);
     assert(rd16(finisher_trigger+4)==10 && rd16(finisher_trigger+6)==20 && rd16(finisher_trigger+10)==129);

@@ -180,6 +180,8 @@ int practice_player_guard_ready(u64 actor){
 static int practice_player_attack_phase(u64 actor,int recovery){
     float phase=roster_float(actor+0x19c);
     unsigned motion=rd32(actor+0x184);
+    if((motion==768 || motion==776) && look_friends_blade_playing(actor))
+        return friends_air_ability_phase(motion,phase,recovery);
     if(roster_picks[0]==MP_SORA){
         int cue=sora_strike_phase(motion,phase,recovery);
         if(cue>=0) return cue;
