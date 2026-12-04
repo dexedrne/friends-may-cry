@@ -725,6 +725,10 @@ static void arena_set_reconnecting(int state){
     if(before && state==ARENA_LINK_READY){
         memset(arena_held_poses,0,sizeof arena_held_poses);
         if(before==ARENA_LINK_RESUMING) arena_fight_until=kh_game_frames()+ARENA_FIGHT_NOTICE_FRAMES;
+        if(coop_trace && mp_guest && before==ARENA_LINK_RESUMING)
+            fprintf(stderr,"arena guest reconnect held buttons=%04x frame=%llu\n",
+                    atomic_load(&menu_buttons_held)&atomic_load(&arena_buttons_need_release),
+                    (unsigned long long)kh_game_frames());
     }
     if(coop_trace && state!=before)
         fprintf(stderr,"arena connection %s role=%s frame=%llu\n",
@@ -1124,6 +1128,8 @@ static void guest_frame(KCtx *g,u32 frame,u64 host,u64 member,u16 place){
                     memcpy(retry[i].packet,p,sizeof p);
                     retry[i].packet[30]=(char)presses[i];
                     retry[i].started=frame;
+                    if(coop_trace && i==1)
+                        fprintf(stderr,"arena guest attack tap seq=%u frame=%u\n",seq,frame);
                     put32(p+22,++seq);
                 }
                 if(retry[i].packet[30] && frame-retry[i].started<GUEST_ACTION_RETRY_FRAMES)
