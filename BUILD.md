@@ -108,6 +108,12 @@ Run the native [Friends Are Everything replay](verification/roxas-campaign-groun
 
 Run `python verification/check_roxas_ground_chain.py CAMPAIGN_LOG DUMMY_LOG`. The opener, link, and first finisher use the same motion, attack ID, and knockback setting on one Hollow Bastion enemy and the training dummy. With the Arena starting loadout, Finishing Plus adds a fourth contact to the close string for 35 HP total. To check the loadout difference, repeat the dummy route with Finishing Plus unequipped in a separate test seed. Pass its log as `--without-finishing-plus CONTROL_LOG`. A test campaign profile with Finishing Plus equipped also landed both finishers on one story enemy. Pass that replay as `--equipped-campaign EQUIPPED_LOG` to check all four contacts.
 
+### Roxas’s aerial in story and Arena
+
+Use the same native replay settings with the [Hollow Bastion story route](verification/roxas-campaign-aerial.route) and [Sandlot Air Reset route](verification/roxas-air-reset.route). The dummy route starts at a 150-unit gap and waits 24 frames after Air Reset before jumping. With the stock Arena loadout, seven aerial contacts take the dummy from 360 to 316 HP before Roxas lands.
+
+For the base string, unequip Air Combo Plus (163), Lunar Phase (272) and Finishing Plus (393) in a separate Arena test seed. Motions 724, 728 and 732 land attacks 201, 199 and 133 on one dummy for 6, 6 and 12 HP. The fresh campaign route lands the same three IDs on each of two enemies. The logged knockback values are 50, 50 and 15 in Hollow Bastion, and 10, 10 and 15 on the dummy. A one-frame wait after Air Reset instead of 24 can put the dummy above the second swing.
+
 ## Xion’s ground opener
 
 Complete first-launch setup in the test profile before running the Xion routes. They start at the title screen. Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
@@ -212,6 +218,8 @@ In the recorded native opening Gauntlet fight, the top foe gauge used one 150-pi
 Windows Larxene sparring uses the same `AG_B_EX400` companion assets and `AR_B_EX400.mset` motion bank as Network Versus. The OpenKH preview with Larxene Versus includes those assets and the Arena profile, `roster/B_EX400.bin`. Run `make -C pc/native check-settings` to verify the three contact IDs (1847, 1848, and 1920), four base damage per contact, and Hard’s Guard counter at close range. In Steam, check that the dagger animations connect at the intended spacing and apply damage at the selected difficulty.
 
 ## Gauntlet progression
+
+In the [Roxas aerial opener](verification/roxas-gauntlet-aerial.route), the sixth contact defeats Axel at 20–0. A later contact from the same finisher leaves the result locked until Larxene enters at 36 HP. The native Arena combat fixture also exercises the opposite direction on the knockout frame. Once a boss reaches zero HP, its remaining attacks and copies cannot take HP from the player while the result is pending.
 
 In Windows Preview 42, each Level 1 Gauntlet fight has 90 seconds. The clock starts once the fighters load and pauses while the game menu is open or the field is unavailable. The information bar warns at ten seconds. If either finale boss survives the deadline, the result is **Time up**. **Retry gauntlet** starts a fresh 90-second fight against Axel.
 

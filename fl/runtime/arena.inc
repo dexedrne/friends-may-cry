@@ -2420,7 +2420,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         }
         if(boss){
             target=0;
-            defeated_boss=arena_partner() && (boss==1?arena_hp[1]<=0:arena_extra_hp<=0);
+            defeated_boss=challenge_stage && (boss==1?arena_hp[1]<=0:arena_extra_hp<=0);
             if(defeated_boss && test_log && damage>0)
                 fprintf(stderr,"arena ignored defeated boss hit foe=%d frame=%llu\n",boss,(unsigned long long)frame);
         }
@@ -4888,6 +4888,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     mp_saved_slot=delta;
     wr64(g,member+0x918,delta);
     challenge_stage=1;
+    arena_hp[1]=challenge_fight()->hp;
     arena_hp[0]=20;
     wr32(g,host_sheet,20);
     if(arena_damage(g,member,host_sheet,0,27,1698)!=5 || arena_hp[0]!=15)
@@ -4905,6 +4906,19 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     wr32(g,host_sheet,4);
     if(arena_damage(g,member,host_sheet,0,16,1699)!=3 || arena_hp[0])
         kh_fatal(g,"Gauntlet copy hit bypassed Arena HP or caused native Game Over");
+    for(int solo=0;solo<=1;solo++){
+        arena_solo_riku=solo;
+        arena_hp[0]=4; arena_hp[1]=1;
+        net_member=member;
+        arena_damage(g,host,opponent_sheet,0,4,1699);
+        if(arena_hp[1] || mp_result) kh_fatal(g,"solo boss fixture missed the pre-result KO");
+        if(arena_damage(g,member,host_sheet,0,16,1699) || arena_hp[0]!=4)
+            kh_fatal(g,"defeated solo boss changed player HP on the knockout frame");
+        net_member=0;
+        if(arena_damage(g,member,host_sheet,0,16,1699) || arena_hp[0]!=4)
+            kh_fatal(g,"defeated solo boss copy changed player HP on the knockout frame");
+    }
+    arena_solo_riku=0;
     wr32(g,host_sheet,saved_health);
     wr64(g,member+0x918,saved_entry);
     mp_saved_slot=saved_slot;
