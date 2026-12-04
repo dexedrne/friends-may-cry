@@ -114,6 +114,10 @@ Use the same native replay settings with the [Hollow Bastion story route](verifi
 
 For the base string, unequip Air Combo Plus (163), Lunar Phase (272) and Finishing Plus (393) in a separate Arena test seed. Motions 724, 728 and 732 land attacks 201, 199 and 133 on one dummy for 6, 6 and 12 HP. The fresh campaign route lands the same three IDs on each of two enemies. The logged knockback values are 50, 50 and 15 in Hollow Bastion, and 10, 10 and 15 on the dummy. A one-frame wait after Air Reset instead of 24 can put the dummy above the second swing.
 
+The opening Friends Are Everything room loads the `P_EX020` party controller. Its script updates the shared reaction and knockback fields for attacks 201 and 199. It selects knockback 50 when there is no target or the target is grounded, and 10 for an airborne non-player target. It skips the update when the target is the player. In a test copy, changing just the two ground-branch knockback constants to 37 made both attacks report 37 in Hollow Bastion. The finisher still reported 15.
+
+To check the same attacks against a standing Arena opponent, run the [grounded dummy replay](verification/roxas-grounded-dummy-aerial.route) with the stock seed. Roxas taps Jump, waits 34 frames and attacks on descent. In Sandlot, attacks 201 and 199 both logged knockback 10 with `air=1,0` (Roxas airborne, dummy grounded). The Air Reset replay logged 10 with `air=1,1`. The grounded case is the remaining parity gap. The dummy can recover and refill between contacts in this drill.
+
 ## Xion’s ground opener
 
 Complete first-launch setup in the test profile before running the Xion routes. They start at the title screen. Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
