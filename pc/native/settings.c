@@ -903,9 +903,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         blocked=scripted_evade ||
                 (arena_guard_reaches(attacker,actors[i],!roster_contact && arena_standard_spell(attack)) &&
                  roster_blocks(&roster[i]));
-        if(blocked && solo_riku && !i && roster[0].shared_riku &&
-           (!scripted_evade || roster[0].reversing) &&
-           shadow_arm(&solo_shadow,roster[0].step_frame,roster[0].start))
+        if(blocked && solo_riku && !i && roster_arm_shadow(&roster[0]))
             solo_shadow_notice("Shadow Counter ready");
     }
     /* Duel Reversal avoids the contact without spending the scripted attack. */
@@ -951,15 +949,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
             void practice_clear_companion_counter(void);
             practice_clear_companion_counter();
         }
-        if(!i && custom_player){
-            roster_hurt(&roster[0]);
-            if(solo_riku) shadow_hurt(&solo_shadow);
-        }
-        if(i && solo_riku && shadow_status(&solo_shadow,roster[0].step_frame)==SHADOW_READY){
-            float dx=roster_float(attacker+0x670)-roster_float(actors[i]+0x670);
-            float dy=roster_float(attacker+0x674)-roster_float(actors[i]+0x674);
-            float dz=roster_float(attacker+0x678)-roster_float(actors[i]+0x678);
-            int bonus=shadow_bonus(&solo_shadow,roster[0].step_frame,damage,shadow_in_range(dx,dy,dz));
+        if(!i && custom_player) roster_hurt(&roster[0]);
+        if(i && solo_riku){
+            int bonus=roster_shadow_bonus(&roster[0],actors[i],damage);
             if(bonus) solo_shadow_notice("Shadow Counter landed");
             damage+=bonus;
         }

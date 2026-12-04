@@ -459,7 +459,18 @@ static void test_roster_attack_after_defense(void){
                 }
                 roster_step(side,actor,opponent,'.',recovery);
                 if(defenses[j].outcome==RECOVER || defenses[j].outcome==BLOCK){
-                    assert(fighter->bank==0 && fighter->start==recovery && !fighter->queued_attack);
+                    int counter=fighters[i]==MP_RIKU && defenses[j].outcome==BLOCK;
+                    assert(fighter->bank==(counter?5:0) && fighter->start==recovery && !fighter->queued_attack);
+                    if(counter){
+                        int index=0;
+                        while(index<fighter->count && fighter->rows[index].bank!=5) ++index;
+                        assert(index<fighter->count);
+                        const RContact *row=&fighter->rows[index];
+                        u8 contact[16]={0};
+                        wr16((u64)contact+2,row->attack);
+                        assert(roster_network_hit(1-side,actor,opponent,(u64)contact,1)==row->power+row->power/2);
+                        assert(!roster_network_hit(1-side,actor,opponent,(u64)contact,1));
+                    }
                     roster_step(side,actor,opponent,'.',fighter->until);
                 }
                 assert(fighter->bank==R_IDLE);
@@ -1138,7 +1149,7 @@ int main(void){
             assert(roster[side].blocked && roster[side].guard_until==2301);
             spell[4]=5;
             assert(roster_network_hit(side,source,target,(uintptr_t)spell,4)==4);
-            assert(roster[side].hurt_until>2300);
+            assert(roster[side].hurt_until>2300 && !shadow_status(&roster[side].shadow,2300));
             roster_step(side,target,source,'G',2350);
             roster_set(source+0x670,240);
             assert(roster_network_hit(side,source,target,(uintptr_t)spell,4)==0);
@@ -1146,6 +1157,11 @@ int main(void){
             roster_set(source+0x670,300);
             roster_step(side,target,source,'V',2401);
             assert(roster_network_hit(side,source,target,(uintptr_t)spell,4)==0);
+            if(scripted_defenders[i]==MP_RIKU){
+                assert(roster[side].shadow.last_reversal==2401);
+                assert(shadow_status(&roster[side].shadow,2490)==SHADOW_READY);
+                assert(!shadow_status(&roster[side].shadow,2491));
+            }else assert(!shadow_status(&roster[side].shadow,2401));
         }
     }
     puts("Riku and Larxene Guard matched the standard spell and 240-unit contact rules in both seats.");
@@ -1333,12 +1349,12 @@ int main(void){
     solo_riku=1;
     assert(practice_motion(a+0x158,0,0,0)==1 && practice_horizontal(a,(uintptr_t)delta));
     RFighter before_counter=roster[0];
-    assert(shadow_arm(&solo_shadow,1680,1679));
+    assert(shadow_arm(&roster[0].shadow,1680,1679));
     roster_step(0,a,b,'F',1680);
     assert(roster[0].bank==5 && !roster[0].combo);
     roster[0].actor=0;
     roster_step(0,a,b,'F',1681);
-    assert(roster[0].bank==0 && !shadow_status(&solo_shadow,1681));
+    assert(roster[0].bank==0 && !shadow_status(&roster[0].shadow,1681));
     roster[0]=before_counter;
     int previous_pick=roster_picks[1],shared=roster[1].shared_riku;
     roster_picks[1]=19; roster[1].shared_riku=0;
