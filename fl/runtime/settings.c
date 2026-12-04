@@ -165,6 +165,9 @@ static int arena_awaiting_round(void){return !practice && (mp_guest?!arena_guest
 static int arena_local_attack_buffer(void){return !arena_watch && (arena_duel_rules() || arena_combo_dummy());}
 static int arena_cpu_level(void){return challenge_stage?2:arena_combo_dummy()?0:mp.level;}
 static int arena_practice_steers_cpu(void){return practice && !challenge_stage && !arena_cpu_duel() && arena_cpu_level();}
+static int arena_hard_companion_cpu(void){
+    return arena_practice_steers_cpu() && mp.level==3 && !mp_is_boss(arena_cpu());
+}
 static int arena_native_boss_cpu(void){
     if(!practice || arena_cpu_duel() || !arena_cpu_level()) return 0;
     int fighter=arena_cpu();
@@ -338,7 +341,15 @@ static _Atomic int friends_enabled;
 #define WEAPON (kh_option_count-DEBUG_COUNT-STATE_ACTIONS-1)
 static _Atomic int axel_chakrams;     /* the Weapon setting: 0 keyblade (default), 1 chakrams */
 static _Atomic int weapon_dirty;      /* the player's weapons may show the other weapon: rebind them at the next quiet frame */
-int kh_axel_weapon_chakrams(void){ return !(mp_session && !mp.coop) && atomic_load(&axel_chakrams); }
+int kh_axel_weapon_chakrams(void){
+    if(mp_session && !mp.coop && !practice) return mp.fighter==2 && mp.axel_host_chakrams;
+    return atomic_load(&axel_chakrams) &&
+        (!mp_session || mp.coop || (practice && !arena_watch && !challenge_stage));
+}
+static int arena_axel_chakrams_ready(void){
+    char path[4096];
+    return kh_axel_weapon_ready() && kh_axel_weapon_asset("obj/W_EX010_20.mdlx",path,sizeof path);
+}
 /* The look shown in the Character panel is Axel and the set is there: the Weapon row is offered. */
 static int weapon_offered(int look){ return look==KH_LOOK_AXEL && kh_axel_weapon_ready(); }
 static const char *unavailable[sizeof kh_options/sizeof *kh_options];
@@ -1646,6 +1657,8 @@ int kh_menu_pad(struct KCtx *g,unsigned buttons,int lt,int rt,int lx,int ly,int 
                 int ok=random && fread(bytes,1,sizeof bytes,random)==sizeof bytes;
                 if(random) fclose(random);
                 if(ok){
+                    mp.axel_host_chakrams=!mp.coop && mp.fighter==2 &&
+                        atomic_load(&axel_chakrams) && arena_axel_chakrams_ready();
                     mp_invite(bytes);
                     if(test_log) fprintf(stderr,"arena invite %s\n",mp.code);
                 }else feedback="Invite unavailable";
@@ -2226,7 +2239,12 @@ static int bind_weapon(KCtx *g,u64 resource,const char *stem){
 }
 static int bind_resource(KCtx *g,u64 resource){
     char wstem[33];
-    if(rd64(g,resource+16) && weapon_stem(g,resource,wstem)){ KCtx ctx=*g; return bind_weapon(&ctx,resource,wstem); }
+    if(rd64(g,resource+16) && weapon_stem(g,resource,wstem)){
+        /* Arena binds the lead's equipped objects once the field has loaded. */
+        if(mp_session && !mp.coop && kh_axel_weapon_chakrams()) return 1;
+        KCtx ctx=*g;
+        return bind_weapon(&ctx,resource,wstem);
+    }
     if(!last_switch && !kh_scene_pack_active()) return 1;
     u64 row=rd64(g,resource+8),body=rd64(g,resource+16),face=rd64(g,resource+24);
     if(!row || !body) return 1;
@@ -2787,6 +2805,7 @@ void kh_settings_frame(KCtx *g,uint64_t frame){
        (arena_result_leaving && kh_route_cond_eval(g,KR_TITLE_SCREEN,0,frame,NULL))){
         arena_pvp_lock_frame(g,0,0,0);
         arena_camera_restore(g);
+        atomic_store(&arena_sora_guest_assets,0);
         arena_restore_axel_weapon(g);
         if(mp_saved_slot && GA_OK(mp_saved_slot+95)) memcpy(hp(g,mp_saved_slot),mp_saved_row,96);
         if(roster_player){memcpy(hp(g,roster_player+8),roster_names,64);roster_player=0;}
@@ -3364,6 +3383,22 @@ int kh_axel_round2_selftest(KCtx *g){
     R2(!weapon_wanted("W_EX010_10"));
     atomic_store(&axel_chakrams,1);
     R2(weapon_wanted("W_EX010_10") && !weapon_wanted("W_EX010_20"));
+    {
+        int saved_session=mp_session,saved_coop=mp.coop,saved_practice=practice;
+        int saved_watch=arena_watch,saved_stage=challenge_stage;
+        mp_session=practice=1;
+        mp.coop=arena_watch=challenge_stage=0;
+        R2(weapon_wanted("W_EX010_10"));
+        arena_watch=1;
+        R2(!weapon_wanted("W_EX010_10"));
+        arena_watch=0;
+        challenge_stage=1;
+        R2(!weapon_wanted("W_EX010_10"));
+        challenge_stage=practice=0;
+        R2(!weapon_wanted("W_EX010_10"));
+        mp_session=saved_session; mp.coop=saved_coop; practice=saved_practice;
+        arena_watch=saved_watch; challenge_stage=saved_stage;
+    }
     kh_look_set(g,KH_LOOK_ROXAS); R2(!weapon_wanted("W_EX010_10"));
     R2(load_marks_weapons()==1);                                                 /* a load with the set: rebind at the next quiet frame */
     {   /* after a load (empty cache) the chakram BAR a restored resource holds is kept, not read again */

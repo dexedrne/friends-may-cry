@@ -19,7 +19,7 @@
 
 #define N(a) (sizeof(a)/sizeof(*(a)))
 static const char *const packs[] = {"roxas","xion","xion-hooded","axel","roxas-hd","kairi"};
-enum { LOOKS=6, AXEL=3, ROXAS_HD=4, KAIRI=5 };
+enum { LOOKS=6, AXEL=3, ROXAS_HD=4, KAIRI=LOOK_KAIRI };
 /* 0 Roxas's own battle voice, 1 Xion's (both costumes share it), 2 Axel's. */
 static int voice_set(int look) {return look==KAIRI ? 3 : look==AXEL ? 2 : look==1 || look==2;}
 static const struct { const char *stem; int face; } forms[] = {
@@ -192,8 +192,8 @@ static int weapon_ready, chakrams, weapon_dirty;
 int look_weapon_ready(void) {return weapon_ready;}
 int look_weapon(void) {
 #ifdef _WIN32
-    extern int mp_pc_arena(void);
-    if(mp_pc_arena()) return 0;
+    if(rmc_versus_axel_chakrams()) return 1;
+    if(!rmc_player_weapon_allowed()) return 0;
 #endif
     return chakrams;
 }
@@ -209,6 +209,7 @@ static int weapon_file(const char *stem) {
     snprintf(key,sizeof key,"weapons/chakram/obj/%s.mdlx",stem);
     return asset_header(AXEL,key,"BAR\1",4);
 }
+int look_axel_arena_chakrams_ready(void){return weapon_ready && weapon_file("W_EX010_20");}
 static int weapon_wanted(const char *stem) {
     return weapon_ready && look_weapon() && look_current()==AXEL && weapon_file(stem);
 }
@@ -501,7 +502,14 @@ static int select_companion(u64 resource,size_t i) {
 static u64 resource_open(u64 r,u64 b,u64 c,u64 d) {
     u64 result=resource_original(r,b,c,d);
     char stem[33];
-    if (weapon_ready && rd64(r+16) && weapon_stem(r,stem)) {select_weapon(r,stem);return result;}
+    if (weapon_ready && rd64(r+16) && weapon_stem(r,stem)) {
+        int owned_rebind=rmc_practice_active() && look_weapon();
+#ifdef _WIN32
+        owned_rebind|=rmc_versus_axel_chakrams();
+#endif
+        if (!owned_rebind) select_weapon(r,stem);
+        return result;
+    }
     int companion=companion_index(r);
     if (companion>=0) {select_companion(r,(size_t)companion);return result;}
     int index=form_index(r),target=look_current();
@@ -725,6 +733,9 @@ const char *look_weapon_set(int value,int save) {
     chakrams=!!value;
     return NULL;
 }
+void look_refresh_weapon(void) {
+    if (weapon_ready && look_weapon()) {weapon_dirty=1;weapon_retry=0;}
+}
 
 /* T103: room for a new render instance.  bind_actor / bind_weapon make it with the model's own builder, vfunc +0x40 --
  * f_1c21e0 for every player body -- from the field allocator f_152590 = [0x9ba920] (set only by the room loader; 7 MiB in the
@@ -869,6 +880,41 @@ static int bind_actor(u64 actor,int target) {
 rollback:
     wr64(r+16,body);wr64(r+24,face);
     return 0;
+}
+
+static _Atomic int sora_guest_weapon;
+static Fn4 object_size_original;
+static Fn4 buffered_enqueue_original;
+
+void look_sora_guest_weapon(int active) {
+    atomic_store(&sora_guest_weapon,active);
+}
+
+static const char *sora_weapon_key(u64 key) {
+    if (!key || !atomic_load(&sora_guest_weapon)) return NULL;
+    const char *path=(const char *)key;
+    if (ci_equal(path,"obj/W_MU000.mdlx")) return "obj/W_EX010_20.mdlx";
+    if (ci_equal(path,"obj/W_MU000.a.us")) return "obj/W_EX010_20.a.us";
+    if (ci_equal(path,"obj/W_MU000.mset")) return "obj/W_EX010.mset";
+    return NULL;
+}
+
+static u64 object_size(u64 key,u64 b,u64 c,u64 d) {
+    u64 original=object_size_original(key,b,c,d);
+    const char *stock=sora_weapon_key(key);
+    if (!stock) return original;
+    u64 size=object_size_original((u64)stock,b,c,d);
+    return (s64)size>(s64)original?size:original;
+}
+
+static u64 buffered_enqueue(u64 key,u64 buffer,u64 callback,u64 record) {
+    const char *stock=sora_weapon_key(key);
+    if (stock && callback==data_at(0x39dee0) && record && key==record+4 && buffer) {
+        /* The queue owns the copied path. Check the actual buffer before it can outlive this Arena. */
+        s64 size=(s64)object_size_original((u64)stock,0,0,0);
+        if (size>0 && (u64)size<=rd64(record+0x50)) key=(u64)stock;
+    }
+    return buffered_enqueue_original(key,buffer,callback,record);
 }
 
 static int bank_for_path(const char *path) {
@@ -1131,7 +1177,6 @@ void look_frame(void) {
         }
         last_voice=selected;
     }
-    extern int rmc_practice_active(void);
     int friends=!RMC_ROXAS_ONLY && (campaign_friends() || rmc_int("character","friends_mode")
         || ((current==KAIRI || current==AXEL) && rmc_practice_active()));
     if((axel_pack || (friends && current==AXEL)) && !field_blocked(0))
@@ -1199,7 +1244,9 @@ void look_plan(void) {
     if (!rmc_int("shop","shopface_fix")) HOOK(0x29efa0,stock_shopface,shop_original);
     HOOK(0x19c3a0,menu_pool,pool_original);
     HOOK(0x3b57b0,get_face,face_original);
+    HOOK(0x3a09b0,object_size,object_size_original);
     HOOK(0x3a0b30,enqueue,enqueue_original);
+    HOOK(0x3a0bd0,buffered_enqueue,buffered_enqueue_original);
     HOOK(0x3cddf0,bank_loaded,bank_original);
     HOOK(0x3e0f10,holo_object_row,native_object_row);
     HOOK(0x3e6120,resource_open,resource_original);

@@ -1,8 +1,12 @@
+#include "arena_damage.h"
+#include "axel_combo.h"
+
 static u64 roster_player;
 static char roster_names[64];
 static unsigned char mp_saved_row[96];
 static u64 arena_axel_weapon_row;
 static unsigned char arena_weapon_names[64];
+static _Atomic int arena_sora_guest_assets;
 
 static void arena_restore_axel_weapon(KCtx *g){
     if(!arena_axel_weapon_row) return;
@@ -29,13 +33,13 @@ static const float arena_duo_spawns[3][3]={
 static const float arena_solo_final_spawns[2][3]={
     {-700,-12,-380},{170,-12,-380},
 };
-enum { GAUNTLET_DUO_MAX_HIT=CHALLENGE_HP/4 };
 static float arena_round_spawns[2][3];
 
 
 #include "roster.inc"
 
 int kh_mp_arena_active(void){return mp_session && !mp.coop;}
+int kh_arena_sora_guest(void){return atomic_load(&arena_sora_guest_assets);}
 int kh_arena_round_pending(void){
     return mp_seen_field && kh_mp_arena_active() && !mp_departure && arena_awaiting_round();
 }
@@ -213,7 +217,6 @@ static int arena_reversal_held[2];
 typedef struct { float x,z,dx,dz; int rolling; } ArenaEvadePath;
 static ArenaEvadePath arena_evade_path[2];
 static unsigned arena_guest_reversal[2];
-static u64 arena_jump_actor;
 static float arena_jump_y;
 enum { ARENA_GUARD_FRAMES=8, ARENA_KH2_RIKU_GUARD_FRAMES=12, ARENA_GUARD_REARM=24, ARENA_GUARD_RECOIL=12 };
 enum { ARENA_GUARD_ACTIVE=1, ARENA_GUARD_BLOCKED=2 };
@@ -264,6 +267,20 @@ static int arena_host_hit_recovery(KCtx *g,u64 actor,unsigned motion){
            (duel_hit_motion(motion) || motion==ARENA_HOST_AUTOGUARD_MOTION) && !(rd32(g,actor+0x18c)&4);
 }
 
+static float arena_cpu_ground_range(int side,int counter){
+    if(arena_cpu_difficulty(side)!=MP_MASTER_SPAR) return 165;
+    return counter && arena_fighter(side)==2?85:135;
+}
+
+static int arena_watch_counter_in_range(KCtx *g,u64 actor,u64 opponent){
+    if(!opponent) return 0;
+    float dx=roster_float(g,opponent+0x670)-roster_float(g,actor+0x670);
+    float dy=roster_float(g,opponent+0x674)-roster_float(g,actor+0x674);
+    float dz=roster_float(g,opponent+0x678)-roster_float(g,actor+0x678);
+    float range=arena_cpu_ground_range(0,1);
+    return dx*dx+dz*dz<=range*range && dy>=-90 && dy<=110;
+}
+
 unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
     if(!kh_mp_arena_active() || roster_local || mp_departure) return buttons;
     if(mp_guest) return buttons&~0x7000;
@@ -310,8 +327,10 @@ unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
         static unsigned queued_motion;
         static float queued_phase;
         static u64 queued_retry;
+        /* A buffered CPU counter can outlive the spacing that made it viable. */
         if(arena_watch && (atomic_load(&native_local_attack_until) || atomic_load(&native_local_attack_pulse_until)) &&
-           (frame>=counter->until || counter->cue.damage || cpu->buffered_counter!=counter->opened_at)){
+           (frame>=counter->until || counter->cue.damage || cpu->buffered_counter!=counter->opened_at ||
+            !arena_watch_counter_in_range(g,actor,net_member))){
             atomic_store(&native_local_attack_until,0);
             atomic_store(&native_local_attack_pulse_until,0);
         }
@@ -360,6 +379,9 @@ unsigned kh_arena_native_pad(KCtx *g,unsigned buttons,u8 *lt,int rt){
             if(!strike && (buttons&0x2000) && !arena_watch &&
                arena_lock_record && net_member && arena_lock_target==net_member)
                 roster_face(g,actor,net_member);
+            else if(mp.fighter==MP_SORA && motion==724 && (buttons&0x2000) &&
+                    (pressed || queued_motion==motion))
+                sora_face_locked_air_link(g,actor,1);
         }
     }
     if(guard) buttons&=~0x100u;
@@ -393,12 +415,14 @@ static void arena_spar_approach(KCtx *g,ArenaSparPad *pad,float dx,float dz){
     pad->y=(s16)(cosf(angle)*30000);
 }
 
-/* Axel's companion bank and Friends overlay share the same authored chakram contacts. */
-static int arena_chakram_phase(int attack,float phase,int recovery){
-    static const struct { int first,last; } contacts[]={{14,50},{2,32},{44,92},{0,36},{3,41},{43,63}};
-    int first=contacts[attack].first,last=contacts[attack].last;
-    if(!recovery && attack==0 && phase>=27 && phase<32) return 1;
-    return recovery ? phase>last && phase<=last+12 : phase>=0 && phase>=first-5 && phase<first;
+static int arena_kairi_combo_bound(KCtx *g,u64 opponent,int side){
+    return side && arena_fighter(0)==MP_KAIRI && kairi_full_combo && kairi_combo &&
+           rd64(g,opponent+0x160)==kairi_bar(g,0);
+}
+
+static int arena_cpu_guard_ready(KCtx *g,u64 opponent,int side){
+    return !arena_kairi_combo_bound(g,opponent,side) ||
+           kairi_combo_guard_ready(rd32(g,opponent+0x184),roster_float(g,opponent+0x19c));
 }
 
 static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
@@ -422,6 +446,18 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
         }
         return recovery ? last_contact>=0 && phase>last_contact && phase<=last_contact+12 : windup;
     }
+    if(arena_fighter(!side)==MP_SORA){
+        int cue=sora_strike_phase(motion,phase,recovery);
+        if(cue>=0) return cue;
+    }
+    if(arena_kairi_combo_bound(g,opponent,side)){
+        int cue=kairi_combo_phase(motion,phase,recovery);
+        if(cue>=0) return cue;
+    }
+    if(side && arena_fighter(0)==1 && xion_combo_bound(g,opponent)){
+        int cue=xion_combo_phase(motion,phase,recovery);
+        if(cue>=0) return cue;
+    }
     if(side && motion==604 && arena_fighter(0)==2 && axel_owned(g,rd64(g,opponent+0x160)))
         return arena_chakram_phase(0,phase,recovery);
     if(side && motion>=600 && motion<688){
@@ -437,7 +473,8 @@ static int arena_attack_phase(KCtx *g,u64 opponent,int side,int recovery){
     }
     if(side && (motion==724 || motion==728)) reaction=motion==724?12:8;
     int companion=arena_fighter(1);
-    if(!side && (companion==0 || companion==1 || companion==2) && motion>=201 && motion<=206){
+    if(!side && (companion==0 || companion==1 || companion==2 || companion==MP_KAIRI) && motion>=201 && motion<=206){
+        /* Kairi's companion voice kit keeps Xion's weapon contacts. */
         /* Older installs also use the Keyblade bank for companion Axel. */
         static const struct { int first,last; } contact[]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
         int first=contact[motion-201].first,last=contact[motion-201].last;
@@ -497,6 +534,17 @@ static int arena_cpu_missed_defense(int side,u64 frame){
     return 0;
 }
 
+static int arena_sora_cpu_link(KCtx *g,u64 actor,int in_range){
+    unsigned motion=rd32(g,actor+0x184);
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(!strike) return 0;
+    float phase=roster_float(g,actor+0x19c);
+    if(phase>=strike->end-1) return 0;
+    int air=duel_airborne(g,actor);
+    return in_range && strike->next && (motion>=724)==air &&
+           sora_guest_next_strike(motion,phase,air,sora_guest_repeated_opener).motion?'F':'.';
+}
+
 static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,float dx,float dz,float distance){
     ArenaCpu *cpu=&arena_cpu_ai[side];
     if(arena_attack_locked(side,frame) || !arena_roster_ready(side,frame)) return '.';
@@ -504,7 +552,8 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     if(side?arena_guest_hit_recovery(g,actor):arena_host_hit_recovery(g,actor,own_motion)) return '.';
     int expert=arena_expert_or_higher(side);
     int master=arena_cpu_difficulty(side)==MP_MASTER_SPAR;
-    float ground_range=master?135:165;
+    int sora_guest=side && arena_fighter(side)==MP_SORA;
+    int jump_height=sora_guest?SORA_JUMP_HEIGHT:ARENA_NATIVE_JUMP_HEIGHT;
     int technique_ready=frame>=arena_evade_end[side];
     int scripted=arena_roster_tech(roster_picks[side],side);
     int airborne=duel_airborne(g,actor);
@@ -514,9 +563,9 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int above_ground_reach=height_gap< -90;
     /* A jump rises along negative Y. Avoid taking off away from a lower target
        or spending the aerial string before a high target comes within reach. */
-    int jump_height_ok=height_gap<=35 && height_gap>=-(ARENA_NATIVE_JUMP_HEIGHT+AIR_ATTACK_REACH);
+    int jump_height_ok=height_gap<=35 && height_gap>=-(jump_height+AIR_ATTACK_REACH);
     int can_jump=jump_height_ok && frame>=cpu->next_jump && distance<=(side?130:165);
-    int jump_counter=expert && !scripted && can_jump && above_ground_reach && height_gap>=-ARENA_NATIVE_JUMP_HEIGHT;
+    int jump_counter=expert && !scripted && can_jump && above_ground_reach && height_gap>=-jump_height;
     const ArenaCounter *counter=&arena_counter[side];
     int counter_now=!airborne && (fabsf(height_gap)<=110 || jump_counter) && frame<counter->until &&
                     counter->cue.kind && !counter->cue.damage &&
@@ -526,21 +575,28 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int early_counter=(counter_now && !scripted) || scripted_punish;
     if(!technique_ready && !early_counter) return '.';
     /* Step into chakram range before spending a grounded counter opening. */
-    if(master && counter_now && arena_fighter(side)==2 && !jump_counter) ground_range=85;
+    float ground_range=arena_cpu_ground_range(side,counter_now && !jump_counter);
     /* Master keeps its counter opening if it can defend against the next wind-up. */
     int punish=expert && counter_now && distance<=ground_range;
     if((master || !punish) && technique_ready && !airborne && in_air_attack_reach && distance<230 &&
        frame>=cpu->next_defense && arena_attack_phase(g,opponent,side,0)){
-        unsigned reaction=cpu->reactions++ + side;
+        unsigned reaction=cpu->reactions + side;
         int reversal=reaction&1;
         /* Two Expert CPUs can mirror a fixed Guard/Reversal cycle indefinitely. */
         if(expert && arena_watch && reaction%5==4) reversal^=1;
         reversal|=expert && frame<arena_guard[side].ready;
+        if(!reversal && !arena_cpu_guard_ready(g,opponent,side)) return '.';
+        cpu->reactions++;
         int delay=expert?(side?26:32):(side?45:58);
         if(master) delay=reversal?ARENA_EVADE_REARM:ARENA_GUARD_REARM;
         cpu->next_defense=frame+delay;
         if(test_log && punish) fprintf(stderr,"arena CPU defers counter side=%d frame=%llu\n",side,(unsigned long long)frame);
         return reversal?'V':'G';
+    }
+    if(sora_guest){
+        float link_range=master && !airborne?ground_range:110;
+        int link=arena_sora_cpu_link(g,actor,distance<=link_range && in_air_attack_reach);
+        if(link) return link;
     }
     /* The finisher pose can linger after the companion's attack script ends. */
     if((arena_watch || expert) && side && duel_attack_motion(own_motion) && rd64(g,actor+0x4b0)) return '.';
@@ -560,8 +616,13 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
     int missed_defense=0,recovery_punish=0;
     if(master && !counter_now && !airborne && height_gap>=-90 && height_gap<=110 &&
        frame>=cpu->next_recovery_punish){
-        missed_defense=arena_cpu_missed_defense(!side,frame);
-        recovery_punish=missed_defense || arena_attack_phase(g,opponent,side,1);
+        const SoraGuestStrike *sora_strike=arena_fighter(side)==MP_SORA?
+            sora_guest_strike(own_motion==620?616:own_motion==736?732:own_motion):NULL;
+        /* Keep the punish available until Sora's current strike has finished contacting. */
+        if(!sora_strike || roster_float(g,actor+0x19c)>sora_strike->last_contact){
+            missed_defense=arena_cpu_missed_defense(!side,frame);
+            recovery_punish=missed_defense || arena_attack_phase(g,opponent,side,1);
+        }
     }
     if(!counter_now && !recovery_punish && frame<cpu->next_attack) return '.';
     int attack=scripted_punish?'U':'F';
@@ -577,7 +638,7 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
             cpu->jump_at=frame;
             cpu->next_jump=frame+(expert?190:arena_pvp_spar()?330:255);
             /* The companion's native aerial string already includes its takeoff. */
-            cpu->next_attack=frame+(side?(expert?80:arena_pvp_spar()?112:96):6);
+            cpu->next_attack=frame+(side && !sora_guest?(expert?80:arena_pvp_spar()?112:96):6);
             if(test_log) fprintf(stderr,"arena CPU jump side=%d frame=%llu target_height=%.1f distance=%.1f\n",
                                  side,(unsigned long long)frame,-height_gap,distance);
             attack='J';
@@ -610,13 +671,40 @@ static int arena_cpu_move(KCtx *g,int side,u64 frame,u64 actor,u64 opponent,floa
 static int arena_practice_cpu_direction(KCtx *g,u64 frame,u64 actor,u64 player){
     int level=arena_cpu_level();
     if(!level || mp_result) return '.';
-    if(level==3 && duel_airborne(g,actor)) return '.';
+    if(level==3 && mp_peer!=MP_SORA && duel_airborne(g,actor)) return '.';
     float x=roster_float(g,player+0x670)-roster_float(g,actor+0x670);
     float z=roster_float(g,player+0x678)-roster_float(g,actor+0x678);
-    if(x*x+z*z>100.f*100.f) return guest_heading_toward(x,z);
-    float height=roster_float(g,actor+0x674)-roster_float(g,player+0x674);
-    if(level==3 && height>=55.f && duel_airborne(g,player)){
-        if(height<=ARENA_NATIVE_JUMP_HEIGHT && frame-duel_last_attack>=DUEL_ATTACK_COOLDOWN && !rd64(g,actor+0x4b0) &&
+    float distance_squared=x*x+z*z;
+    float height=roster_float(g,player+0x674)-roster_float(g,actor+0x674);
+    if(arena_hard_companion_cpu()){
+        if(arena_attack_locked(1,frame) || arena_guest_hit_recovery(g,actor)) return '.';
+        unsigned motion=rd32(g,actor+0x184);
+        const SoraGuestStrike *sora=mp_peer==MP_SORA?sora_guest_strike(motion):NULL;
+        int attacking=duel_attack_pose(motion) && rd64(g,actor+0x4b0);
+        if(sora && roster_float(g,actor+0x19c)<sora->end-1) attacking=1;
+        if(!attacking && frame>=arena_evade_end[1] && !duel_airborne(g,actor)){
+            ArenaCpu *cpu=&arena_cpu_ai[1];
+            if(distance_squared<230.f*230.f && fabsf(height)<=185.f && frame>=cpu->next_defense &&
+               arena_attack_phase(g,player,1,0)){
+                int reversal=cpu->reactions&1;
+                if(!reversal && !arena_cpu_guard_ready(g,player,1)) return '.';
+                cpu->next_defense=frame+26;
+                cpu->reactions++;
+                return reversal?'V':'G';
+            }
+            if(frame>=arena_dash[1].ready && distance_squared>=240.f*240.f &&
+               distance_squared<=1200.f*1200.f && fabsf(height)<=110.f) return 'H';
+        }
+    }
+    if(mp_peer==MP_SORA){
+        int close=distance_squared<=110.f*110.f && fabsf(height)<=185;
+        int link=arena_sora_cpu_link(g,actor,close);
+        if(link) return link;
+        if(duel_airborne(g,actor)) return close?'F':'.';
+    }
+    if(distance_squared>100.f*100.f) return guest_heading_toward(x,z);
+    if(level==3 && height<=-55.f && duel_airborne(g,player)){
+        if(height>=-ARENA_NATIVE_JUMP_HEIGHT && frame-duel_last_attack>=DUEL_ATTACK_COOLDOWN && !rd64(g,actor+0x4b0) &&
            !arena_guest_hit_recovery(g,actor)) return 'J';
         return '.';
     }
@@ -984,7 +1072,7 @@ static int arena_mirror_motion(KCtx *g,u64 actor,unsigned motion){
 
 static void arena_dash_motion(KCtx *g,int side,u64 actor,u64 opponent){
     roster_face(g,actor,opponent);
-    arena_play_motion(g,actor,side?2:8);
+    arena_play_motion(g,actor,side && arena_fighter(side)!=MP_SORA?2:8);
 }
 
 static int arena_guest_gait_heading=-1;
@@ -1129,7 +1217,8 @@ static void arena_mirror_combat(KCtx *g,int side,u64 actor,u64 opponent,unsigned
         arena_guest_reversal[side]=state;
         if(state && !dash) roster_face_direction(g,actor,(word>>24)*(6.2831853f/256));
         if(state&ARENA_WIRE_REVERSAL_ACTIVE){
-            if(side) arena_play_motion(g,actor,2);
+            if(arena_fighter(side)==MP_SORA) arena_play_motion(g,actor,814);
+            else if(side) arena_play_motion(g,actor,2);
             else arena_player_evade_motion(g,actor,roster_picks[0]==0?696:814);
             if(test_log) fprintf(stderr,"arena reversal mirrored side=%d frame=%llu\n",side,(unsigned long long)frame);
         }
@@ -1469,6 +1558,7 @@ static const char *arena_prepare_connection(int watch,int guest,int pick,int off
         return "Fighter Arena data missing";
     if(guest && !mp_decode(&mp)) return "Invalid invite";
     if(mp.coop) return "Co-op is paused";
+    if(!offline && mp.axel_host_chakrams && !arena_axel_chakrams_ready()) return "Axel chakram set missing";
     if(guest && !mp.coop && !mp_network_fighter(mp.fighter))
         return "Invite uses an older Arena roster";
     if(!mp.coop && (mp.screen==MP_HOST || guest) &&
@@ -1563,6 +1653,7 @@ static void arena_begin(int offline,int guest){
     practice_reset_notice.until=0;
     arena_peer_seen=arena_peer_ack_at=0; arena_peer_sequence=0;
     arena_member_recovered_at=0;
+    arena_host_snapshot_frame=arena_guest_attack_cutoff=0;
     arena_guest_attack_needs_release=0;
     arena_pause_at=arena_resume_at=arena_pause_serial=0;
     memset(arena_held_poses,0,sizeof arena_held_poses);
@@ -1637,7 +1728,10 @@ int kh_mp_depart(KCtx *g){
     u64 slot=kh_call(&lookup,GS_BASE+0x3e0f10,mp.coop || arena_nmc_room?0x5d:0x5c,0,0,0);
     u64 ally=kh_call(&lookup,GS_BASE+0x3e0f10,0x63,0,0,0);
     u64 model=kh_call(&lookup,GS_BASE+0x3e0f10,peer==0?0xa41:0x428,0,0,0);
-    if(!slot || !ally || !model){mp_session=0;kh_warn("arena: missing party resources");return 0;}
+    u64 sora_row=peer==MP_SORA?kh_call(&lookup,GS_BASE+0x3e0f10,0x54,0,0,0):0;
+    if(!slot || !ally || !model || (peer==MP_SORA && !sora_row)){
+        mp_session=0;kh_warn("arena: missing party resources");return 0;
+    }
     if(arena_partner()){
         arena_extra_slot=kh_call(&lookup,GS_BASE+0x3e0f10,practice_boss[arena_partner()],0,0,0);
         if(!arena_extra_slot){mp_session=0;kh_warn("arena: missing second boss");return 0;}
@@ -1649,11 +1743,11 @@ int kh_mp_depart(KCtx *g){
     memcpy(hp(g,slot+88),hp(g,model+88),8);
     roster_local=0;
     int riku=kh_arena_riku_active();
-    int sora=practice && mp.fighter==MP_SORA;
+    int sora=!mp.coop && mp.fighter==MP_SORA;
     int shared_player=arena_riku_uses_shared(mp.fighter,0);
     int shared_opponent=arena_riku_uses_shared(peer,1);
     if(!mp.coop && (!roster_load(0,sora || (riku && !shared_player)?0:mp.fighter==MP_KAIRI?1:mp.fighter) ||
-                   !roster_load(1,!shared_opponent && mp_is_riku(peer) && peer!=MP_HOODED_RIKU?0:peer==MP_KAIRI?1:peer))){
+                   !roster_load(1,peer==MP_SORA || (!shared_opponent && mp_is_riku(peer) && peer!=MP_HOODED_RIKU)?0:peer==MP_KAIRI?1:peer))){
         memcpy(hp(g,slot),mp_saved_row,96);mp_saved_slot=0;mp_session=0;kh_warn("arena: missing fighter data");return 0;
     }
     if(arena_native_boss_cpu()){
@@ -1680,6 +1774,13 @@ int kh_mp_depart(KCtx *g){
         }
     }
     roster_local=!mp.coop && mp_is_boss(mp_guest?peer:mp.fighter);atomic_store(&roster_pad,'.');
+    if(peer==MP_SORA){
+        /* Keep the party role and attach the weapon to Sora's joint. */
+        wr8(g,slot+7,rd8(g,sora_row+7));
+        snprintf(hp(g,slot+8),32,"AR_SORA");
+        snprintf(hp(g,slot+40),32,"AR_SORA.mset");
+        atomic_store(&arena_sora_guest_assets,1);
+    }
     if(peer==2){
         snprintf(hp(g,slot+8),32,"MP_AXEL_RTN");
         if(kh_rmc_find("obj/MP_AXEL_RTN.mset") && kh_rmc_find("obj/MP_AXEL_DISC.mset") &&
@@ -1734,6 +1835,10 @@ int kh_mp_depart(KCtx *g){
         if(slot>=0) wr16(g,save+KB_PARTY,606);
     }
     kh_select_saved_look(g,look);
+    if(look==KH_LOOK_AXEL && kh_axel_weapon_chakrams()){
+        atomic_store(&weapon_dirty,1);
+        weapon_retry=0;
+    }
     kh_call(&lookup,GS_BASE+0x3a05f0,0,0,0,0);
     kh_call(&lookup,GS_BASE+0x2e5000,0,0,0,0);
     wr32(g,GS_BASE+0xb1d5e0,1);
@@ -1741,7 +1846,12 @@ int kh_mp_depart(KCtx *g){
     u64 layout=rd64(g,GS_BASE+0xb1d5d0);
     KCtx ctx=*g;
     kh_call(&ctx,rd64(g,rd64(g,layout)+0x20),layout,0,0,0);
-    if(test_log) fprintf(stderr,"arena depart role=%s place=%04x look=%d\n",mp_guest?"guest":"host",rd16(g,save+12),look);
+    if(test_log){
+        const char *role=mp_guest?"guest":"host";
+        fprintf(stderr,"arena depart role=%s place=%04x look=%d\n",role,rd16(g,save+12),look);
+        if(!mp.coop && !practice)
+            fprintf(stderr,"arena matchup role=%s host=%s | guest=%s\n",role,mp_fighters[mp.fighter],mp_fighters[peer]);
+    }
     if(!practice && !mp.coop) arena_entry_deadline=kh_host_ns()+ARENA_LOAD_SECONDS*1000000000ull;
     return 1;
 }
@@ -1826,6 +1936,8 @@ static void arena_finish_round(u64 frame){
 }
 
 static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
+    int hard_cpu=arena_hard_companion_cpu();
+    if(hard_cpu) arena_cpu_keys[1]='.';
     if(!kh_mp_arena_active() || mp_guest || challenge_next || arena_result_leaving || (!peer && !arena_deadline)) return;
     if(arena_watch && arena_watch_advance_at && frame>=arena_watch_advance_at) mp_restart=1;
     if((!arena_deadline || mp_restart || practice_reset) &&
@@ -1872,6 +1984,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         practice_reset_notice.kind=RESET_NOTICE_LAND;
         practice_reset_notice.until=frame+90;
     }
+    int saved_reset=0;
     if(!arena_deadline || mp_restart || practice_reset){
         int reset_round=practice_reset && !arena_combo_dummy();
         int reset_combat=practice_reset || mp_restart;
@@ -1898,7 +2011,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         memset(arena_stagger_until,0,sizeof arena_stagger_until);
         int air_reset=practice_reset==PRACTICE_AIR_RESET;
         int swap=practice_reset==PRACTICE_SWAP;
-        int saved_reset=!swap && practice_reset_saved && (arena_combo_dummy() || arena_pvp_spar());
+        saved_reset=!swap && practice_reset_saved && (arena_combo_dummy() || arena_pvp_spar());
         float *player_start=arena_round_spawns[0];
         float *member_start=arena_round_spawns[1];
         if(swap){
@@ -1962,7 +2075,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
             combo_dummy_reset_attempt();
             arena_hp[0]=arena_max_hp(0);
             if(air_reset){
-                arena_start_jump(g,member,ACTION_JUMP);
+                arena_start_jump(g,member,ACTION_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
                 if(roster[1].shared_riku || roster_picks[1]==MP_HOODED_RIKU){
                     roster[1].actor=member;
                     roster_motion(g,&roster[1],R_JUMP,frame);
@@ -1996,6 +2109,10 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
     if(mp_result) return;
     if(arena_deadline && !arena_intro_frames) ++arena_combat_frames;
     if(!arena_deadline){
+        if(practice && mp.fighter==2 && kh_axel_weapon_chakrams()){
+            atomic_store(&weapon_dirty,1);
+            weapon_retry=0;
+        }
         /* The dummy reserves frame zero for an attempt that has not landed a hit. */
         arena_combat_frames=arena_combo_dummy()?1:0;
         arena_round++;
@@ -2081,7 +2198,10 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
     }
     arena_spar_frame(g,frame,host,member,recovered);
     if(arena_cpu_duel()) peer=(u8)arena_cpu_keys[1];
-    else if(roster[1].shared_riku && member && !(recovered&2))
+    else if(hard_cpu){
+        if(member && !(recovered&2)) arena_cpu_keys[1]=arena_practice_cpu_direction(g,frame,member,host);
+        peer=(u8)arena_cpu_keys[1];
+    }else if(roster[1].shared_riku && member && !(recovered&2))
         peer=arena_practice_cpu_direction(g,frame,member,host);
     static int remote_key;static u64 remote_at;
     if(peer){remote_key=peer;remote_at=frame;}
@@ -2093,6 +2213,7 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         if(mp.critical && !challenge_stage) arena_once_more_active(g,side,actor,frame);
         int roster_tech=arena_roster_tech(roster_picks[side],side);
         int roster_dash=arena_roster_dash_supported(roster_picks[side],side);
+        int sora_guest=side && arena_fighter(side)==MP_SORA;
         if(roster_picks[side]>=MP_NETWORK_PLAYABLE && !roster_dash) continue;
         int key=side?peer:roster_dash || arena_watch?local_key:0;
         int hurt=side?arena_guest_hit_recovery(g,actor):arena_host_hit_recovery(g,actor,rd32(g,actor+0x184));
@@ -2100,13 +2221,16 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         u64 opponent=side?host:arena_player_opponent(g,member);
         if(ready && side && !roster_tech && !practice && peer=='J' && frame>=arena_evade_end[side] &&
            !arena_attack_locked(side,frame) && !duel_airborne(g,actor)){
-            arena_jump_y=roster_float(g,actor+0x674);
-            arena_start_jump(g,actor,ACTION_CARPET_JUMP);
-            arena_play_motion(g,actor,3);
-            arena_jump_actor=actor;
+            if(sora_guest) arena_start_jump(g,actor,ACTION_JUMP,SORA_JUMP_HEIGHT);
+            else{
+                arena_jump_y=roster_float(g,actor+0x674);
+                arena_start_jump(g,actor,ACTION_CARPET_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
+                arena_play_motion(g,actor,3);
+                arena_jump_actor=actor;
+            }
             if(test_log) fprintf(stderr,"arena guest jump frame=%llu\n",(unsigned long long)frame);
         }
-        int tech_rules=side?arena_duel_rules():arena_player_tech();
+        int tech_rules=side?(arena_duel_rules() || hard_cpu):arena_player_tech();
         int tech=tech_rules || roster_tech;
         int dash=(tech || (!side && arena_combo_dummy())) &&
             (side || roster_dash || arena_watch?key=='H':atomic_load(&arena_dash_pressed));
@@ -2122,8 +2246,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_guard[side].ready=frame+ARENA_GUARD_REARM;
                 arena_guard[side].blocked_until=0;
                 roster_face(g,actor,opponent);
-                if(!side && arena_uses_guard_motion()) arena_play_motion(g,actor,ARENA_PLAYER_GUARD_MOTION);
-                if(side && arena_axel_weapon_row) arena_play_motion(g,actor,215);
+                if(sora_guest || (!side && arena_uses_guard_motion())) arena_play_motion(g,actor,ARENA_PLAYER_GUARD_MOTION);
+                else if(side && arena_axel_weapon_row) arena_play_motion(g,actor,215);
                 if(test_log) fprintf(stderr,"arena guard side=%d frame=%llu\n",side,(unsigned long long)frame);
             }
             arena_guard[side].held=guard;
@@ -2133,7 +2257,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_reversal_step(g,side,actor,opponent,frame);
                 if(side) duel_last_attack=frame>=DUEL_ATTACK_COOLDOWN?frame-DUEL_ATTACK_COOLDOWN:0;
                 if(!roster_tech){
-                    if(side) arena_play_motion(g,actor,2);
+                    if(sora_guest) arena_play_motion(g,actor,814);
+                    else if(side) arena_play_motion(g,actor,2);
                     else arena_player_evade_motion(g,actor,roster_picks[0]==0?696:814);
                 }
                 if(test_log) fprintf(stderr,"arena reversal side=%d frame=%llu\n",side,(unsigned long long)frame);
@@ -2162,6 +2287,9 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         if(!side && arena_uses_guard_motion() && frame==arena_guard[0].until &&
            rd32(g,actor+0x184)==ARENA_PLAYER_GUARD_MOTION) arena_reset_fighter(g,actor);
         if(side && arena_axel_weapon_row && frame==arena_guard[1].until && rd32(g,actor+0x184)==215)
+            arena_play_motion(g,actor,0);
+        if(sora_guest && ((frame==arena_guard[1].until && rd32(g,actor+0x184)==ARENA_PLAYER_GUARD_MOTION) ||
+           (arena_reversal_at[1] && frame-arena_reversal_at[1]==ARENA_REVERSAL_FRAMES && rd32(g,actor+0x184)==814)))
             arena_play_motion(g,actor,0);
         /* The directly played roll has no native action to return Kairi to locomotion. */
         if(!side && mp.fighter==MP_KAIRI && arena_evade_end[0] &&
@@ -2202,8 +2330,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
         }
     }
     if(member && roster_picks[1]>=3)wr32(g,member+0x4dc,2);
-    roster_step(g,0,host,member,local_key,frame);
-    if(!arena_native_boss_cpu()) roster_step(g,1,member,host,frame-remote_at<=8?remote_key:'.',frame);
+    roster_step(g,0,host,member,local_key,frame,saved_reset);
+    if(!arena_native_boss_cpu()) roster_step(g,1,member,host,frame-remote_at<=8?remote_key:'.',frame,saved_reset);
     if(!(recovered&2) && kh_arena_guest_steering(g,member) && !arena_attack_locked(1,frame) &&
        frame+ARENA_REVERSAL_FRAMES>=arena_evade_end[1] && frame>=arena_hurt_until[1] && !duel_airborne(g,member)){
         int heading=coop_actor==member && coop_place==net_place?guest_move_heading((u8)coop_direction):-1;
@@ -2317,15 +2445,14 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     }
     if(target==2){
         if(damage<=0 || !arena_extra_hp) return 0;
-        arena_extra_hp=mp_hp_after_hit(arena_extra_hp,damage,0);
+        arena_extra_hp=arena_hp_after_hit(arena_extra_hp,damage,0);
         if(!arena_extra_hp && !arena_hp[1]) arena_partner_final_ko=1;
         if(test_log) fprintf(stderr,"arena damage target=2 amount=%d remaining=%d\n",damage,arena_extra_hp);
         return arena_extra_hp?damage:rd32(g,victim);
     }
     int dummy_reversal=target && arena_combo_dummy() && combo_dummy_reversing();
     if((arena_duel_rules() || arena_combo_dummy()) && arena_attack_locked(1-target,frame)){
-        if(damage>0 && (frame<arena_guard[1-target].recoil_until || frame<arena_stagger_until[1-target]))
-            arena_ignore_impact(g,defender);
+        if(damage>0) arena_ignore_impact(g,defender);
         return 0;
     }
     if(arena_evading(target,frame)){
@@ -2366,7 +2493,8 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         damage=roster_damage(g,1-target,attack);
         if(!damage) return 0;
     }
-    if((arena_duel_rules() || (!target && arena_player_tech()) || scripted_duelist || roster[target].shared_riku) &&
+    int defensive=target?arena_hard_companion_cpu():arena_player_tech();
+    if((arena_duel_rules() || defensive || scripted_duelist || roster[target].shared_riku) &&
        damage>0 && frame<arena_guard[target].until){
         int close=arena_guard_close(g,defender,attacker);
         if(close || standard_spell){
@@ -2386,18 +2514,21 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         }
     }
     int duel=arena_duel_rules();
-    if(move_power>0 || (duel && melee)){
-        /* Campaign stats differ by seat. Preserve the power of each contact on a shared scale. */
-        damage=move_power>0?(move_power*6+99)/100:6;
-        if(duel && melee && damage>12) damage=12;
+    damage=arena_contact_damage(move_power,damage,duel && melee);
+    if(test_log && duel && damage>0 && arena_fighter(1-target)==MP_SORA){
+        int has_attack=GA_OK(attack) && GA_OK(attack+7);
+        fprintf(stderr,"arena Sora contact side=%d motion=%u id=%d power=%d damage=%d frame=%llu\n",
+                1-target,rd32(g,attacker+0x184),has_attack?(int)rd16(g,attack+2):-1,move_power,damage,
+                (unsigned long long)frame);
     }
     if(!duel){
         if(damage<=0 || (!target && !level))return 0;
         if(!target && level==1) damage=(damage+1)/2;
         if(!target && level==3) damage+=damage/2+1;
-        /* The two bosses can overlap attacks, and campaign specials can exceed the entire Level 1 health pool. */
-        if(!target && (challenge_stage==1 || (challenge_stage==2 && !arena_solo_riku)) && damage>12) damage=12;
-        if(!target && arena_partner() && damage>GAUNTLET_DUO_MAX_HIT) damage=GAUNTLET_DUO_MAX_HIT;
+        if(!target && challenge_stage){
+            if(!arena_solo_riku) damage=arena_gauntlet_damage(challenge_stage,damage);
+            else if(challenge_stage==1 && damage>12) damage=12;
+        }
         if(arena_combo_dummy() && target){
             /* The native fighter can recover before the next Arena frame poll. */
             if(practice_combo_active) combo_dummy_recovery_tick(g,defender,frame);
@@ -2470,7 +2601,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
         int critical=mp.critical && !challenge_stage;
         int once_more=critical && arena_once_more_active(g,target,defender,frame);
         int keep_at_one=critical && (before>1 || once_more);
-        int remaining=mp_hp_after_hit(before,damage,keep_at_one);
+        int remaining=arena_hp_after_hit(before,damage,keep_at_one);
         if(arena_combo_dummy() && target && !remaining) remaining=1;
         arena_set_health(target,remaining,frame);
         if(keep_at_one) arena_once_more_frame[target]=frame;
@@ -2494,6 +2625,10 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
             fighter->hit=fighter->recovering=1;
             fighter->combo=0;
             fighter->serial++;
+            if(target){
+                duel_attack_until=0;
+                arena_guest_attack_cutoff=arena_host_snapshot_frame;
+            }else arena_clear_local_attack();
         }
     }
     if(damage>0 && !arena_counter[target].cue.damage) arena_counter[target].until=0;
@@ -2512,6 +2647,10 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
                 1-target,counter->cue.kind,counter->cue.damage,(unsigned long long)frame,counter->cue.frames);
     }
     if(test_log) fprintf(stderr,"arena damage target=%d amount=%d remaining=%d\n",target,damage,arena_hp[target]);
+    if(test_log && coop_trace && duel && caster>=0 && before>arena_hp[target] && GA_OK(attack+13))
+        fprintf(stderr,"arena hit side=%d motion=%u attack=%u push=%d hp_loss=%d frame=%llu\n",
+            caster,rd32(g,attacker+0x184),rd16(g,attack+2),(s16)rd16(g,attack+12),
+            before-arena_hp[target],(unsigned long long)frame);
     int hp_now=(int)rd32(g,victim);
     if(arena_combo_dummy() && target && hp_now<=1){
         hp_now=arena_max_hp(1);
@@ -2524,6 +2663,75 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     typeof(mp) saved=mp;
     int saved_guest_pick=mp_pick;
+    {
+        RFighter saved_roster=roster[0];
+        int saved_pick=roster_picks[0];
+        u64 actors=ga_calloc(3,0xe00),other=actors+0xe00;
+        roster[0]=(RFighter){0};
+        roster_picks[0]=MP_LARXENE;
+        wr64(g,actors+0x168,actors+2*0xe00);
+        roster_set(g,other+0x670,150.f);
+        roster_face_direction(g,actors,0.5f);
+        roster_step(g,0,actors,other,'.',1,1);
+        if(roster[0].bank!=R_IDLE || fabsf(roster_float(g,actors+0x68c)-0.5f)>0.001f)
+            kh_fatal(g,"Arena saved reset lost the custom fighter's facing");
+        roster_step(g,0,actors,other,'W',2,0);
+        if(roster[0].bank!=R_RUN || fabsf(roster_float(g,actors+0x68c))>0.001f)
+            kh_fatal(g,"Arena saved reset blocked a turn after movement");
+        roster_step(g,0,actors,other,'.',3,0);
+        if(roster[0].bank!=R_IDLE || fabsf(roster_float(g,actors+0x68c)-atan2f(1.f,0.f))>0.001f)
+            kh_fatal(g,"Arena saved reset changed normal idle facing");
+        fprintf(stderr,"Arena saved reset facing and subsequent movement passed\n");
+        roster[0]=saved_roster;
+        roster_picks[0]=saved_pick;
+        ga_free(actors);
+    }
+    for(int arena=0;arena<MP_ARENAS;arena++) for(int hp=0;hp<MP_HP_PRESETS;hp++)
+        for(int rules=0;rules<18;rules++){
+            mp=(typeof(mp)){.fighter=MP_SORA,.arena=arena,.hp=hp,.rounds=rules/6,.time=rules/2%3,.critical=rules%2};
+            mp_invite((const unsigned char[8]){0});
+            typeof(mp) guest={0};
+            memcpy(guest.code,mp.code,sizeof guest.code);
+            if(!mp_decode(&guest) || guest.fighter!=MP_SORA || guest.coop || guest.arena!=arena || guest.hp!=hp ||
+               guest.rounds!=mp.rounds || guest.time!=mp.time || guest.critical!=mp.critical)
+                kh_fatal(g,"Arena Sora invite changed the fighter or match rules");
+        }
+    snprintf(mp.code+8,9,"%04x" MP_SORA_INVITE_SUFFIX,MP_SORA_PRESET_RULES*MP_HP_PRESETS);
+    if(mp_decode(&mp)) kh_fatal(g,"Arena accepted an out-of-range Sora invite");
+    for(int arena=0;arena<MP_ARENAS;arena++) for(int hp=0;hp<MP_HP_PRESETS;hp++)
+        for(int rules=0;rules<18;rules++){
+            mp=(typeof(mp)){.fighter=2,.axel_host_chakrams=1,.arena=arena,.hp=hp,
+                            .rounds=rules/6,.time=rules/2%3,.critical=rules%2};
+            mp_invite((const unsigned char[8]){0});
+            typeof(mp) guest={0};
+            memcpy(guest.code,mp.code,sizeof guest.code);
+            if(!mp_decode(&guest) || guest.fighter!=2 || !guest.axel_host_chakrams || guest.coop ||
+               guest.arena!=arena || guest.hp!=hp || guest.rounds!=mp.rounds ||
+               guest.time!=mp.time || guest.critical!=mp.critical)
+                kh_fatal(g,"Arena Axel invite changed the weapon or match rules");
+        }
+    snprintf(mp.code+9,8,"fff" MP_AXEL_INVITE_SUFFIX);
+    if(mp_decode(&mp)) kh_fatal(g,"Arena accepted an out-of-range Axel invite");
+    strcpy(mp.code,"0000000000000000");
+    if(!mp_decode(&mp) || mp.axel_host_chakrams) kh_fatal(g,"Arena inherited Chakrams from a prior invite");
+    mp=saved;
+    int sora_ready=mp_sora_ready;
+    int sora_pick=roster_pick_byte(MP_SORA);
+    mp_sora_ready=0;
+    if(roster_pick_from_byte(sora_pick)>=0) kh_fatal(g,"Arena accepted a Sora guest with missing assets");
+    mp_sora_ready=1;
+    if(roster_pick_from_byte(sora_pick)!=MP_SORA) kh_fatal(g,"Arena could not negotiate the Sora guest");
+    mp_sora_ready=sora_ready;
+    SoraGuestLink third=sora_guest_next_strike(728,20,1,0);
+    if(sora_guest_next_strike(0,0,0,0).motion!=604 || sora_guest_next_strike(604,22,0,0).motion ||
+       sora_guest_next_strike(604,23,0,0).motion!=612 || sora_guest_next_strike(612,44,0,0).motion!=616 ||
+       sora_guest_next_strike(616,78,0,0).motion || sora_guest_next_strike(616,79,0,0).motion!=604 ||
+       sora_guest_next_strike(3,0,1,0).motion!=724 || sora_guest_next_strike(724,22,1,0).motion!=728 ||
+       third.motion!=724 || !third.repeated_opener || sora_guest_next_strike(724,21,1,1).motion ||
+       sora_guest_next_strike(724,22,1,third.repeated_opener).motion!=776 ||
+       sora_guest_next_strike(724,22,0,third.repeated_opener).repeated_opener ||
+       sora_guest_next_strike(728,59,1,0).repeated_opener || sora_guest_next_strike(732,22,0,0).motion!=604)
+        kh_fatal(g,"Arena Sora guest combo changed its link windows");
     {
         int was_practice=practice,was_challenge=challenge_stage;
         practice=1;challenge_stage=0;
@@ -3060,6 +3268,44 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     kh_arena_native_pad(g,0x2000,&lt,0);
     if(fabsf(roster_float(g,host+0x68c)-atan2f(80,0))>0.001f)
         kh_fatal(g,"arena locked attack did not face the opponent");
+    {
+        int old_fighter=mp.fighter;
+        mp.fighter=MP_SORA;
+        wr32(g,host+0x184,724);
+        roster_set(g,host+0x68c,-atan2f(80,0));
+        roster_set(g,host+0x19c,22);
+        kh_arena_native_pad(g,0x2000,&lt,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora while the aerial opener could still hit");
+        arena_clear_local_attack();
+        roster_set(g,host+0x19c,23);
+        kh_arena_native_pad(g,0,&lt,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora after the opener without an Attack input");
+        kh_arena_native_pad(g,0x2000,&lt,0);
+        if(fabsf(roster_float(g,host+0x68c)-atan2f(80,0))>0.001f)
+            kh_fatal(g,"Arena sent Sora's aerial follow-up before facing the locked opponent");
+        kh_arena_native_pad(g,0,&lt,0);
+        arena_clear_local_attack();
+        wr32(g,host+0x184,728);
+        roster_set(g,host+0x68c,-atan2f(80,0));
+        roster_set(g,host+0x19c,12);
+        kh_call(g,GS_BASE+0x3b7ca0,host,delta,0,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora in the middle of a locked aerial link");
+        roster_set(g,host+0x19c,0);
+        kh_call(g,GS_BASE+0x3b7ca0,host,delta,0,0);
+        if(fabsf(roster_float(g,host+0x68c)-atan2f(80,0))>0.001f)
+            kh_fatal(g,"Arena Sora started a locked aerial link facing away");
+        arena_lock_record=0;
+        roster_set(g,host+0x68c,-atan2f(80,0));
+        kh_call(g,GS_BASE+0x3b7ca0,host,delta,0,0);
+        if(roster_float(g,host+0x68c)>=0)
+            kh_fatal(g,"Arena turned Sora without a lock-on target");
+        wr32(g,host+0x184,0);
+        mp.fighter=old_fighter;
+        fprintf(stderr,"Arena Sora aerial fixture verified locked link facing and preserved unlocked and mid-motion facing\n");
+    }
     arena_lock_record=arena_lock_target=0;
     roster_set(g,member+0x670,0);
     roster_set(g,host+0x68c,0);
@@ -3099,7 +3345,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
             kh_input_host_pad_set(0,0,0,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
-            int first=guest?atomic_exchange(&guest_action_pending,0):rd16(g,delta+4)==0x2000?'J':
+            int first=guest?guest_next_action(1):rd16(g,delta+4)==0x2000?'J':
                 atomic_load(&arena_guard_pressed)?'G':atomic_load(&arena_reversal_pressed)?'V':0;
             if(first!=followups[i].move || atomic_load(&guest_attack_pending))
                 kh_fatal(g,"Arena lost a short %c before Attack on seat %d",followups[i].move,guest);
@@ -3120,13 +3366,13 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             arena_intro_frames=0;
             atomic_store(&arena_reconnecting,ARENA_LINK_READY);
             kh_input_state(g,0,delta,kh_game_frames());
-            if(rd16(g,delta+4) || atomic_load(&guest_action_pending) || atomic_load(&arena_reversal_pressed))
+            if(rd16(g,delta+4) || guest_next_action(1) || atomic_load(&arena_reversal_pressed))
                 kh_fatal(g,"Arena %s fired a held Jump or Reversal on seat %d",phase,guest);
             kh_input_host_pad_set(0x4000,0,255,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
             kh_input_host_pad_set(0x5000,0,255,0,0,0,0);
             kh_input_state(g,0,delta,kh_game_frames());
-            int jump=guest?atomic_exchange(&guest_action_pending,0)=='J':rd16(g,delta+4)==0x2000;
+            int jump=guest?guest_next_action(1)=='J':rd16(g,delta+4)==0x2000;
             if(!jump || atomic_load(&arena_reversal_pressed))
                 kh_fatal(g,"Arena %s must release Jump separately from Reversal on seat %d",phase,guest);
             kh_input_host_pad_set(0,0,0,0,0,0,0);
@@ -3180,6 +3426,72 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     roster_local=0;
     mp_riku_kit_ready=saved_kit;network_shared_riku=saved_peer_kit;
     mp.fighter=previous_fighter;mp_pick=previous_pick;
+    mp_guest=arena_guest_hp_ready=1;
+    atomic_store(&guest_controls,1);
+    for(int custom=0;custom<=1;custom++){
+        roster_local=custom;
+        mp_pick=custom?MP_HOODED_RIKU:1;
+        for(int rt=0;rt<=255;rt+=255){
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+                kh_fatal(g,"Arena guest lost initial Circle, custom %d",custom);
+            kh_input_host_pad_set(0x6000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_action_pending,0)!=(rt?'V':'G'))
+                kh_fatal(g,"Arena guest lost defense over held Circle, custom %d",custom);
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_load(&guest_attack_pending) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest replayed held Circle after defense, custom %d",custom);
+            kh_input_host_pad_set(0x2000,255,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_load(&guest_action_pending) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest turned held Circle into a Light Dash after defense, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+                kh_fatal(g,"Arena guest lost fresh Circle after defense, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x4000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_action_pending,0)!=(rt?'V':'G'))
+                kh_fatal(g,"Arena guest lost defense before fresh Circle, custom %d",custom);
+            kh_input_host_pad_set(0x6000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_exchange(&guest_attack_pending,0)!=GUEST_ATTACK_TAP)
+                kh_fatal(g,"Arena guest lost a fresh Circle press during defense, custom %d",custom);
+            kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(atomic_load(&guest_attack_pending) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest replayed Circle already pressed during defense, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x4000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            kh_input_host_pad_set(0x5000,0,rt,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(guest_next_action(1)!=(rt?'V':'G'))
+                kh_fatal(g,"Arena guest replaced pending defense with Cross, custom %d",custom);
+            if(guest_next_action(0))
+                kh_fatal(g,"Arena guest sent Cross before the defense retry window, custom %d",custom);
+            if(guest_next_action(1)!='J')
+                kh_fatal(g,"Arena guest lost a fresh Cross press during held defense, custom %d",custom);
+            kh_input_host_pad_set(0x1000,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+            if(guest_next_action(1) || atomic_load(&guest_pad)!='.')
+                kh_fatal(g,"Arena guest replayed Cross on Square release, custom %d",custom);
+            kh_input_host_pad_set(0,0,0,0,0,0,0);
+            kh_input_state(g,0,delta,kh_game_frames());
+        }
+    }
+    roster_local=0;
+    mp_pick=previous_pick;
+    fprintf(stderr,"Arena guest input fixture verified held Circle stays released after Guard and Reversal\n");
+    fprintf(stderr,"Arena guest input fixture verified a fresh Cross after queued Guard and Reversal on both rigs\n");
     mp_guest=arena_guest_hp_ready=0;
     atomic_store(&guest_controls,0);
     kh_input_host_pad_set(0x2000,0,0,0,0,0,0);
@@ -3205,6 +3517,31 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     }
     wr32(g,host+0x184,0);
     fprintf(stderr,"Arena input fixture verified Attack buffering for all four native aerial strikes\n");
+    {
+        int previous_watch=arena_watch;
+        ArenaCpu previous_cpu=arena_cpu_ai[0];
+        ArenaCounter previous_counter=arena_counter[0];
+        float member_x=roster_float(g,member+0x670);
+        float host_x=roster_float(g,host+0x670);
+        u64 frame=kh_game_frames();
+        arena_watch=1;
+        arena_cpu_ai[0]=(ArenaCpu){.last_counter=frame+1};
+        arena_counter[0]=(ArenaCounter){.opened_at=frame+1,.until=frame+60,.cue={.kind=ARENA_COUNTER_REVERSAL}};
+        roster_set(g,member+0x670,host_x+110);
+        wr32(g,host+0x184,604);
+        kh_arena_native_pad(g,0x2000,&lt,0);
+        if(atomic_load(&native_local_attack_until)!=frame+60)
+            kh_fatal(g,"Watch CPU failed to buffer a counter within range");
+        roster_set(g,member+0x670,host_x+440);
+        kh_arena_native_pad(g,0,&lt,0);
+        if(atomic_load(&native_local_attack_until) || atomic_load(&native_local_attack_pulse_until))
+            kh_fatal(g,"Watch CPU kept retrying a counter after its target moved out of range");
+        roster_set(g,member+0x670,member_x);
+        wr32(g,host+0x184,0);
+        arena_watch=previous_watch;
+        arena_cpu_ai[0]=previous_cpu;
+        arena_counter[0]=previous_counter;
+    }
     atomic_store(&guest_controls,1);
     if(kh_coop_guest_pad(g,0x4000,&lt,0,0,0)!=0x7000 || atomic_exchange(&guest_action_pending,0)!='G' ||
        kh_coop_guest_pad(g,0x4100,&lt,255,0,0)!=0x7000 || atomic_load(&guest_action_pending) ||
@@ -3352,6 +3689,15 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_fatal(g,"arena evade protection ended side %d",side);
         arena_evade_end[side]=0;
 
+        wr32(g,native_hit+0x18,0);
+        wr8(g,native_hit+0x26,1);
+        arena_hp[side]=10;
+        arena_start_evade(g,!side,attacker,1,0,70);
+        if(arena_damage(&impact,attacker,victim,0,3,81) || arena_hp[side]!=10 ||
+           !(rd32(g,native_hit+0x18)&4) || rd8(g,native_hit+0x26))
+            kh_fatal(g,"a rejected attack must suppress native impact during attacker evade, target %d",side);
+        arena_evade_end[!side]=0;
+
         roster_set(g,defender+0x670,0);
         roster_set(g,attacker+0x670,100);
         arena_hp[side]=10;
@@ -3403,27 +3749,51 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_fatal(g,"arena guard block and counter fixture side %d",side);
         if(!side){
             int previous_font=atomic_exchange(&font_ready,1);
+            int previous_hp=mp.hp,previous_level=mp.level,previous_ready=arena_guest_hp_ready;
+            int previous_guest=mp_guest,previous_practice=practice,previous_watch=arena_watch,previous_stage=challenge_stage;
             u8 panel[KH_MENU_TEXT_SIZE],expected[KH_MENU_TEXT_SIZE];
             arena_update_hud(g,219);
-            atomic_store(&arena_counter_hud,arena_counter[0].cue);
-            atomic_store(&pvp_clock_hud,((ArenaClockDisplay){.active=1,.seconds=42}));
-            encode_system_text(expected,"0:42");
+            ArenaCounterCue previous_counter=atomic_exchange(&arena_counter_hud,arena_counter[0].cue);
+            ArenaClockDisplay previous_clock=atomic_load(&pvp_clock_hud);
             ComboDummyHud previous_combo=atomic_exchange(&combo_dummy_hud,((ComboDummyHud){.hits=3,.damage=18}));
             unsigned previous_reset=atomic_exchange(&spar_reset_hud,RESET_NOTICE_SAVED);
-            for(int watch=0;watch<=1;watch++){
-                practice=arena_watch=watch;
+            unsigned previous_shadow=atomic_exchange(&shadow_counter_hud,SHADOW_READY|(SHADOW_LANDED<<2));
+            mp.hp=MP_HP_360;
+            arena_guest_hp_ready=1;
+            const char *modes[]={"Versus host","Versus guest","CPU match","Gauntlet"};
+            for(unsigned mode=0;mode<sizeof modes/sizeof *modes;mode++){
+                mp_guest=mode==1;
+                arena_watch=mode==2;
+                challenge_stage=mode==3;
+                practice=arena_watch || challenge_stage;
+                mp.level=arena_watch?MP_PVP_SPAR:MP_COMBO_DUMMY;
+                ArenaHpBar bar;
+                if(!kh_arena_player_hp(g,&bar) || bar.guest!=mp_guest || bar.hp[0]!=4 || bar.hp[1]!=7 ||
+                   bar.max_hp[0]!=(challenge_stage?20:360) || bar.max_hp[1]!=(challenge_stage?24:360))
+                    kh_fatal(g,"%s HUD lost the live HP gauges",modes[mode]);
+                atomic_store(&pvp_clock_hud,((ArenaClockDisplay){0}));
+                if(kh_arena_hud_text(panel))
+                    kh_fatal(g,"%s HUD must hide stale Practice feedback when the clock is inactive",modes[mode]);
+                atomic_store(&pvp_clock_hud,((ArenaClockDisplay){.active=1,.seconds=42,.round=1,
+                             .total=challenge_stage?CHALLENGE_FIGHTS:1,.ladder=challenge_stage}));
+                encode_system_text(expected,challenge_stage?"Fight 1/3   0:42":"0:42");
                 if(kh_arena_hud_text(panel)!=KH_ARENA_HUD_NOTICE || strcmp((const char *)panel,(const char *)expected))
-                    kh_fatal(g,"Arena match HUD must hide stale Practice feedback and show the clock, watch=%d",watch);
-                atomic_store(&shadow_counter_hud,SHADOW_READY|(SHADOW_LANDED<<2));
-                if(kh_arena_hud_text(panel)!=KH_ARENA_HUD_NOTICE || strcmp((const char *)panel,(const char *)expected))
-                    kh_fatal(g,"Arena match HUD must keep Shadow Counter out of the clock text, watch=%d",watch);
-                atomic_store(&shadow_counter_hud,0);
+                    kh_fatal(g,"%s HUD must hide stale Practice feedback and show the clock",modes[mode]);
             }
-            practice=arena_watch=0;
+            mp_guest=previous_guest;
+            practice=previous_practice;
+            arena_watch=previous_watch;
+            challenge_stage=previous_stage;
+            arena_guest_hp_ready=previous_ready;
+            mp.hp=previous_hp;
+            mp.level=previous_level;
             atomic_store(&combo_dummy_hud,previous_combo);
             atomic_store(&spar_reset_hud,previous_reset);
-            atomic_store(&pvp_clock_hud,((ArenaClockDisplay){0}));
+            atomic_store(&shadow_counter_hud,previous_shadow);
+            atomic_store(&arena_counter_hud,previous_counter);
+            atomic_store(&pvp_clock_hud,previous_clock);
             atomic_store(&font_ready,previous_font);
+            fprintf(stderr,"match HUD fixture verified HP gauges and isolated Practice feedback in Versus, CPU matches and Gauntlet\n");
         }
         arena_guard[side].until=308;
         if(arena_damage(g,attacker,victim,0,3,308)!=3)
@@ -3475,6 +3845,40 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             kh_fatal(g,"arena light dash interrupt fixture side %d",side);
     }
     int original_fighter=mp.fighter,original_peer=mp_peer;
+    const int buffered_fighters[]={MP_HOODED_RIKU,MP_LARXENE};
+    for(unsigned pick=0;pick<sizeof buffered_fighters/sizeof *buffered_fighters;pick++){
+        for(int side=0;side<2;side++){
+            u64 actor=actors[side],opponent=actors[!side],victim=rd64(g,actor+0x5c0);
+            RFighter saved_roster=roster[side];
+            int saved_pick=roster_picks[side];
+            u64 *attack_until=side?&duel_attack_until:&roster_local_attack_until;
+            arena_host_snapshot_frame=405;
+            arena_guest_attack_cutoff=0;
+            roster_picks[side]=buffered_fighters[pick];
+            roster[side]=(RFighter){.actor=actor,.bank=R_RUN};
+            roster_set(g,actor+0x670,0);
+            roster_set(g,opponent+0x670,100);
+            arena_hp[side]=10;
+            *attack_until=430;
+            if(!side) atomic_store(&roster_local_attack_pending,'F');
+            arena_guard[side].until=410;
+            if(arena_damage(g,opponent,victim,0,3,408) || *attack_until!=430 || arena_guest_attack_cutoff ||
+               (!side && atomic_load(&roster_local_attack_pending)!='F'))
+                kh_fatal(g,"arena blocked hit discarded a buffered roster Attack, fighter %d side %d",buffered_fighters[pick],side);
+            memset(arena_guard,0,sizeof arena_guard);
+            arena_host_snapshot_frame=417;
+            arena_dash[side].until=425;
+            if(arena_damage(g,opponent,victim,0,3,420)!=4 || !roster[side].recovering ||
+               arena_dashing(side,420) || *attack_until || (!side && atomic_load(&roster_local_attack_pending)) ||
+               arena_guest_attack_cutoff!=(side?417u:0u))
+                kh_fatal(g,"arena accepted hit left a buffered roster Attack, fighter %d side %d",buffered_fighters[pick],side);
+            roster[side]=saved_roster;
+            roster_picks[side]=saved_pick;
+        }
+    }
+    arena_host_snapshot_frame=arena_guest_attack_cutoff=0;
+    memset(arena_counter,0,sizeof arena_counter);
+    fprintf(stderr,"Arena roster fixture verified buffered Attack cancellation on hit in both seats\n");
     for(int side=0;side<2;side++){
         int *fighter=side?&mp_peer:&mp.fighter;
         *fighter=MP_RIKU_KH2;
@@ -3731,6 +4135,114 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     practice=arena_watch=1;
     mp.watch_difficulty=2;
     {
+        int saved_fighter=mp.fighter;
+        unsigned saved_motion=rd32(g,host+0x184);
+        mp.fighter=MP_SORA;
+        wr32(g,host+0x184,736);
+        roster_set(g,host+0x19c,11);
+        if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU missed Sora's alternate aerial finisher windup");
+        roster_set(g,host+0x19c,32);
+        if(arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU misread Sora's active aerial finisher");
+        roster_set(g,host+0x19c,33);
+        if(!arena_attack_phase(g,host,1,1)) kh_fatal(g,"CPU missed Sora's alternate aerial finisher recovery");
+        wr32(g,host+0x184,776);
+        roster_set(g,host+0x19c,47);
+        if(!arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU mistimed Sora's effect finisher follow-up windup");
+        roster_set(g,host+0x19c,104);
+        if(arena_attack_phase(g,host,1,0) || arena_attack_phase(g,host,1,1))
+            kh_fatal(g,"CPU mistook an active effect finisher for another windup");
+        roster_set(g,host+0x19c,125);
+        if(!arena_attack_phase(g,host,1,1)) kh_fatal(g,"CPU missed Sora's effect finisher recovery");
+        roster_set(g,host+0x19c,0);
+        wr32(g,host+0x184,saved_motion);
+        mp.fighter=saved_fighter;
+    }
+    {
+        int saved_fighter=mp.fighter,saved_pick=roster_picks[0],saved_full_combo=kairi_full_combo;
+        u64 saved_combo=kairi_combo,saved_overlay=rd64(g,host+0x160);
+        u32 saved_motion=rd32(g,host+0x184),saved_phase=rd32(g,host+0x19c);
+        u64 combo=ga_calloc(1,32);
+        if(!combo) kh_fatal(g,"Kairi timing fixture allocation failed");
+        mp.fighter=roster_picks[0]=MP_KAIRI;
+        kairi_combo=combo;
+        wr32(g,combo+4,16);
+        wr64(g,host+0x160,combo+16);
+        kairi_full_combo=1;
+        ArenaCpu saved_cpu=arena_cpu_ai[1];
+        arena_cpu_ai[1]=(ArenaCpu){.reactions=1};
+        wr32(g,host+0x184,604);
+        for(int phase=2;phase<5;phase++){
+            roster_set(g,host+0x19c,phase);
+            if(arena_cpu_move(g,1,1300+phase,member,host,115,0,115)!='.' ||
+               arena_cpu_ai[1].reactions!=1 || arena_cpu_ai[1].next_defense)
+                kh_fatal(g,"CPU spent Guard before Kairi's opener approached contact");
+        }
+        roster_set(g,host+0x19c,5);
+        if(arena_cpu_move(g,1,1305,member,host,115,0,115)!='G')
+            kh_fatal(g,"CPU missed the later Guard against Kairi's opener");
+        arena_cpu_ai[1]=(ArenaCpu){0};
+        roster_set(g,host+0x19c,2);
+        if(arena_cpu_move(g,1,1302,member,host,115,0,115)!='V')
+            kh_fatal(g,"CPU delayed Reversal against Kairi's opener");
+        arena_cpu_ai[1]=saved_cpu;
+        wr32(g,host+0x184,612);
+        for(int phase=18;phase<=70;phase++){
+            roster_set(g,host+0x19c,phase);
+            int windup=(phase>=19 && phase<24) || (phase>=41 && phase<46);
+            int recovery=phase>57 && phase<=69;
+            if(arena_attack_phase(g,host,1,0)!=windup || arena_attack_phase(g,host,1,1)!=recovery)
+                kh_fatal(g,"CPU misread Kairi player slot 612 at phase %d",phase);
+        }
+        kairi_full_combo=0;
+        roster_set(g,host+0x19c,20);
+        if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU lost legacy Kairi windup");
+        roster_picks[0]=saved_pick;
+        mp.fighter=saved_fighter;
+        kairi_combo=saved_combo;
+        kairi_full_combo=saved_full_combo;
+        wr64(g,host+0x160,saved_overlay);
+        wr32(g,host+0x184,saved_motion);
+        wr32(g,host+0x19c,saved_phase);
+        ga_free(combo);
+    }
+    {
+        int saved_fighter=mp.fighter,saved_pick=roster_picks[0];
+        u64 saved_pack=friends_pack,saved_bank=rd64(g,host+0x158),saved_overlay=rd64(g,host+0x160);
+        u64 saved_weapon=rd64(g,host+0xd60),weapon=ga_calloc(1,0xc10);
+        u32 saved_motion=rd32(g,host+0x184),saved_phase=rd32(g,host+0x19c);
+        if(!weapon) kh_fatal(g,"Xion timing fixture allocation failed");
+        mp.fighter=roster_picks[0]=1;
+        friends_pack=weapon;
+        wr64(g,host+0x158,friends_pack+FRIEND_BODY);
+        wr64(g,host+0x160,0);
+        wr64(g,host+0xd60,weapon);
+        wr64(g,weapon+0xbf8,host);
+        wr64(g,weapon+0x158,friends_pack+FRIEND_WEAPON);
+        wr32(g,host+0x184,612);
+        for(int phase=13;phase<=60;phase++){
+            roster_set(g,host+0x19c,phase);
+            int windup=(phase>=15 && phase<20) || (phase>=33 && phase<38);
+            int recovery=phase>47 && phase<=59;
+            if(arena_attack_phase(g,host,1,0)!=windup || arena_attack_phase(g,host,1,1)!=recovery)
+                kh_fatal(g,"CPU misread Xion player slot 612 at phase %d",phase);
+        }
+        roster_set(g,host+0x19c,13);
+        wr64(g,weapon+0x160,weapon);
+        if(!arena_attack_phase(g,host,1,0)) kh_fatal(g,"CPU lost fallback timing under a weapon overlay");
+        fprintf(stderr,"Arena Xion player fixture verified both ground link windups, recovery and overlay fallback\n");
+        roster_picks[0]=saved_pick;
+        mp.fighter=saved_fighter;
+        friends_pack=saved_pack;
+        wr64(g,host+0x158,saved_bank);
+        wr64(g,host+0x160,saved_overlay);
+        wr64(g,host+0xd60,saved_weapon);
+        wr32(g,host+0x184,saved_motion);
+        wr32(g,host+0x19c,saved_phase);
+        ga_free(weapon);
+    }
+    {
         int saved_peer=mp_peer,saved_guest=mp_guest;
         unsigned saved_motion=rd32(g,member+0x184);
         int prior_pick=roster_picks[1];
@@ -3747,6 +4259,18 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
             }
             roster_set(g,member+0x19c,35);
             if(!arena_attack_phase(g,member,0,1)) kh_fatal(g,"CPU missed aerial finisher recovery");
+        }
+        mp_peer=roster_picks[1]=MP_KAIRI;
+        static const int kairi_contacts[][2]={{14,20},{12,22},{14,28},{10,18},{12,22},{12,34}};
+        for(unsigned move=0;move<sizeof kairi_contacts/sizeof *kairi_contacts;move++){
+            int first=kairi_contacts[move][0],last=kairi_contacts[move][1];
+            wr32(g,member+0x184,201+move);
+            for(int phase=first-6;phase<=last+13;phase++){
+                roster_set(g,member+0x19c,phase);
+                if(arena_attack_phase(g,member,0,0)!=(phase>=first-5 && phase<first) ||
+                   arena_attack_phase(g,member,0,1)!=(phase>last && phase<=last+12))
+                    kh_fatal(g,"CPU misread Kairi companion slot %u at phase %d",201+move,phase);
+            }
         }
         u64 saved_weapon_row=arena_axel_weapon_row;
         mp_peer=roster_picks[1]=2;
@@ -3801,6 +4325,48 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
         roster[1]=saved_roster;
         roster_picks[1]=saved_pick;
         roster_set(g,member+0x19c,0);
+    }
+    {
+        int old_watch=arena_watch,old_level=mp.level,old_cpu=mp.cpu,old_peer=mp_peer;
+        int old_pick[2]={roster_picks[0],roster_picks[1]};
+        unsigned old_motion[2]={rd32(g,host+0x184),rd32(g,member+0x184)};
+        unsigned old_flags=rd32(g,member+0x18c);
+        float old_phase=roster_float(g,host+0x19c),old_xyz[2][3];
+        for(int side=0;side<2;side++) memcpy(old_xyz[side],hp(g,actors[side]+0x670),12);
+        arena_watch=0; mp.level=3;
+        mp.cpu=mp_peer=roster_picks[1]=2;
+        roster_picks[0]=0;
+        const u64 frame=1501;
+        wr32(g,host+0x184,604);
+        wr32(g,member+0x184,0);
+        wr32(g,member+0x18c,old_flags&~0x40u);
+        roster_set(g,host+0x19c,14);
+        roster_set(g,host+0x670,100);
+        roster_set(g,member+0x670,0);
+        roster_set(g,host+0x674,0);
+        roster_set(g,member+0x674,0);
+        roster_set(g,host+0x678,0);
+        roster_set(g,member+0x678,0);
+        if(arena_practice_cpu_direction(g,frame,member,host)!='G' ||
+           arena_practice_cpu_direction(g,frame+1,member,host)=='V' ||
+           arena_practice_cpu_direction(g,frame+26,member,host)!='V')
+            kh_fatal(g,"Hard Practice companion did not alternate defense during a player windup");
+        roster_set(g,host+0x670,500);
+        if(arena_practice_cpu_direction(g,frame+27,member,host)!='H')
+            kh_fatal(g,"Hard Practice companion did not dash from approach range");
+        mp.level=2;
+        if(arena_practice_cpu_direction(g,frame+27,member,host)=='H')
+            kh_fatal(g,"Normal Practice companion inherited the Hard dash");
+        arena_cpu_ai[1]=(ArenaCpu){0};
+        arena_watch=old_watch;mp.level=old_level;mp.cpu=old_cpu;mp_peer=old_peer;
+        for(int side=0;side<2;side++){
+            roster_picks[side]=old_pick[side];
+            wr32(g,actors[side]+0x184,old_motion[side]);
+            memcpy(hp(g,actors[side]+0x670),old_xyz[side],12);
+        }
+        wr32(g,member+0x18c,old_flags);
+        roster_set(g,host+0x19c,old_phase);
+        fprintf(stderr,"Hard Practice companion defense and dash fixture passed\n");
     }
     for(int side=0;side<2;side++){
         u64 actor=actors[side],opponent=actors[!side],frame=980;
@@ -3880,9 +4446,49 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     wr64(g,member+0x4b0,0);
     if(arena_cpu_move(g,1,1001,member,host,100,0,100)!='F')
         kh_fatal(g,"Master missed a counter while stuck in a finished companion finisher pose");
-    wr32(g,member+0x184,0);
     arena_cpu_ai[1]=(ArenaCpu){0};
     arena_counter[1]=(ArenaCounter){0};
+    int saved_sora_guest=mp_peer;
+    mp_peer=MP_SORA;
+    wr32(g,member+0x184,604);
+    roster_set(g,member+0x19c,22);
+    if(arena_cpu_move(g,1,1010,member,host,135,0,135)!='.')
+        kh_fatal(g,"Master Sora tried a grounded follow-up before its link phase");
+    roster_set(g,member+0x19c,23);
+    if(arena_cpu_move(g,1,1011,member,host,135,0,135)!='F' ||
+       arena_cpu_move(g,1,1012,member,host,136,0,136)!='.')
+        kh_fatal(g,"Master Sora must link within grounded attack range");
+    mp_peer=saved_sora_guest;
+    wr32(g,member+0x184,0);
+    roster_set(g,member+0x19c,0);
+    int saved_sora_host=mp.fighter;
+    mp.fighter=MP_SORA;
+    u64 punish_frame=995;
+    arena_guard[1].until=punish_frame;
+    arena_guard[1].ready=punish_frame+ARENA_GUARD_REARM-ARENA_GUARD_FRAMES;
+    const unsigned sora_punish_strikes[][2]={{604,26},{612,39},{620,32},{736,32},{776,124}};
+    for(unsigned i=0;i<sizeof sora_punish_strikes/sizeof *sora_punish_strikes;i++){
+        unsigned motion=sora_punish_strikes[i][0],last=sora_punish_strikes[i][1];
+        arena_cpu_ai[0]=(ArenaCpu){.next_attack=punish_frame+52};
+        wr32(g,host+0x184,motion);
+        roster_set(g,host+0x19c,last);
+        if(arena_cpu_move(g,0,punish_frame,host,member,100,0,100)!='.' ||
+           arena_cpu_ai[0].next_recovery_punish)
+            kh_fatal(g,"Master Sora spent a recovery punish during strike %u's contact window",motion);
+        roster_set(g,host+0x19c,last+1);
+        if(arena_cpu_move(g,0,punish_frame+1,host,member,100,0,100)!='F')
+            kh_fatal(g,"Master Sora missed the recovery punish after strike %u",motion);
+    }
+    arena_cpu_ai[0]=(ArenaCpu){.next_attack=punish_frame+52};
+    wr32(g,host+0x184,604);
+    roster_set(g,host+0x19c,27);
+    if(arena_cpu_move(g,0,punish_frame+23,host,member,100,0,100)!='.')
+        kh_fatal(g,"Master Sora used a recovery punish after the opponent's Guard had rearmed");
+    wr32(g,host+0x184,0);
+    roster_set(g,host+0x19c,0);
+    memset(&arena_guard[1],0,sizeof arena_guard[1]);
+    arena_cpu_ai[0]=(ArenaCpu){0};
+    mp.fighter=saved_sora_host;
     u64 saved_duel_actor=duel_actor,saved_duel_last_attack=duel_last_attack;
     duel_actor=member;
     duel_last_attack=1000;
@@ -4263,8 +4869,13 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     challenge_stage=1;
     arena_hp[0]=20;
     wr32(g,host_sheet,20);
-    if(arena_damage(g,member,host_sheet,0,27,1698)!=12 || arena_hp[0]!=8)
+    if(arena_damage(g,member,host_sheet,0,27,1698)!=5 || arena_hp[0]!=15)
         kh_fatal(g,"opening Gauntlet hit bypassed the single-hit cap");
+    arena_solo_riku=1;
+    arena_hp[0]=40;
+    if(arena_damage(g,member,host_sheet,0,27,1698)!=12 || arena_hp[0]!=28)
+        kh_fatal(g,"Solo Riku opener lost its single-hit cap");
+    arena_solo_riku=0;
     challenge_stage=2;
     arena_hp[0]=20;
     if(arena_damage(g,member,host_sheet,0,31,1699)!=12 || arena_hp[0]!=8)
@@ -4290,8 +4901,8 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     arena_hp[0]=CHALLENGE_HP;
     wr32(g,host_sheet,CHALLENGE_HP);
     if(arena_damage(g,member,host_sheet,0,2,1700)!=2 ||
-       arena_damage(g,member,host_sheet,0,31,1701)!=GAUNTLET_DUO_MAX_HIT ||
-       arena_hp[0]!=CHALLENGE_HP-2-GAUNTLET_DUO_MAX_HIT)
+       arena_damage(g,member,host_sheet,0,31,1701)!=5 ||
+       arena_hp[0]!=CHALLENGE_HP-7)
         kh_fatal(g,"Gauntlet duo special defeated the player in one contact or changed light damage");
     float gauntlet_position[3];
     memcpy(gauntlet_position,hp(g,member+0x670),sizeof gauntlet_position);

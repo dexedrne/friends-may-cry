@@ -1,5 +1,6 @@
 #include "campaign.h"
 #include "difficulty.h"
+#include "settings.h"
 #ifdef _WIN32
 int mp_pc_hit(uintptr_t,uintptr_t,uintptr_t,int,int);
 #endif
@@ -52,6 +53,7 @@ u32 rmc_damage_body(u64 victim, u64 packet, u64 attack, s32 lane, s32 home) {
     u64 attacker = damage_decode(rd32(packet + 0x10));
     u64 sheet = rd64(attacker + 0x5c0);
     s32 base, upper, lower, result;
+    int zero_from_stats = 0;
     if (sheet) {
         if (!attack) {
             base = upper = lower = home;
@@ -100,7 +102,9 @@ u32 rmc_damage_body(u64 victim, u64 packet, u64 attack, s32 lane, s32 home) {
         lower = cap;
     if (base <= lower)
         base = lower;
-    s32 n = damage_mul(rd8(victim + 0x1a8 + (s8)rd8(attack + 9)), rd8(victim + 0x1ae));
+    int resistance = rd8(victim + 0x1a8 + (s8)rd8(attack + 9)), rate = rd8(victim + 0x1ae);
+    zero_from_stats = base <= 0 && attack && !rd8(attack + 5) && (s16)rd16(attack + 6) > 0 && resistance && rate;
+    s32 n = damage_mul(resistance, rate);
     n = damage_mul(n, (s16)rd16(attack + 6));
     n = damage_mul(n, base);
     result = damage_add(n, 999999) / 1000000;
@@ -115,10 +119,13 @@ u32 rmc_damage_body(u64 victim, u64 packet, u64 attack, s32 lane, s32 home) {
                 enemy = protected_party ? 0 : config[difficulty].enemy_damage;
                 party = boosted_party ? 9999 : config[difficulty].party_damage;
             }
-            if (rd8(victim_actor + 0x6c8) & 4)
+            if (rd8(victim_actor + 0x6c8) & 4) {
+                zero_from_stats &= enemy > 0;
                 result = damage_add(damage_mul(result, enemy), 99) / 100;
-            else if (damage_actor(attacker) && (rd8(attacker + 0x6c8) & 4))
+            } else if (damage_actor(attacker) && (rd8(attacker + 0x6c8) & 4)) {
+                zero_from_stats &= party > 0;
                 result = damage_add(damage_mul(result, party), 99) / 100;
+            }
         }
     }
     result = call4(0x3c10e0, victim, (u32)result, 0, 0);
@@ -131,11 +138,18 @@ u32 rmc_damage_body(u64 victim, u64 packet, u64 attack, s32 lane, s32 home) {
         }
         result = call4(0x3c0eb0, victim, (u32)result, sheet, attack);
     }
-    if ((s32)rd32(stat) <= damage_cvtt((float)(s32)rd32(stat + 4) * damage_rf(victim + 0x248)))
-        result = damage_add(damage_mul(result, (s32)rd32(damage_sstm() + 0x180)), 99) / 100;
+    if ((s32)rd32(stat) <= damage_cvtt((float)(s32)rd32(stat + 4) * damage_rf(victim + 0x248))) {
+        s32 scale = (s32)rd32(damage_sstm() + 0x180);
+        zero_from_stats &= scale > 0;
+        result = damage_add(damage_mul(result, scale), 99) / 100;
+    }
 done:
 #ifdef _WIN32
-    result=mp_pc_hit(attacker,victim,attack,result,lane);
+    /* Scripted duel hits can use authored damage when ordinary stats yield zero. */
+    if(result || zero_from_stats || rmc_legacy_practice_damage())
+        result=mp_pc_hit(attacker,victim,attack,result,lane);
+#else
+    (void)zero_from_stats;
 #endif
     return (u32)result;
 }
@@ -261,7 +275,12 @@ static u64 item_enter(u32 target) {
     call4(0x152380, 0, 0, 0, 0);
     return sheet;
 }
-static void item_hp(u64 sheet, s32 amount, int flag) { call4(0x3c0c30, sheet, (u32)amount, 0, flag); }
+static void item_hp(u64 sheet, s32 amount, int flag) {
+    s32 before = (s32)rd32(sheet);
+    call4(0x3c0c30, sheet, (u32)amount, 0, flag);
+    s32 after = (s32)rd32(sheet);
+    if (before >= 0 && after > before) mp_pc_item_heal(sheet, after - before);
+}
 static void item_mp(u64 sheet, s32 amount, int flag) { call4(0x3c0cd0, sheet, (u32)amount, flag, 0); }
 static u64 item_stock_apply(u64 rec, u32 target, u32 user, u32 mult) {
     u64 sheet = item_enter(target);

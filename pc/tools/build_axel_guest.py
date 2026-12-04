@@ -9,9 +9,13 @@ from retarget_axel_guest import COMBO_SLOTS, GUARD_SLOT, bake
 
 
 def directory(bar):
+    if len(bar) < 16 or bar[:4] != b'BAR\x01':
+        raise ValueError('Invalid KH2 archive')
     count, = struct.unpack_from('<I',bar,4)
+    if count > (len(bar) - 16) // 16:
+        raise ValueError('Invalid KH2 archive')
     rows = list(struct.iter_unpack('<HH4sII',bar[16:16+16*count]))
-    if bar[:4]!=b'BAR\x01' or len(rows)!=count or any(n and (o<16+16*count or o+n>len(bar)) for _,_,_,o,n in rows):
+    if any(n and (o<16+16*count or o+n>len(bar)) for _,_,_,o,n in rows):
         raise ValueError('Invalid KH2 archive')
     return rows
 
@@ -77,6 +81,26 @@ def encode_events(ranges, frames):
     for ts,op,args in frames:
         result.extend(struct.pack('<hBB'+'h'*len(args),*ts,op,len(args),*args))
     return result
+
+
+def retime_finisher(body, disc):
+    _, _, _, clip_offset, _ = directory(body)[206]
+    clip = get(body, 206)
+    _, _, _, trigger_offset, trigger_size = next(row for row in directory(clip) if row[0] == 16)
+    offset = clip_offset + trigger_offset
+    ranges, frames = events(body[offset:offset + trigger_size])
+    disc_clip = get(disc, 206)
+    disc_trigger = next(i for i, row in enumerate(directory(disc_clip)) if row[0] == 16)
+    disc_ranges, _ = events(get(disc_clip, disc_trigger))
+    [hit_end] = [end for (_, end), op, args in disc_ranges if (op, args) == (10, (435, 1))]
+    [hold] = [i for i, (times, op, args) in enumerate(ranges)
+              if op == 3 and args == (0,) and times in ([0, 53], [0, hit_end])]
+    # The action must stay airborne until the disc's authored collision window ends.
+    ranges[hold][0][1] = hit_end
+    encoded = encode_events(ranges, frames)
+    if len(encoded) != trigger_size:
+        raise ValueError('Unexpected Axel finisher trigger size')
+    return body[:offset] + encoded + body[offset + trigger_size:]
 
 
 # Body animation frame, object voice cue. The weapon retains its own sound effects.
@@ -184,6 +208,8 @@ def stage(archive, output):
                 members[16]: struct.pack('<BBH',0,0,4),
             })
             (obj/(alias+'.mset')).write_bytes(replace(bank,changes))
+        body = obj/'MP_AXEL_RTN.mset'
+        body.write_bytes(retime_finisher(body.read_bytes(), (obj/'MP_AXEL_DISC.mset').read_bytes()))
         voice = output / AXEL_VOICE
         voice.parent.mkdir(parents=True, exist_ok=True)
         voice.write_bytes(companion_voice(z.read('remastered/obj/N_PO010_RTN.a.us/voice/battle/us/xion'),

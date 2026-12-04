@@ -1,0 +1,12 @@
+@wait field timeout 5500
+@expect world 2
+@expect area 8
+@wait frames 420
+@press B until frames 260 every 9 hold 3 timeout 350
+@wait frames 420
++1 +75 - -32767 0
+@wait frames 24
++1 +75 - 32767 0
+@wait frames 24
+@wait arena-result timeout 15000
+@wait frames 12

@@ -5,7 +5,23 @@ import time
 
 PORT = 39751
 HOST_SIZE, GUEST_SIZE = 65, 31
+POSE_SIZE, MAGIC_SIZE = HOST_SIZE + 24, 49
 HEX = b'0123456789abcdef'
+PORT_REBIND_DELAY = 2
+
+
+class Room:
+    def __init__(self, host, now):
+        self.host = host
+        self.host_seen = now
+        self.guest = None
+        self.guest_seen = 0
+
+
+def same_peer(current, candidate, silence):
+    return current == candidate or (
+        current[0] == candidate[0] and silence >= PORT_REBIND_DELAY
+    )
 
 
 class Relay:
@@ -15,7 +31,7 @@ class Relay:
 
     def route(self, data, address, now):
         if now - self.last_sweep >= 1:
-            self.rooms = {k: r for k, r in self.rooms.items() if now - r[2] < 15}
+            self.rooms = {k: r for k, r in self.rooms.items() if now - r.host_seen < 15}
             self.last_sweep = now
         role, code = data[:2], data[2:18]
         if len(code) != 16 or any(c not in HEX for c in code):
@@ -23,23 +39,29 @@ class Relay:
         room = self.rooms.get(code)
         if role == b'H1' and len(data) == HOST_SIZE:
             if room is None and len(self.rooms) < 256:
-                room = self.rooms[code] = [address, None, now]
-            if room and room[0] == address:
-                room[2] = now
-                return room[1]
-        if role == b'H2' and len(data) == HOST_SIZE + 24 and room and room[0] == address:
-            return room[1]
-        if role == b'G1' and len(data) == GUEST_SIZE and room and room[0] != address:
-            if room[1] is None:
-                room[1] = address
-            if room[1] == address:
-                return room[0]
+                room = self.rooms[code] = Room(address, now)
+            if room and address != room.guest and same_peer(room.host, address, now - room.host_seen):
+                room.host = address
+                room.host_seen = now
+                return room.guest
+        if room and room.host == address and (role, len(data)) in ((b'H2', POSE_SIZE), (b'H3', MAGIC_SIZE)):
+            room.host_seen = now
+            return room.guest
+        if role == b'G1' and len(data) == GUEST_SIZE and room and room.host != address:
+            if room.guest is None or same_peer(room.guest, address, now - room.guest_seen):
+                room.guest = address
+                room.guest_seen = now
+                return room.host
 
 
 def serve(sock):
     relay = Relay()
     while True:
-        data, address = sock.recvfrom(128)
+        try:
+            data, address = sock.recvfrom(128)
+        except ConnectionResetError:
+            # Winsock can report an unreachable peer on the next UDP receive.
+            continue
         dest = relay.route(data, address, time.monotonic())
         if dest:
             try:

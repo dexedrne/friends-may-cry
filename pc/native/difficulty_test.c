@@ -6,6 +6,7 @@ extern u32 rmc_damage_body(u64 victim,u64 packet,u64 attack,s32 lane,s32 home);
 static u8 save[0x4000], sheet[0x278], actor[0xe00], command[0x30], sstm[0x200], params[16];
 static u32 last_award;
 static unsigned hp_calls, displayed_rewards;
+static int arena_heal_calls,arena_heal_amount;
 static void *apply_entry, *bonus_entry, *usable_entry;
 
 #define STUB(name, result) static u64 name(u64 a,u64 b,u64 c,u64 d){ \
@@ -22,8 +23,14 @@ STUB(original_usable,3)
 static u64 add_hp(u64 s,u64 amount,u64 unused,u64 flag){
     assert(s==(u64)sheet && unused==0 && flag<=1);
     hp_calls++;
-    wr32(s,rd32(s)+(u32)amount);
+    s32 hp=(s32)rd32(s)+(s32)amount,maximum=(s32)rd32(s+4);
+    wr32(s,hp>maximum?maximum:hp);
     return 0;
+}
+void mp_pc_item_heal(uintptr_t healed,int amount){
+    assert(healed==(uintptr_t)sheet);
+    arena_heal_calls++;
+    arena_heal_amount=amount;
 }
 static u64 append_message(u64 list,u64 value,u64 name,u64 unused){
     (void)unused;
@@ -84,7 +91,14 @@ int main(void){
     assert(usable((u64)rec,2,0,0)==3);
     rec[5]=0; rec[4]=50; rec[0]=1; wr32(s,10); wr32(s+4,100);
     apply((u64)rec,2,1,100); assert(rd32(s)==60);
+    assert(arena_heal_calls==1 && arena_heal_amount==50);
     command[0x2f]=2; apply((u64)rec,2,1,100); assert(rd32(s)==10);
+    assert(arena_heal_calls==1);
+    command[0x2f]=0; wr32(s,95);
+    apply((u64)rec,2,1,100);
+    assert(rd32(s)==100 && arena_heal_calls==2 && arena_heal_amount==5);
+    rec[0]=3; apply((u64)rec,2,1,100);
+    assert(arena_heal_calls==2);
     memset(rec,0,sizeof rec); rec[1]=2; rec[2]=8; rec[3]=10; rec[12]=1;
     unsigned before=hp_calls; bonus((u64)rec,s); assert(hp_calls==before);
     rec[4]=1; rec[12]=8; bonus((u64)rec,s); assert(rd32(s+4)==104 && rd32(s+0x184)==5);

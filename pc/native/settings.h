@@ -3,6 +3,13 @@
 #include <stdint.h>
 extern const wchar_t *rmc_folder;
 int settings_store(const char *section, const char *key, int value);
+int rmc_player_weapon_allowed(void);
+int rmc_player_blocks_drive(void);
+int rmc_versus_axel_chakrams(void);
+int rmc_practice_active(void);
+int rmc_legacy_practice_damage(void);
+uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row);
+void mp_pc_item_heal(uintptr_t sheet,int amount);
 void settings_plan(void);
 void cheats_frame(void);
 void cheats_refresh(void);

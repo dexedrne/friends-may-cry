@@ -29,6 +29,9 @@ b0d54d # Theater unlock flag
 101f60 # stock confirm preamble
 3ad9a0 hook
 105e10 hook
+133e00 hook # controller mapping
+134faf # XInput decoder return
+8bb2c0 # first pad's physical input word
 431a70 hook
 3ebf30
 3ee8c0

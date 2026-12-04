@@ -3,25 +3,67 @@
 #include "settings.h"
 #include "guide.h"
 #include "multiplayer.h"
+#include "guest_dash.h"
+#include "../../fl/runtime/arena_damage.h"
+#include "../../fl/runtime/sora_combo.h"
 #ifdef _WIN32
 #include <stdlib.h>
 #include <windows.h>
 #include <bcrypt.h>
+#include "controller.h"
 #endif
 static int pc_session;
 int mp_pc_active(void){return pc_session;}
 static int mp_direct,mp_departure,pc_arena,mp_joined,mp_local,mp_partner=-1,mp_room;
 static int mp_outcome,mp_round,mp_life[2],mp_wins[2],mp_notice,mp_seen_field;
 static unsigned long long mp_until;
-static int guest_round_hp;
+static unsigned long long combat_tick,once_more_tick[2];
+static unsigned long long guard_recoil_until[2];
+static int guest_round_hp,guest_score_changed,host_next_round;
 static unsigned guard_window,guard_rearm,reversal_window,reversal_rearm;
+static struct {
+    uintptr_t actor,dash_target;
+    unsigned guard, guard_rearm, reversal, reversal_rearm, motion;
+    unsigned dash_frames,dash_rearm;
+    unsigned long long attack_buffer_until,attack_pulse_until;
+    int circle_held,dash_circle,dash_pending;
+    int square_held,square_mask;
+    struct arena_reversal_path path;
+} host_defense;
+
+static void mp_reset_host_defense(void){
+    memset(&host_defense,0,sizeof host_defense);
+}
+
+static inline char mp_host_defense_sample(unsigned buttons,unsigned trigger,int locked,int focused){
+    if(host_defense.guard) --host_defense.guard;
+    if(host_defense.guard_rearm) --host_defense.guard_rearm;
+    if(host_defense.reversal) --host_defense.reversal;
+    if(host_defense.reversal_rearm) --host_defense.reversal_rearm;
+    int pressed=focused && (buttons&0x4000) && !host_defense.square_held;
+    host_defense.square_held=!focused || (buttons&0x4000)!=0;
+    if(!pressed || (buttons&0x100) || locked || host_defense.guard || host_defense.reversal) return 0;
+    char action=arena_defense(buttons,trigger);
+    if(action=='V'){
+        if(host_defense.reversal_rearm) return 0;
+        host_defense.reversal=ARENA_REVERSAL_FRAMES;
+        host_defense.reversal_rearm=ARENA_REVERSAL_REARM;
+    }else{
+        if(host_defense.guard_rearm || host_defense.reversal_rearm) return 0;
+        host_defense.guard=ARENA_GUARD_FRAMES;
+        host_defense.guard_rearm=ARENA_GUARD_REARM;
+    }
+    return action;
+}
+
 int mp_guest_reversal(int press){
     if(press && !reversal_rearm && !guard_window){
-        reversal_window=12;
-        reversal_rearm=24;
+        reversal_window=ARENA_REVERSAL_FRAMES;
+        reversal_rearm=ARENA_REVERSAL_REARM;
     }
     return reversal_window;
 }
+int mp_guest_reversal_ready(void){return !reversal_rearm;}
 void mp_guest_guard_tick(void){
     if(guard_window) --guard_window;
     if(guard_rearm) --guard_rearm;
@@ -29,7 +71,7 @@ void mp_guest_guard_tick(void){
     if(reversal_rearm) --reversal_rearm;
 }
 int mp_guest_guard(int press){
-    if(press && !guard_rearm && !reversal_window){
+    if(press && !guard_rearm && !reversal_rearm){
         guard_window=ARENA_GUARD_FRAMES;
         guard_rearm=ARENA_GUARD_REARM;
     }
@@ -37,18 +79,179 @@ int mp_guest_guard(int press){
 }
 static unsigned long long round_paused_at;
 static int practice,practice_reset,practice_dummy_pinned;
+static struct {
+    unsigned long long last_hit,last_air,until;
+    uintptr_t actor;
+    struct arena_reversal_path path;
+    unsigned motion;
+    int armed,reversing;
+} dummy_defense;
+static enum dummy_response dummy_mixed_next;
+int mp_pc_guard_recoiling(int side){
+    return pc_arena && !rmc_legacy_practice_damage() && !mp_joined && !mp_departure && mp_until && !mp_outcome &&
+           combat_tick<guard_recoil_until[side];
+}
+static void mp_note_guard_recoil(int side){guard_recoil_until[side]=combat_tick+ARENA_GUARD_RECOIL;}
 int rmc_practice_active(void){return practice;}
+int rmc_legacy_practice_damage(void){return practice && mp.level<PRACTICE_EXPERT;}
 int practice_dummy_released(void){return practice && !mp.level && !practice_dummy_pinned;}
 static uintptr_t mp_slot,practice_player,practice_cpu;
+static const float station_plaza_starts[2][3]={{-1500,-12,100},{-300,-12,100}};
 enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_HP=28 };
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
 static uintptr_t gauntlet_partner_slot,gauntlet_partner;
+static int gauntlet_warned;
+static int mp_stock_defense_active(uintptr_t actor){
+    return actor && actor==host_defense.actor && pc_arena && !mp_joined && !mp_departure &&
+           !mp_outcome && !round_paused_at && mp_until;
+}
+static uintptr_t mp_stock_defense_target(void){
+    if(!practice) return rd64(data_at(0x2a239b0));
+    return gauntlet_stage && !practice_cpu?gauntlet_partner:practice_cpu;
+}
+
+void mp_pc_sora_host_facing(uintptr_t actor,int attack_input);
+
+/* Steam's XInput decoder records physical controls before applying its pad mapping. */
+static u64 mp_stock_pad_filter(u64 buttons,int active){
+    enum { RAW_LT=0x100, RAW_LB=0x400, RAW_CIRCLE=0x2000, RAW_SQUARE=0x8000 };
+    if(!(buttons&RAW_SQUARE)) host_defense.square_mask=0;
+    if(!active){
+        host_defense.dash_frames=host_defense.dash_pending=0;
+        host_defense.attack_buffer_until=host_defense.attack_pulse_until=0;
+        host_defense.circle_held=(buttons&RAW_CIRCLE)!=0;
+        if(!host_defense.circle_held) host_defense.dash_circle=0;
+        return buttons;
+    }
+    if((buttons&RAW_SQUARE) && !(buttons&RAW_LB)) host_defense.square_mask=1;
+    u64 filtered=host_defense.square_mask?buttons&~(u64)RAW_SQUARE:buttons;
+    if(buttons&RAW_LB) host_defense.attack_buffer_until=host_defense.attack_pulse_until=0;
+    if(mp_pc_guard_recoiling(0) && !(buttons&RAW_LB)){
+        host_defense.attack_pulse_until=0;
+        int attack=(buttons&RAW_CIRCLE)!=0;
+        if(!attack) host_defense.dash_circle=0;
+        else if(!host_defense.circle_held){
+            host_defense.dash_circle=(buttons&(RAW_LT|RAW_SQUARE))==RAW_LT;
+            if(!host_defense.dash_circle) host_defense.attack_buffer_until=combat_tick+60;
+        }
+        host_defense.circle_held=attack;
+        host_defense.dash_pending=0;
+        return filtered&~(u64)RAW_CIRCLE;
+    }
+    if(host_defense.attack_buffer_until && combat_tick>=host_defense.attack_buffer_until)
+        host_defense.attack_buffer_until=0;
+    if(host_defense.attack_buffer_until){
+        uintptr_t actor=host_defense.actor;
+        unsigned motion=actor?rd32(actor+0x184):0;
+        int strike=(motion>=600 && motion<688) || motion==724 || motion==728 || motion==732 || motion==736;
+        int hurt=actor && (((motion>=10 && motion<=19) || motion==42) && !(rd32(actor+0x18c)&4));
+        if(!strike && !hurt && !host_defense.guard && !host_defense.reversal && !host_defense.dash_frames &&
+           !(buttons&RAW_LT)){
+            host_defense.attack_buffer_until=0;
+            host_defense.attack_pulse_until=combat_tick+2;
+        }
+    }
+    if(combat_tick<host_defense.attack_pulse_until) filtered|=RAW_CIRCLE;
+    else host_defense.attack_pulse_until=0;
+    if(!(buttons&RAW_CIRCLE)){
+        host_defense.circle_held=host_defense.dash_circle=0;
+        return filtered;
+    }
+    if(!host_defense.circle_held){
+        host_defense.dash_circle=(buttons&(RAW_LT|RAW_LB|RAW_SQUARE))==RAW_LT;
+        if(host_defense.dash_circle) host_defense.dash_pending=1;
+        else{
+            host_defense.dash_pending=0;
+            if(!(buttons&RAW_LB)){
+                host_defense.dash_frames=0;
+                mp_pc_sora_host_facing(host_defense.actor,1);
+            }
+        }
+        host_defense.circle_held=1;
+    }
+    return host_defense.dash_circle?filtered&~(u64)(RAW_CIRCLE|RAW_LT):filtered;
+}
+
+static Fn4 orig_stock_pad_decode;
+static u64 stock_pad_decode(u64 source,u64 output,u64 mapping,u64 d){
+    /* Keep other pads, other backends and menu reads on the original decoder path. */
+    if((uintptr_t)__builtin_return_address(0)!=data_at(0x134faf) || source!=data_at(0x8bb2c0))
+        return orig_stock_pad_decode(source,output,mapping,d);
+    int active=mp_stock_defense_active(rd64(data_at(0x2a11100))) &&
+        !rd8(data_at(0x9006b0)) && !rd32(data_at(0xb1d5ec)) && rd16(data_at(0x717008))==mp_places[mp.arena];
+    u64 buttons=rd64(source);
+#ifdef _WIN32
+    int recoil_input=active && (host_defense.attack_buffer_until || host_defense.attack_pulse_until || mp_pc_guard_recoiling(0));
+    if(recoil_input && !game_window_focused()){
+        host_defense.attack_buffer_until=host_defense.attack_pulse_until=0;
+        return orig_stock_pad_decode(source,output,mapping,d);
+    }
+#endif
+    u64 filtered=mp_stock_pad_filter(buttons,active);
+    if(filtered==buttons) return orig_stock_pad_decode(source,output,mapping,d);
+    wr64(source,filtered);
+    u64 result=orig_stock_pad_decode(source,output,mapping,d);
+    wr64(source,buttons);
+    return result;
+}
+
+static int mp_stock_dash_step(uintptr_t actor,uintptr_t target,float *x,float *z){
+    float from[3],to[3];
+    memcpy(from,(void *)(actor+0x670),sizeof from);
+    memcpy(to,(void *)(target+0x670),sizeof to);
+    return guest_dash_step(from,to,0,GUEST_DASH_STEP,x,z);
+}
+
+static inline int mp_stock_dash_begin(uintptr_t actor,uintptr_t target,int locked){
+    int requested=host_defense.dash_pending;
+    host_defense.dash_pending=0;
+    if(!requested || !target || locked || host_defense.guard || host_defense.reversal_rearm || host_defense.dash_rearm) return 0;
+    float x,z;
+    if(!mp_stock_dash_step(actor,target,&x,&z)) return 0;
+    host_defense.dash_frames=GUEST_DASH_FRAMES;
+    host_defense.dash_rearm=GUEST_DASH_RECOVERY;
+    host_defense.dash_target=target;
+    return 1;
+}
+
+int mp_pc_defense_delta(uintptr_t actor,uintptr_t delta){
+    if(!delta) return 0;
+    if(practice && !mp.level && mp.dummy_response && mp_until && !mp_outcome && !mp_departure && actor && actor==practice_cpu &&
+       actor==dummy_defense.actor && dummy_defense.reversing && combat_tick<dummy_defense.until){
+        float position[3],x,z;
+        memcpy(position,(void *)(actor+0x670),sizeof position);
+        arena_reversal_delta(dummy_defense.path,position[0],position[2],
+                            ARENA_REVERSAL_FRAMES+1-(unsigned)(dummy_defense.until-combat_tick),&x,&z);
+        memcpy((void *)delta,&x,sizeof x);
+        memcpy((void *)(delta+8),&z,sizeof z);
+        return 1;
+    }
+    if(!mp_stock_defense_active(actor) || actor!=rd64(data_at(0x2a11100)) ||
+       (!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames)) return 0;
+    float x=0,z=0;
+    if(host_defense.reversal){
+        float position[3];
+        memcpy(position,(void *)(actor+0x670),sizeof position);
+        arena_reversal_delta(host_defense.path,position[0],position[2],ARENA_REVERSAL_FRAMES+1-host_defense.reversal,&x,&z);
+    }else if(host_defense.dash_frames){
+        uintptr_t target=mp_stock_defense_target();
+        if(!target || target!=host_defense.dash_target || !mp_stock_dash_step(actor,target,&x,&z)){
+            host_defense.dash_frames=0;
+            return 0;
+        }
+    }
+    memcpy((void *)delta,&x,sizeof x);
+    memcpy((void *)(delta+8),&z,sizeof z);
+    return 1;
+}
+int rmc_player_weapon_allowed(void){return !pc_arena || (practice && !gauntlet_stage);}
+int rmc_versus_axel_chakrams(void){return pc_arena && !practice && mp.fighter==2 && mp.axel_host_chakrams;}
 static struct mp_settings pre_gauntlet;
 static void gauntlet_start(int stage,int hp){
     mp_until=round_paused_at=0;
     mp_seen_field=mp_outcome=mp_notice=mp_round=0;
-    gauntlet_stage=stage; gauntlet_carry=hp;
+    gauntlet_stage=stage; gauntlet_carry=hp; gauntlet_warned=0;
     mp.fighter=mp.gauntlet_fighter;
     gauntlet_partner_hp=stage==GAUNTLET_STAGES?GAUNTLET_PARTNER_HP:0;
     practice=pc_session=pc_arena=mp_departure=1;
@@ -64,13 +267,14 @@ static void gauntlet_seed(uintptr_t save){
 static char practice_names[64];
 #ifdef _WIN32
 #include <math.h>
-#include "controller.h"
 FILE *open_packed(const char *);
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 static int network_roster_active(void){
     return pc_arena && !practice && !mp_joined && !mp_departure && mp_until && !round_paused_at && !mp_outcome;
 }
+static unsigned practice_dummy_jump_frame,practice_reset_held;
 #include "practice_roster.inc"
+static struct roster_input network_host_input,practice_input;
 #endif
 static unsigned char mp_old_row[96],mp_old_blade_names[64];
 static uintptr_t mp_blade_row;
@@ -91,6 +295,7 @@ static void mp_cleanup(void);
 static int mp_load_network_fighter(int side,int fighter,int appearance){
     if(fighter==MP_RIKU && !mp_riku_look_ready(appearance)) return 0;
     if(fighter==MP_LARXENE && !mp_larxene_versus_ready()) return 0;
+    if(fighter==MP_SORA && !mp_sora_versus_ready()) return 0;
 #ifdef _WIN32
     return roster_load(side,fighter) && (fighter!=MP_RIKU || roster[side].shared_riku);
 #else
@@ -102,6 +307,7 @@ int mp_pc_arena(void){return pc_arena;}
 int mp_pc_pick(void){
     if(mp_local==MP_RIKU) return RIKU_PICK+mp.riku_look[1];
     if(mp_local==MP_LARXENE) return LARXENE_PICK;
+    if(mp_local==MP_SORA) return SORA_PICK;
     return mp_local==MP_KAIRI?KAIRI_PICK:'0'+mp_local;
 }
 int mp_pc_lobby_state(void){
@@ -115,6 +321,7 @@ void mp_pc_lobby(int pick){
     if(pick>='0' && pick<='2') mp_partner=pick-'0';
     else if(pick==KAIRI_PICK && mp_kairi_versus_ready()) mp_partner=MP_KAIRI;
     else if(pick==LARXENE_PICK && mp_load_network_fighter(1,MP_LARXENE,0)) mp_partner=MP_LARXENE;
+    else if(pick==SORA_PICK && mp_load_network_fighter(1,MP_SORA,0)) mp_partner=MP_SORA;
     else if(pick>=RIKU_PICK && pick<RIKU_PICK+RIKU_LOOKS && !mp.coop &&
             mp_load_network_fighter(1,MP_RIKU,pick-RIKU_PICK)){
         mp_partner=MP_RIKU;
@@ -140,14 +347,29 @@ static void mp_player_bank(uintptr_t row,int fighter,int shared){
     }else if(shared) mp_riku_bank(row,0);
     else mp_boss_bank(row,fighter,0);
 }
+static void mp_sora_guest_bank(uintptr_t row,uintptr_t player){
+    wr8(row+7,rd8(player+7));
+    mp_player_bank(row,MP_SORA,0);
+}
 int mp_pc_partner(void){return mp_partner;}
+int mp_pc_sora_guest(void){return pc_arena && (mp_joined?mp_local:mp_partner)==MP_SORA;}
+int mp_pc_kairi_guest(void){return pc_arena && !practice && (mp_joined?mp_local:mp_partner)==MP_KAIRI;}
 int mp_pc_custom_guest(void){return pc_arena && (mp_partner==MP_RIKU || mp_partner==MP_LARXENE);}
 static void mp_next_round(void){
     if(practice)practice_reset=1;
+    else{
+        host_next_round=1;
+        uintptr_t host=rd64(data_at(0x2a11100)),guest=rd64(data_at(0x2a239b0));
+        uintptr_t host_sheet=host?rd64(host+0x5c0):0;
+        uintptr_t guest_sheet=guest && mp_pc_kairi_guest()?rd64(guest+0x5c0):0;
+        if(host_sheet) call4(0x3c20c0,host_sheet,0,0,0);
+        if(guest_sheet) call4(0x3c20c0,guest_sheet,0,0,0);
+    }
 #ifdef _WIN32
     if(!practice) for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
 #endif
     if(practice || mp_round>=mp.rounds+1){mp_round=0;mp_wins[0]=mp_wins[1]=0;}
+    mp_reset_host_defense();
     guard_window=guard_rearm=reversal_window=reversal_rearm=0;
     guest_round_hp=0;
     mp_outcome=mp_notice=0;mp_until=round_paused_at=0;
@@ -156,10 +378,20 @@ void mp_pc_round(unsigned long long now){
     if(!pc_arena || mp_joined || mp_outcome) return;
     mp_seen_field=1;
     if(!mp_until){
+        host_next_round=0;
+        mp_reset_host_defense();
+#ifdef _WIN32
+        network_host_input=(struct roster_input){0};
+#endif
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
+        memset(&dummy_defense,0,sizeof dummy_defense);
+        dummy_mixed_next=DUMMY_PASSIVE;
+        combat_tick=1;
+        guard_recoil_until[0]=guard_recoil_until[1]=0;
+        once_more_tick[0]=once_more_tick[1]=0;
         ++mp_round;
         if(gauntlet_stage){
-            mp_until=~0ULL;
+            mp_until=now+1000ULL*GAUNTLET_SECONDS;
             mp_life[0]=gauntlet_carry;
             mp_life[1]=gauntlet_fights[gauntlet_stage-1].hp;
         }else if(practice){
@@ -167,13 +399,31 @@ void mp_pc_round(unsigned long long now){
             mp_life[0]=mp_life[1]=PRACTICE_HP;
             practice_dummy_pinned=!mp.level;
         }else{
+            if(mp.arena==STATION_PLAZA){
+                uintptr_t host=rd64(data_at(0x2a11100)),guest=rd64(data_at(0x2a239b0));
+                if(host && guest && host!=guest){
+                    memcpy((void *)(host+0x670),station_plaza_starts[0],sizeof station_plaza_starts[0]);
+                    memcpy((void *)(guest+0x670),station_plaza_starts[1],sizeof station_plaza_starts[1]);
+#ifdef _WIN32
+                    roster_face(host,guest);
+                    roster_face(guest,host);
+#endif
+                }
+            }
             mp_until=now+1000ULL*mp_seconds[mp.time];
-            mp_life[0]=mp_life[1]=mp_hp[mp.hp];
+            mp_life[0]=mp_life[1]=mp_max_hp();
         }
     }
     if(gauntlet_stage){
         if(mp_life[0]<=0) mp_outcome=3;
         else if(!mp_life[1] && !gauntlet_partner_hp) mp_outcome=2;
+        else if(now>=mp_until) mp_outcome=3;
+        else if(!gauntlet_warned && mp_until-now<=10000){
+            static u8 warning[32];
+            menu_encode(warning,"10 seconds left!");
+            gauntlet_warned=1;
+            call4(0x17b710,(uintptr_t)warning,0,0,0);
+        }
         return;
     }
     if(practice && !mp.level){
@@ -185,6 +435,39 @@ void mp_pc_round(unsigned long long now){
         if(mp_outcome<4) ++mp_wins[mp_outcome-2];
     }
 }
+static int mp_once_more_active(int side,uintptr_t actor){
+    unsigned long long last=once_more_tick[side];
+    if(!last || last==combat_tick || !actor) return last!=0;
+    unsigned motion=rd32(actor+0x184),flags=rd32(actor+0x18c);
+    int airborne=(flags&0x40)!=0;
+#ifdef _WIN32
+    if(!airborne) airborne=(u8)call4(0x3ba9a0,actor,0,0,0)!=0;
+#endif
+    int hit_motion=side && ((motion>=10 && motion<=19) || (motion==180 && !reversal_window));
+    int ready=((flags&4) && !hit_motion) || (!airborne && motion==214);
+#ifdef _WIN32
+    if(roster_profile_controlled(side) && roster[side].actor==actor){
+        const RFighter *fighter=&roster[side];
+        if(fighter->step_frame<fighter->hurt_until) return 1;
+        ready=!airborne && !fighter->hurt_until &&
+            (fighter->bank<0 || fighter->bank==R_IDLE || fighter->bank==R_RUN);
+    }
+#endif
+    /* Airborne recovery keeps protection alive until landing or the fighter regains control. */
+    if(ready || (!airborne && combat_tick-last>=150)){
+        once_more_tick[side]=0;
+        return 0;
+    }
+    if(airborne) once_more_tick[side]=combat_tick;
+    return 1;
+}
+void mp_pc_combat_tick(uintptr_t host,uintptr_t guest){
+    if(!pc_arena || rmc_legacy_practice_damage() || mp_joined || !mp_until || mp_outcome || round_paused_at) return;
+    ++combat_tick;
+    if(practice || !mp.critical) return;
+    mp_once_more_active(0,host);
+    mp_once_more_active(1,guest);
+}
 /* Keep a KO actor alive until the results menu releases the field. */
 static void arena_gauge(uintptr_t sheet,int hp,int max_hp){
     wr32(sheet+4,max_hp);
@@ -192,16 +475,42 @@ static void arena_gauge(uintptr_t sheet,int hp,int max_hp){
 }
 void mp_pc_host_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
     if(pc_arena && !mp_joined && mp_until){
-        arena_gauge(host_sheet,mp_life[0],mp_hp[mp.hp]);
-        arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
+        arena_gauge(host_sheet,mp_life[0],mp_max_hp());
+        arena_gauge(guest_sheet,mp_life[1],mp_max_hp());
     }
 }
 /* Short invites predate host-owned gauges. Tag them with the agreed maximum
    so a new guest can still play with an older host. Long invites already carry HP. */
+static unsigned mp_hp_tag(void){return mp.hp==LONG_DUEL_HP_INDEX && !mp.critical?0:(unsigned)mp_max_hp()<<16;}
 unsigned mp_pc_wire_hp(int side){
-    if(!pc_arena || mp_joined || !mp_until) return UINT32_MAX;
-    unsigned tag=mp.hp==LONG_DUEL_HP_INDEX?0:(unsigned)mp_hp[mp.hp]<<16;
-    return tag | (unsigned)mp_life[side];
+    if(!pc_arena || mp_joined) return UINT32_MAX;
+    /* Let the guest close its result screen before its field input starts the next clock. */
+    if(!mp_until) return host_next_round?(mp_hp_tag() | (unsigned)mp_max_hp()):UINT32_MAX;
+    return mp_hp_tag() | (unsigned)mp_life[side];
+}
+/* Result H1 packets have no movement. Both tag words also pass older guests' coordinate checks. */
+static const char score_tag[]="ARENAWIN";
+void mp_pc_write_score(unsigned char field[12]){
+    if(practice || !mp.rounds || !mp_outcome) return;
+    memcpy(field,score_tag,8);
+    field[8]=0;
+    field[9]=mp_round;
+    field[10]=mp_wins[0];
+    field[11]=mp_wins[1];
+}
+void mp_pc_read_score(const unsigned char field[12]){
+    if(!pc_arena || !mp_joined || !mp.rounds) return;
+    int round=field[9],host=field[10],guest=field[11];
+    if(!guest_round_hp || !mp_outcome || memcmp(field,score_tag,8) || field[8] ||
+       !round || round>mp.rounds+1 || host+guest>round ||
+       (mp_outcome==2 && !host) || (mp_outcome==3 && !guest) ||
+       (mp_outcome==4 && host+guest==round))
+        round=host=guest=0;
+    if(mp_notice && (round!=mp_round || host!=mp_wins[0] || guest!=mp_wins[1]))
+        guest_score_changed=1;
+    mp_round=round;
+    mp_wins[0]=host;
+    mp_wins[1]=guest;
 }
 int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
     if(!pc_session || !mp_joined) return 1;
@@ -212,8 +521,8 @@ int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
     unsigned ready=mp_local==MP_RIKU?RIKU_READY+mp.riku_look[1]:16+mp_local;
     if(state==ready) mp_room=mp_places[mp.arena];
     if(!mp_room || room!=(unsigned)mp_room || state<1 || state>4) return 0;
-    unsigned limit=mp_hp[mp.hp],tag=mp.hp==LONG_DUEL_HP_INDEX?0:limit<<16;
-    if(tag && !guest_round_hp && host<=0xffff && guest<=0xffff){
+    unsigned limit=mp_max_hp(),tag=mp_hp_tag();
+    if(!mp.critical && mp.hp<LONG_DUEL_HP_INDEX && !guest_round_hp && host<=0xffff && guest<=0xffff){
         /* Older short-invite hosts send untagged sheets and own the result. */
         mp_outcome=state==1?0:(int)state;
         return 1;
@@ -230,13 +539,27 @@ int mp_pc_snapshot(unsigned state,unsigned room,unsigned host,unsigned guest){
 }
 void mp_pc_guest_gauges(uintptr_t host_sheet,uintptr_t guest_sheet){
     if(pc_arena && mp_joined && guest_round_hp){
-        arena_gauge(host_sheet,mp_life[0],mp_hp[mp.hp]);
-        arena_gauge(guest_sheet,mp_life[1],mp_hp[mp.hp]);
+        arena_gauge(host_sheet,mp_life[0],mp_max_hp());
+        arena_gauge(guest_sheet,mp_life[1],mp_max_hp());
     }
 }
 void mp_round_clock(unsigned long long now,int ready){
     if(!pc_arena || mp_joined || mp_outcome) return;
     if(!ready){
+        host_defense.guard=host_defense.reversal=0;
+        host_defense.dash_frames=host_defense.dash_pending=0;
+        host_defense.attack_buffer_until=host_defense.attack_pulse_until=0;
+        host_defense.square_held=1;
+#ifdef _WIN32
+        if(mp_until){
+            if(!practice) roster_pause_network(&network_host_input);
+            else if(!gauntlet_stage){
+                practice_defense_clear();
+                practice_reset_held=1;
+                if(mp_is_boss(mp.fighter)) roster_suspend_input(&practice_input);
+            }
+        }
+#endif
         guard_window=reversal_window=0;
         if(mp_until && mp_until!=~0ULL && !round_paused_at) round_paused_at=now;
         return;
@@ -263,11 +586,59 @@ static int arena_memory(uintptr_t p,size_t size,int writable){
 #endif
     return 1;
 }
+void mp_pc_sora_host_facing(uintptr_t actor,int attack_input){
+    if(mp.fighter!=MP_SORA || practice || !mp_stock_defense_active(actor) ||
+       host_defense.guard || host_defense.reversal || host_defense.dash_frames ||
+       actor!=rd64(data_at(0x2a11100)) || rd8(data_at(0x9006b0)) ||
+       rd32(data_at(0xb1d5ec)) || rd16(data_at(0x717008))!=mp_places[mp.arena]) return;
+    unsigned motion=rd32(actor+0x184);
+    const SoraGuestStrike *strike=sora_guest_strike(motion);
+    if(motion<724 || (motion!=736 && !strike)) return;
+    float phase;
+    memcpy(&phase,(void *)(actor+0x19c),sizeof phase);
+    if(attack_input){
+        if(motion!=724 || !(phase>strike->last_contact)) return;
+    }else if(!(phase>=0 && phase<=1)) return;
+
+    if(!arena_memory(actor,0xdd0,0)) return;
+    uintptr_t lock=rd64(actor+0xdc8),target=rd64(data_at(0x2a239b0));
+    if(!target || target==actor || !arena_memory(lock,8,0) || rd32(lock)!=2) return;
+    u32 id=rd32(lock+4);
+    /* Steam resolves the actor's object lock through the engine's object table. */
+    if(!(id&0x80000000u) || call4(0x4ad270,id,0,0,0)!=target || !arena_memory(target,0x690,0)) return;
+
+    float from[3],to[3],yaw;
+    memcpy(from,(void *)(actor+0x670),sizeof from);
+    memcpy(to,(void *)(target+0x670),sizeof to);
+    memcpy(&yaw,(void *)(actor+0x68c),sizeof yaw);
+    float dx=to[0]-from[0],dz=to[2]-from[2];
+    if(dx*sinf(yaw)+dz*cosf(yaw)<0)
+        ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,atan2f(dx,dz));
+}
 static int guest_blade_owned(uintptr_t blade,uintptr_t owner){
     if(!owner || !arena_memory(blade,0x920,1)) return 0;
     uintptr_t row=rd64(blade+0x918);
     return arena_memory(row,4,0) && rd32(row)==0x872 &&
            call4(0x4ad270,rd32(blade+0x6a0),0,0,0)==owner;
+}
+uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){
+    if(!pc_arena || practice || mp_joined || mp_departure || mp_outcome || !mp_until ||
+       mp_partner!=2 || !source || source!=guest_blade) return row;
+    uintptr_t owner=rd64(data_at(0x2a239b0));
+    if(owner!=blade_owner || !arena_memory(owner,0x188,0) || rd32(owner+0x184)!=205 ||
+       !guest_blade_owned(source,owner)) return row;
+
+    uintptr_t table=rd64(data_at(0x2ae57b0));
+    if(!arena_memory(table,8,0) || !arena_memory(row,96,0)) return row;
+    uintptr_t offset=row-(table+8);
+    if(offset%48 || offset/48+1>=rd32(table+4) || rd16(row+2)!=431 ||
+       rd16(row+6) || rd8(row+37)!=1) return row;
+
+    /* The guest disc reaches the opponent on the zero-power half of Axel's alternating contact. */
+    uintptr_t alternate=row+48;
+    if(rd16(alternate)==rd16(row) && rd16(alternate+2)==431 &&
+       rd8(alternate+37)==2 && (s16)rd16(alternate+6)>0) return alternate;
+    return row;
 }
 void mp_release_guest_blade(void){
     if(guest_blade_owned(guest_blade,blade_owner) && rd32(guest_blade+0x4dc)==2)
@@ -290,6 +661,83 @@ void mp_update_guest_blade(uintptr_t owner){
     }
     if(guest_blade) wr32(guest_blade+0x4dc,2);
 }
+static void practice_dummy_recovery(uintptr_t actor){
+    if(!dummy_defense.last_hit || combat_tick==dummy_defense.last_hit) return;
+    unsigned motion=rd32(actor+0x184),flags=rd32(actor+0x18c);
+#ifdef _WIN32
+    int airborne=practice_airborne(actor);
+#else
+    int airborne=(flags&0x40)!=0;
+#endif
+    if(airborne){
+        dummy_defense.last_air=combat_tick;
+        return;
+    }
+    int ready=((flags&4) && !(motion>=10 && motion<=19)) || motion==214;
+#ifdef _WIN32
+    if(mp_is_boss(mp.cpu)) ready=!motion || motion==1024+R_IDLE;
+#endif
+    unsigned long long ground_since=dummy_defense.last_air>dummy_defense.last_hit?dummy_defense.last_air:dummy_defense.last_hit;
+    if(!ready && combat_tick-ground_since<150) return;
+    dummy_defense.last_hit=0;
+    if(mp.dummy_response==DUMMY_RECOVERY_GUARD){
+        if(ready) dummy_defense.until=combat_tick+(mp.cpu==MP_RIKU?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
+    }else dummy_defense.armed=1;
+    mp_life[1]=PRACTICE_HP;
+}
+static int practice_dummy_reversal(uintptr_t attacker,uintptr_t actor){
+    float from[3],to[3],yaw;
+    memcpy(from,(const void *)(actor+0x670),sizeof from);
+    memcpy(to,(const void *)(attacker+0x670),sizeof to);
+    memcpy(&yaw,(const void *)(actor+0x68c),sizeof yaw);
+    float heading=arena_reversal_heading(from[0]-to[0],from[2]-to[2],yaw);
+    if(!isfinite(from[0]) || !isfinite(from[2]) || !isfinite(to[0]) ||
+       !isfinite(to[2]) || !isfinite(heading)) return 0;
+    dummy_defense.actor=actor;
+    dummy_defense.path=arena_reversal_path(from[0],from[2],heading);
+    dummy_defense.reversing=1;
+#ifdef _WIN32
+    ((void (*)(uintptr_t,float))rmc_site(0x3b6560))(actor,heading);
+    unsigned slot=mp_is_boss(mp.cpu)?1024+R_DODGE:mp.cpu==MP_SORA?814:2;
+    uintptr_t bank=rd64(actor+0x158);
+    if(bank && call4(0x40d7a0,bank,slot,0,0)){
+        ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,slot,0.f,0.f);
+        dummy_defense.motion=slot;
+    }
+#endif
+    return 1;
+}
+static int practice_dummy_blocks(uintptr_t attacker,uintptr_t actor,uintptr_t attack){
+    practice_dummy_recovery(actor);
+    if(mp.dummy_response==DUMMY_RECOVERY_GUARD){
+        if(combat_tick>=dummy_defense.until ||
+           !arena_guard_reaches(attacker,actor,!mp_is_boss(mp.fighter) && arena_standard_spell(attack))) return 0;
+        dummy_defense.until=combat_tick+1; /* Cover subsequent contacts in the same frame. */
+        return 1;
+    }
+    if(dummy_defense.armed){
+        dummy_defense.armed=0;
+        enum dummy_response response=mp.dummy_response;
+        if(response==DUMMY_MIXED){
+            if(dummy_mixed_next){
+                response=dummy_mixed_next;
+                dummy_mixed_next=DUMMY_PASSIVE;
+            }else{
+#ifdef _WIN32
+                response=(GetTickCount64()>>1)&1?DUMMY_REVERSAL:DUMMY_GUARD;
+#else
+                response=combat_tick&1?DUMMY_REVERSAL:DUMMY_GUARD;
+#endif
+                dummy_mixed_next=response==DUMMY_REVERSAL?DUMMY_GUARD:DUMMY_REVERSAL;
+            }
+        }
+        if(response==DUMMY_REVERSAL){
+            if(!practice_dummy_reversal(attacker,actor)) return 0;
+            dummy_defense.until=combat_tick+ARENA_REVERSAL_FRAMES;
+        }else dummy_defense.until=combat_tick+(mp.cpu==MP_RIKU?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES);
+    }
+    return combat_tick<dummy_defense.until;
+}
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
     if(!attacker || !arena_memory(player,0xd70,0)) return 0;
     if(attacker!=rd64(player+0xd60) && attacker!=rd64(player+0xd68)) return 0;
@@ -297,18 +745,41 @@ static int player_weapon_hit(uintptr_t player,uintptr_t attacker){
     u32 parent=rd32(attacker+0x6a0);
     return (parent&0x80000000u) && call4(0x4ad270,parent,0,0,0)==player;
 }
+static int mp_blocks_contact(uintptr_t attacker,uintptr_t defender,uintptr_t attack,unsigned *guard,unsigned reversal){
+    if(reversal) return 1;
+    if(!guard || !*guard) return 0;
+    if(arena_guard_reaches(attacker,defender,arena_standard_spell(attack))){
+        *guard=1; /* Cover all contacts in the frame of the block. */
+        return 1;
+    }
+    return 0;
+}
+static int mp_restore_health(int side,int amount){
+    if(amount<=0 || mp_outcome || round_paused_at || mp_life[side]<=0) return 0;
+    int maximum=gauntlet_stage?GAUNTLET_MAX_HP:practice?PRACTICE_HP:mp_max_hp();
+    int missing=maximum-mp_life[side];
+    if(missing<=0) return 0;
+    int restored=amount<missing?amount:missing;
+    mp_life[side]+=restored;
+    return restored;
+}
+void mp_pc_item_heal(uintptr_t sheet,int amount){
+    if(!pc_arena || mp_joined || mp_departure || !mp_until || !sheet) return;
+    uintptr_t host=rd64(data_at(0x2a11100));
+    if(host && sheet==rd64(host+0x5c0)){
+        mp_restore_health(0,amount);
+        return;
+    }
+    if(gauntlet_stage) return;
+    uintptr_t opponent=practice?practice_cpu:rd64(data_at(0x2a239b0));
+    if(opponent && sheet==rd64(opponent+0x5c0)) mp_restore_health(1,amount);
+}
 static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,uintptr_t host){
     if(!host || !victim || damage<=0) return damage;
     uintptr_t hero=rd64(host+0x5c0);
     int cure=attack && rd8(attack+5)==1 && rd8(attack+4)==6;
-    if(mp_outcome) return 0;
-    if(cure && attacker==host && victim==hero){
-        int heal=GAUNTLET_MAX_HP-mp_life[0];
-        if(damage<heal) heal=damage;
-        if(mp_life[0]<=0) return 0;
-        mp_life[0]+=heal;
-        return heal;
-    }
+    if(mp_outcome || round_paused_at) return 0;
+    if(cure && attacker==host && victim==hero) return mp_restore_health(0,damage);
     if(cure) return 0;
     int *life=NULL;
     if(attacker==host){
@@ -318,9 +789,10 @@ static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int
         uintptr_t entry=rd64(attacker+0x918);
         if((mp_life[1] && (attacker==practice_cpu || (entry && entry==mp_slot))) ||
            (gauntlet_partner_hp && (attacker==gauntlet_partner || (entry && entry==gauntlet_partner_slot)))){
+            if(mp_stock_defense_active(host) &&
+               mp_blocks_contact(attacker,host,attack,&host_defense.guard,host_defense.reversal)) return 0;
             life=&mp_life[0];
-            int max_hit=gauntlet_stage==2?12:GAUNTLET_MAX_HP/4;
-            if(damage>max_hit) damage=max_hit;
+            damage=arena_gauntlet_damage(gauntlet_stage,damage);
         }
     }
     if(!life || !*life) return 0;
@@ -333,7 +805,9 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     /* Only the first stat record is the HP tracked by the round. */
     if(lane!=0) return damage;
     if(gauntlet_stage && !mp_departure && !mp_until && damage>0) return 0;
-    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) || (!practice && damage<=0)) return damage;
+    int duel_damage=!rmc_legacy_practice_damage();
+    if(!pc_arena || mp_departure || (!mp_joined && !mp_until) ||
+       (duel_damage && (damage<0 || (mp_joined && !damage)))) return damage;
     uintptr_t actors[]={rd64(data_at(0x2a11100)),rd64(data_at(0x2a239b0))};
     if(!mp_joined && actors[0] && attacker!=actors[0] && victim!=rd64(actors[0]+0x5c0) &&
        player_weapon_hit(actors[0],attacker)) attacker=actors[0];
@@ -341,7 +815,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     if(mp_joined){
         for(int side=0;side<2;side++){
             if(!actors[side] || !victim || victim!=rd64(actors[side]+0x5c0)) continue;
-            if(guest_round_hp || mp.hp==LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
+            if(guest_round_hp || mp.critical || mp.hp>=LONG_DUEL_HP_INDEX) return 0; /* Both gauges come from the host. */
             if(attack && rd8(attack+5)==1 && rd8(attack+4)==6) return damage;
             int hp=(int)rd32(victim);
             return hp>damage?damage:hp>1?hp-1:0;
@@ -350,7 +824,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
     }
     if(practice){
         actors[1]=practice_cpu;
-        if(mp.level && mp.cpu>=3 && mp_slot && practice_cpu && actors[0] &&
+        if(mp.level && mp_is_boss(mp.cpu) && mp_slot && practice_cpu && actors[0] &&
            attacker!=actors[0] && attacker!=practice_cpu && victim==rd64(actors[0]+0x5c0) &&
            arena_memory(attacker,0x920,0) && rd64(attacker+0x918)==mp_slot)
             attacker=practice_cpu;
@@ -363,11 +837,7 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
             if(!actors[side] || actors[side]!=attacker) continue;
             if(actors[1-side] && victim==rd64(actors[1-side]+0x5c0)) return 0;
             if(!victim || victim!=rd64(attacker+0x5c0)) return damage;
-            if(mp_outcome || round_paused_at || mp_life[side]<=0 || damage<=0) return 0;
-            int missing=(practice?PRACTICE_HP:mp_hp[mp.hp])-mp_life[side];
-            int restored=damage<missing?damage:missing;
-            mp_life[side]+=restored;
-            return restored;
+            return mp_restore_health(side,damage);
         }
     }
     int i=attacker==actors[0]?1:attacker==actors[1]?0:-1;
@@ -378,30 +848,92 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         return damage;
     }
     if(mp_outcome || (!practice && round_paused_at)) return 0;
-    int companion_defends=!practice || (mp.level==3 && mp.cpu<3);
-    if(companion_defends && i==1 && reversal_window && damage>0) return 0;
-    if(companion_defends && i==1 && guard_window && damage>0){
-        float host[3],guest[3];
-        memcpy(host,(void *)(actors[0]+0x670),sizeof host);
-        memcpy(guest,(void *)(actors[1]+0x670),sizeof guest);
-        float dx=host[0]-guest[0],dz=host[2]-guest[2];
-        int spell=attack && rd8(attack+5)==1 && rd8(attack+4)<5;
-        if(dx*dx+dz*dz<=240.f*240.f || spell){
-            guard_window=1; /* Cover all contacts in the frame of the block. */
-            return 0;
+    if(mp_pc_guard_recoiling(1-i)) return 0;
+    int companion_defends=!practice || (mp.level>=PRACTICE_HARD && !mp_is_boss(mp.cpu));
+    unsigned *guard=NULL;
+    unsigned reversal=0;
+    if(i==1 && companion_defends){
+        guard=&guard_window;
+        reversal=reversal_window;
+    }else if(i==0 && mp_stock_defense_active(actors[0])){
+        guard=&host_defense.guard;
+        reversal=host_defense.reversal;
+    }
+    uintptr_t guard_attack=attack;
+#ifdef _WIN32
+    int profiled_cpu=practice && mp.level && roster_profile_controlled(1);
+    int custom_player=practice && mp_is_boss(mp.fighter);
+    int roster_contact=practice && (i?custom_player:profiled_cpu);
+    int scripted_versus=!practice && roster_profile_controlled(1-i);
+    if(scripted_versus){
+        if(!damage || (!reversal && guard && *guard)){
+            int points=roster_network_contact_power(1-i,attacker,attack);
+            if(!points) return 0;
+            if(!damage) damage=points;
+        }
+        guard_attack=0;
+    }
+    if(roster_contact){
+        damage=roster_contact_power(1-i,attack);
+        if(damage<=0)return 0;
+    }
+#endif
+    if(!practice && !damage) return 0;
+    int blocked=damage>0 && mp_blocks_contact(attacker,actors[i],guard_attack,guard,reversal);
+    if(!blocked && damage>0 && practice && !mp.level && i==1 && mp.dummy_response)
+        blocked=practice_dummy_blocks(attacker,actors[i],attack);
+    int scripted_evade=0;
+#ifdef _WIN32
+    int scripted_defender=i?profiled_cpu:custom_player;
+    scripted_evade=scripted_defender && roster[i].bank==R_DODGE;
+    if(!blocked && damage>0 && scripted_defender)
+        blocked=scripted_evade ||
+                (arena_guard_reaches(attacker,actors[i],!roster_contact && arena_standard_spell(attack)) &&
+                 roster_blocks(&roster[i]));
+    /* Duel Reversal avoids the contact without spending the scripted attack. */
+    if(blocked && ((roster_contact && (!duel_damage || (!reversal && !scripted_evade))) ||
+                   (scripted_versus && !reversal)))
+        roster_block_contact(&roster[1-i]);
+    if(blocked && practice && i==1 && mp.level>=PRACTICE_EXPERT){
+        if(profiled_cpu){
+            if(!scripted_evade || roster[1].reversing)
+                roster_note_spar_counter(&roster[1],scripted_evade?'V':'G');
+        }else if(!mp_is_boss(mp.cpu)){
+            void practice_note_companion_counter(void);
+            practice_note_companion_counter();
         }
     }
+    if(blocked && practice && i==0 && mp.level==PRACTICE_MASTER) practice_defense_clear();
+#endif
+    if(blocked && duel_damage && !reversal && !scripted_evade && arena_guard_reaches(attacker,actors[i],0))
+        mp_note_guard_recoil(1-i);
+    if(blocked)return 0;
+    int fighter=i?mp.fighter:practice?mp.cpu:mp_partner;
+    if(damage>0){
+        int melee=attack && rd8(attack+5)==0;
+        int standard_spell=arena_standard_spell(attack);
+        int stock_duelist=duel_damage && ((unsigned)fighter<3 || fighter==MP_KAIRI || fighter==MP_SORA);
+        int power=melee || standard_spell?(s16)rd16(attack+6):0;
+        int defender=i?(practice?mp.cpu:mp_partner):mp.fighter;
+        if(stock_duelist && power<=0 && (defender==MP_RIKU || defender==MP_LARXENE)) damage=4;
+        if((stock_duelist && (melee || standard_spell)) || (practice && fighter==MP_SORA && melee))
+            damage=arena_contact_damage(power,damage,duel_damage && melee);
+    }
+    int once_more=!practice && mp.critical && (mp_life[i]>1 || mp_once_more_active(i,actors[i]));
 #ifdef _WIN32
     if(practice){
-        if(!i && (!mp.level || (mp.unlimited&1)))return 0;
-        if(i && roster[1].shared_riku && mp.level && damage>0 &&
-           (roster_blocks(&roster[1]) || roster[1].bank==R_DODGE)) return 0;
-        if(i && mp_is_boss(mp.fighter))damage=roster_damage(0,attack);
-        if(!i && roster[1].shared_riku)damage=roster_damage(1,attack);
-        if(!i && mp_is_boss(mp.fighter) && damage>0 && (roster_blocks(&roster[0]) || roster[0].bank==R_DODGE))return 0;
+        if(!i && !mp.level)return 0;
         if(damage<=0)return 0;
-        if(i && mp.level && roster[1].shared_riku) roster_hurt(&roster[1]);
-        if(!i && mp_is_boss(mp.fighter)) roster_hurt(&roster[0]);
+        if(roster_contact) roster_confirm_contact(&roster[1-i]);
+        /* Confirm the CPU's combo even when the player's gauge is pinned. */
+        if(!i && (mp.unlimited&1))return 0;
+        if(!i && mp.level==PRACTICE_MASTER) practice_defense_clear();
+        if(i && profiled_cpu) roster_hurt(&roster[1]);
+        else if(i && mp.level>=PRACTICE_EXPERT && !mp_is_boss(mp.cpu)){
+            void practice_clear_companion_counter(void);
+            practice_clear_companion_counter();
+        }
+        if(!i && custom_player) roster_hurt(&roster[0]);
         if(!i && mp.level==1)damage=(damage+1)/2;
         if(!i && mp.level==3)damage+=damage/2+1;
     }else if(network_roster_active()){
@@ -413,11 +945,17 @@ int mp_pc_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int damage,in
         /* KH2 discards the damage at 1 HP if we clamp it to zero. */
         if(rd32(victim)==1) wr32(victim,PRACTICE_HP);
         practice_dummy_pinned=0;
+        if(mp.dummy_response){
+            dummy_defense.last_hit=combat_tick;
+            dummy_defense.until=0;
+        }
 #ifdef _WIN32
         roster[1].actor=0;
+        practice_dummy_jump_frame=0;
 #endif
     }
-    if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=damage>=mp_life[i]?0:mp_life[i]-damage;
+    if(!(practice && !i && (mp.unlimited&1))) mp_life[i]=arena_hp_after_hit(mp_life[i],damage,once_more);
+    if(once_more && mp_life[i]>0) once_more_tick[i]=combat_tick;
     /* Another contact can arrive before practice_frame refreshes the gauge. */
     if(practice && !mp.level && i==1 && !mp_life[1]) mp_life[1]=PRACTICE_HP;
     int hp=(int)rd32(victim);
@@ -429,6 +967,12 @@ FILE *open_packed(const char *);
 int coop_menu_start(const char *,int,int);
 #endif
 #include "look.h"
+
+int rmc_player_blocks_drive(void){
+    if(!pc_arena) return campaign_friends() && look_current()==LOOK_KAIRI;
+    int fighter=mp_joined?mp_local:mp.fighter;
+    return fighter==MP_KAIRI || fighter==MP_RIKU;
+}
 
 #ifdef _WIN32
 static int mp_is_bar(const char *path){
@@ -444,31 +988,36 @@ static void mp_refresh_fighters(void){
     mp_kairi_ready=look_available(5);
     mp_kairi_companion_ready=0;
 #ifdef _WIN32
-    if(mp.screen==MP_PRACTICE || mp.screen==MP_OPTIONS)
+    if(mp.screen==MP_VERSUS || mp.screen==MP_PRACTICE || mp.screen==MP_OPTIONS || mp.screen==MP_SETUP ||
+       mp.screen==MP_HOST || mp.screen==MP_JOIN)
         mp_sora_ready=mp_is_bar("obj/AR_SORA.mdlx") && mp_is_bar("obj/AR_SORA.mset") && mp_is_bar("obj/AR_SORA.a.us");
     mp_kairi_companion_ready=mp_kairi_ready && mp_is_bar("obj/MP_KAIRI_RTN.mdlx") &&
         mp_is_bar("obj/MP_KAIRI_RTN.mset") && mp_is_bar("obj/MP_KAIRI_RTN.a.us");
-    if(mp.screen!=MP_VERSUS && mp.screen!=MP_SETUP && mp.screen!=MP_NETWORK_APPEARANCE &&
-       mp.screen!=MP_HOST && mp.screen!=MP_JOIN) return;
-    mp_larxene_ready=mp_is_bar("obj/AR_B_EX400.mdlx") && mp_is_bar("obj/AR_B_EX400.a.us") &&
-        mp_is_bar("obj/AG_B_EX400.mdlx") && mp_is_bar("obj/AG_B_EX400.a.us") &&
-        mp_is_bar("obj/AR_B_EX400.mset");
-    if(mp_larxene_ready){
-        FILE *profile=open_packed("roster/B_EX400.bin");
-        mp_larxene_ready=profile!=NULL;
-        if(profile) fclose(profile);
-    }
-    mp_riku_ready=0;
-    if(!mp_is_bar("obj/AR_RIKU_KIT.mset")) return;
+    int network_picker=mp.screen==MP_VERSUS || mp.screen==MP_SETUP || mp.screen==MP_NETWORK_APPEARANCE ||
+        mp.screen==MP_HOST || mp.screen==MP_JOIN;
+    if(network_picker){
+        mp_larxene_ready=mp_is_bar("obj/AR_B_EX400.mdlx") && mp_is_bar("obj/AR_B_EX400.a.us") &&
+            mp_is_bar("obj/AG_B_EX400.mdlx") && mp_is_bar("obj/AG_B_EX400.a.us") &&
+            mp_is_bar("obj/AR_B_EX400.mset");
+        if(mp_larxene_ready){
+            FILE *profile=open_packed("roster/B_EX400.bin");
+            mp_larxene_ready=profile!=NULL;
+            if(profile) fclose(profile);
+        }
+    }else if(mp.screen!=MP_PRACTICE && mp.screen!=MP_APPEARANCE && mp.screen!=MP_OPTIONS) return;
+    mp_riku_ready=mp_riku_practice_ready[0]=mp_riku_practice_ready[1]=0;
     FILE *profile=open_packed("roster/riku-shared.bin");
+    mp_riku_shared_profile=profile!=NULL;
     if(!profile) return;
     fclose(profile);
-    for(int i=0;i<RIKU_LOOKS;i++){
-        char player[64],guest[64];
-        snprintf(player,sizeof player,"obj/%s.mdlx",riku_looks[i].body[0]);
-        snprintf(guest,sizeof guest,"obj/%s.mdlx",riku_looks[i].body[1]);
-        if(mp_is_bar(player) && mp_is_bar(guest)) mp_riku_ready|=1u<<i;
-    }
+    if(!mp_is_bar("obj/AR_RIKU_KIT.mset")) return;
+    for(int side=0;side<2;side++)
+        for(int i=0;i<RIKU_LOOKS;i++){
+            char model[64];
+            snprintf(model,sizeof model,"obj/%s.mdlx",riku_looks[i].body[side]);
+            if(mp_is_bar(model)) mp_riku_practice_ready[side]|=1u<<i;
+        }
+    mp_riku_ready=mp_riku_practice_ready[0]&mp_riku_practice_ready[1];
 #endif
 }
 
@@ -569,6 +1118,25 @@ static void label(int row, const char *s) {
     menu_encode(rows[row] + 2, s);
     wr64(widget(active_list, row) + 0x1f8, (u64)rows[row]);
 }
+static void versus_result_label(char *text,size_t size){
+    int series=mp.rounds && !practice;
+    int final=series && mp_round==mp.rounds+1;
+    if(final){
+        const char *label=mp_wins[0]==mp_wins[1]?"Match draw":
+                          mp_wins[0]>mp_wins[1]?"Host wins match":"Guest wins match";
+        snprintf(text,size,"%s  %d - %d",label,mp_wins[0],mp_wins[1]);
+        return;
+    }
+    const char *label;
+    if(series) label=mp_outcome==4?"Round draw":mp_outcome==2?"Host wins round":"Guest wins round";
+    else if(practice) label=mp_outcome==4?"Draw":mp_outcome==2?"Player wins":"CPU wins";
+    else label=mp_outcome==4?"Draw":mp_outcome==2?"Host wins":"Guest wins";
+    snprintf(text,size,"%s",label);
+    if(!practice && (!series || !mp_round) && (!mp_joined || guest_round_hp)){
+        size_t used=strlen(text);
+        snprintf(text+used,size-used,"  %d - %d",mp_life[0],mp_life[1]);
+    }
+}
 static void draw_page(void) {
     static const char *const fixed[][4] = {
         [HOME] = {"Character", "Cheats", "Controller", "More"},
@@ -587,15 +1155,19 @@ static void draw_page(void) {
         const char *s = "";
         if(page==MULTIPLAYER){
             if(mp_outcome && gauntlet_stage){
-                if(!i) snprintf(text,sizeof text,"%s",mp_outcome==3?"Defeated":gauntlet_stage==GAUNTLET_STAGES?"Gauntlet clear":"Fight won");
+                if(!i){
+                    const char *result=gauntlet_stage==GAUNTLET_STAGES?"Gauntlet clear":"Fight won";
+                    if(mp_outcome==3) result=mp_life[0]>0?"Time up":"Defeated";
+                    snprintf(text,sizeof text,"%s",result);
+                }
                 else if(i==1) snprintf(text,sizeof text,"%s",mp_outcome==3?"Retry gauntlet":gauntlet_stage==GAUNTLET_STAGES?"Return to title":"Next fight");
                 else text[0]=0;
-            }else if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
-            else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
-            if(mp_outcome && !i && !practice && (!mp_joined || guest_round_hp)){
-                size_t used=strlen(text);
-                snprintf(text+used,sizeof text-used,"  %d - %d",mp_life[0],mp_life[1]);
-            }
+            }else if(mp_outcome){
+                if(!i) versus_result_label(text,sizeof text);
+                else if(i==1) snprintf(text,sizeof text,"%s",mp_joined?"Waiting for host":
+                                        (practice || mp_round>=mp.rounds+1)?"Rematch":"Next round");
+                else text[0]=0;
+            }else if(i<mp_count()) mp_label(i,text,sizeof text); else text[0]=0;
             s=text;
         }else if (page == GUIDE) {
             int start = reader.pos[reader.depth], count = guide_count(&reader);
@@ -708,7 +1280,11 @@ static void show_help(void) {
         [NETWORK]="Co-op / PvP", [GUIDE]="Guide", [MULTIPLIERS]="Multipliers", [ROXAS_COSTUME]="Roxas"
     };
     char line[sizeof help];
-    if(page==MULTIPLAYER){
+    if(page==MULTIPLAYER && mp_outcome && !practice && mp.rounds && mp_round){
+        snprintf(line,sizeof line,"Round %d/%d   Host - Guest   Score %d - %d   HP %d - %d",
+                 mp_round,mp.rounds+1,mp_wins[0],mp_wins[1],mp_life[0],mp_life[1]);
+        guest_score_changed=0;
+    }else if(page==MULTIPLAYER){
         const char *tip="Select a row";
         if(mp.screen==MP_KEYS || mp.screen==MP_DIGIT) tip=mp.code;
         else if(!mp_outcome && (mp.screen==MP_PRACTICE || mp.screen==MP_GAUNTLET || mp.screen==MP_SETUP))
@@ -845,6 +1421,8 @@ static int select_row(int row) {
                 unsigned char bytes[8];
                 if(BCryptGenRandom(NULL,bytes,sizeof bytes,BCRYPT_USE_SYSTEM_PREFERRED_RNG)) feedback="Invite unavailable";
                 else{
+                    mp.axel_host_chakrams=!mp.coop && mp.fighter==2 && look_weapon() &&
+                        look_axel_arena_chakrams_ready();
                     mp_invite(bytes);
                 }
             }else if(action==MP_CONNECT){
@@ -852,7 +1430,13 @@ static int select_row(int row) {
                 struct mp_settings before_join=mp;
                 mp_local=mp.fighter;
                 if(guest && !mp_decode()) feedback="Invalid invite";
-                else if(mp.screen==MP_OPTIONS && mp.fighter==MP_SORA && !mp_sora_ready) feedback="Missing Sora Practice data";
+                else if((guest || mp.screen==MP_HOST) && mp.axel_host_chakrams &&
+                        !look_axel_arena_chakrams_ready()) feedback="Axel chakram set missing";
+                else if(mp.screen==MP_OPTIONS && (mp.fighter==MP_SORA || mp.cpu==MP_SORA) && !mp_sora_ready) feedback="Missing Sora Practice data";
+                else if(mp.screen==MP_OPTIONS && mp.cpu==MP_KAIRI && !mp_kairi_versus_ready()) feedback="Missing Kairi companion data";
+                else if(mp.screen==MP_OPTIONS && !mp_riku_practice_models_ready()) feedback="Missing Riku Practice data";
+                else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp.fighter==MP_SORA || mp_local==MP_SORA) &&
+                        !mp_sora_versus_ready()) feedback="Missing Sora Versus data";
                 else if((guest || mp.screen==MP_HOST) && !mp.coop && (mp_local==MP_KAIRI || mp.fighter==MP_KAIRI) &&
                         !mp_kairi_versus_ready()) feedback="Missing Kairi Versus data";
                 else{
@@ -880,7 +1464,7 @@ static int select_row(int row) {
                     if(!feedback && mp.screen==MP_GAUNTLET){
                         pre_gauntlet=mp; gauntlet_start(1,GAUNTLET_MAX_HP);return -2;
                     }
-                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
+                    if(!feedback){practice=mp.screen==MP_OPTIONS;pc_session=1;mp_joined=guest;mp_room=0;mp_partner=practice?mp.cpu:-1;host_next_round=guest_round_hp=mp_seen_field=mp_notice=mp_outcome=mp_round=0;mp_until=0;mp_wins[0]=mp_wins[1]=0;mp_departure=1;pc_arena=!mp.coop;return -2;}
                 }
                 if(guest) mp=before_join;
             }
@@ -975,6 +1559,11 @@ static u64 input(u64 list, u64 b, u64 c, u64 d) {
     if(mp_joined && mp_notice && !mp_outcome && page==MULTIPLAYER && list==active_list){mp_notice=0;return (u32)-2;}
     if (caller != data_at(0x2e9ebf) || list != active_list || rd32(data_at(0x900724)) != 3)
         return (u32)row;
+    if(page==MULTIPLAYER && mp_outcome && mp_joined && guest_score_changed){
+        guest_score_changed=0;
+        draw_page();
+        show_help();
+    }
     int guide_key=menu_buttons()==0x100 || menu_key(3);
     int press=guide_key && !guide_held;
     guide_held=guide_key;
@@ -1158,8 +1747,10 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             uintptr_t row=call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0);
             uintptr_t ally=call4(0x3e0f10,0x63,0,0,0),model=call4(0x3e0f10,partner==0?0xa41:0x428,0,0,0);
             int axel_guest=!mp.coop && !practice && partner==2;
+            int sora_guest=!mp.coop && partner==MP_SORA;
             uintptr_t blade_row=axel_guest?call4(0x3e0f10,0x872,0,0,0):0;
-            if(!row || !ally || !model || (axel_guest && !blade_row)){mp_cleanup();return 0;}
+            uintptr_t sora_row=sora_guest?call4(0x3e0f10,0x54,0,0,0):0;
+            if(!row || !ally || !model || (axel_guest && !blade_row) || (sora_guest && !sora_row)){mp_cleanup();return 0;}
             if(gauntlet_stage==GAUNTLET_STAGES){
                 gauntlet_partner_slot=call4(0x3e0f10,practice_boss[12],0,0,0);
                 if(!gauntlet_partner_slot){mp_cleanup();return 0;}
@@ -1168,22 +1759,23 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             memcpy((void *)(row+4),(void *)(ally+4),92);
             memcpy((void *)(row+8),(void *)(model+8),64);
             memcpy((void *)(row+88),(void *)(model+88),8);
-            if(practice && partner>=3){
-                int shared=0;
+            if(practice && mp_is_boss(partner)){
+                int profiled=0,shared_riku=0;
 #ifdef _WIN32
-                shared=!gauntlet_stage && roster[1].shared_riku;
+                profiled=!gauntlet_stage && roster_profile_controlled(1);
+                shared_riku=profiled && roster[1].shared_riku;
 #endif
-                if(mp.level && !shared){
+                if(mp.level && !profiled){
                     uintptr_t boss=call4(0x3e0f10,practice_boss[partner],0,0,0);
                     if(!boss){mp_cleanup();return 0;}
                     memcpy((void *)(row+4),(void *)(boss+4),92);
                 }else{
-                    if(shared) mp_riku_bank(row,1);
+                    if(shared_riku) mp_riku_bank(row,1);
                     else mp_boss_bank(row,partner,1);
                 }
             }
             int network_boss=!mp.coop && !practice && (mp.fighter==MP_RIKU || mp.fighter==MP_LARXENE);
-            if((practice && (mp_is_boss(mp.fighter) || mp.fighter==MP_SORA)) || network_boss){
+            if((practice && mp_is_boss(mp.fighter)) || (!mp.coop && mp.fighter==MP_SORA) || network_boss){
                 practice_player=call4(0x3e0f10,0x54,0,0,0);
                 if(!practice_player){mp_cleanup();return 0;}
                 memcpy(practice_names,(void *)(practice_player+8),64);
@@ -1195,9 +1787,11 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             }
             if(partner==2) snprintf((char *)(row+8),32,"MP_AXEL_RTN");
             if(axel_guest) mp_axel_guest_banks(row,blade_row);
-            if(!mp.coop && !practice && partner==MP_KAIRI) mp_kairi_guest_bank(row);
+            if(!mp.coop && partner==MP_KAIRI) mp_kairi_guest_bank(row);
             if(!mp.coop && !practice && partner==MP_RIKU) mp_riku_bank(row,1);
             if(!mp.coop && !practice && partner==MP_LARXENE) mp_boss_bank(row,partner,1);
+            if(sora_guest) mp_sora_guest_bank(row,sora_row);
+            look_sora_guest_weapon(sora_guest);
 
             if(mp.coop && !mp_joined){
                 wr32(data_at(0xb1d5e4),1);wr8(data_at(0xbf31a8),4);return orig_title(a,b,c,d);
@@ -1208,6 +1802,7 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
             look_reset();
             int look=mp.fighter==MP_KAIRI?5:mp.fighter==2?3:mp.fighter==1?1:0;
             wr32(save+0x419c,0x46410000u|(look<<9));
+            if(rmc_versus_axel_chakrams()) look_refresh_weapon();
             call4(0x3a05f0,0,0,0,0);call4(0x2e5000,0,0,0,0);
             wr32(data_at(0xb1d5e0),1);
             wr32(rd64(data_at(0x79cf00))+0x27c,1);
@@ -1238,6 +1833,8 @@ static u64 title(u64 a, u64 b, u64 c, u64 d) {
     return result;
 }
 static void mp_cleanup(void){
+    mp_reset_host_defense();
+    look_sora_guest_weapon(0);
     mp_restore_blade_names();
     if(mp_slot && mp_slot==call4(0x3e0f10,mp.coop?0x5d:0x5c,0,0,0))
         memcpy((void *)mp_slot,mp_old_row,96);
@@ -1246,12 +1843,14 @@ static void mp_cleanup(void){
     restore_practice_selection();
     gauntlet_stage=gauntlet_next=gauntlet_partner_hp=0;
     gauntlet_partner=gauntlet_partner_slot=0;
-    mp_round=0;
+    host_next_round=guest_score_changed=mp_round=0;
     mp_until=0;
     practice=practice_reset=0;practice_cpu=0;mp_slot=0;
     round_paused_at=0;
     pc_session=mp_seen_field=pc_arena=mp_outcome=mp_notice=mp_departure=0;
 #ifdef _WIN32
+    practice_reset_mark.saved=0;
+    practice_dummy_jump_frame=0;
     extern void coop_menu_close(void);
     coop_menu_close();
 #endif
@@ -1259,18 +1858,94 @@ static void mp_cleanup(void){
 #ifdef _WIN32
 int practice_live(uintptr_t);
 void practice_companion(uintptr_t,uintptr_t,int,int);
+static void practice_track_player_defense(u64 host,u64 frame,int custom,int focused){
+    if(!focused){
+        practice_defense_clear();
+        return;
+    }
+    if(custom){
+        const RFighter *f=&roster[0];
+        char action=0;
+        unsigned window=0;
+        if(f->bank==R_GUARD && frame<f->guard_until){
+            action='G';
+            window=f->shared_riku?ARENA_RIKU_GUARD_FRAMES:ARENA_GUARD_FRAMES;
+        }else if(f->bank==R_DODGE && f->reversing && frame<f->until){
+            action='V';
+            window=ARENA_REVERSAL_FRAMES;
+        }
+        practice_defense_sample(host,f->start==frame?action:0,window);
+    }else{
+        char action=0;
+        if(host_defense.guard && host_defense.guard_rearm==ARENA_GUARD_REARM) action='G';
+        if(host_defense.reversal && host_defense.reversal_rearm==ARENA_REVERSAL_REARM) action='V';
+        practice_defense_sample(host,action,host_defense.guard+host_defense.reversal);
+    }
+}
+static void mp_release_stock_defense_pose(uintptr_t actor){
+    if(host_defense.actor==actor && host_defense.motion && rd32(actor+0x184)==host_defense.motion)
+        ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,0,0.f,0.f);
+    host_defense.motion=0;
+}
+
+static void mp_stock_host_defense(uintptr_t host,uintptr_t guest,XINPUT_GAMEPAD pad,int focused){
+    if(host_defense.actor!=host){
+        mp_reset_host_defense();
+        host_defense.actor=host;
+    }
+    unsigned motion=rd32(host+0x184),flags=rd32(host+0x18c);
+    if(host_defense.dash_frames) --host_defense.dash_frames;
+    if(host_defense.dash_rearm) --host_defense.dash_rearm;
+    if(host_defense.motion && motion!=host_defense.motion &&
+       ((motion>=10 && motion<=19 && !(flags&4)) || (flags&0x40))){
+        host_defense.guard=host_defense.reversal=host_defense.dash_frames=0;
+    }
+    int locked=mp_pc_guard_recoiling(0) || ((host_defense.dash_pending || ((pad.wButtons&0x4000) && !host_defense.square_held)) &&
+        ((((motion>=10 && motion<=19) || motion==42) && !(flags&4)) ||
+         (flags&0x40) || (u8)call4(0x3ba9a0,host,0,0,0) ||
+         (motion>=600 && motion<888 && rd64(host+0x4b0))));
+    char action=mp_host_defense_sample(pad.wButtons,pad.bRightTrigger,locked || host_defense.dash_frames,focused);
+    if(!host_defense.guard && !host_defense.reversal && !host_defense.dash_frames) mp_release_stock_defense_pose(host);
+    if(mp_stock_dash_begin(host,guest,locked || (pad.wButtons&0x4100))) action='H';
+    if(!action) return;
+    roster_face(host,guest);
+    unsigned slot=action=='H'?8:mp.fighter==0?0:692;
+    if(action=='V'){
+        float x=roster_float(host+0x670),z=roster_float(host+0x678);
+        float dx=x-roster_float(guest+0x670),dz=z-roster_float(guest+0x678);
+        float heading=arena_reversal_heading(dx,dz,roster_float(host+0x68c));
+        if(!isfinite(x) || !isfinite(z) || !isfinite(heading)){
+            host_defense.reversal=0;
+            return;
+        }
+        host_defense.path=arena_reversal_path(x,z,heading);
+        slot=mp.fighter==0?696:814;
+    }
+    uintptr_t bank=rd64(host+0x158);
+    host_defense.motion=0;
+    if(slot && bank && call4(0x40d7a0,bank,slot,0,0)){
+        ((void (*)(u64,int,float,float))rmc_site(0x3c8cd0))(host+0x158,slot,0.f,0.f);
+        host_defense.motion=slot;
+    }else if(action=='V') host_defense.reversal=0;
+    else if(action=='H') host_defense.dash_frames=0;
+}
 void mp_pc_roster_input(uintptr_t host,uintptr_t guest,int key){
     static u64 frame;
-    static int square,attack_press;
-    if(!network_roster_active() || (!roster_network_controlled(0) && !roster_network_controlled(1))) return;
+    if(!network_roster_active() || !host || !guest) return;
     ++frame;
-    if(roster_network_controlled(0)){
-        if(roster[0].actor!=host) square=attack_press=0;
-        XINPUT_GAMEPAD pad={0};
-        if(game_window_focused()){pad=read_pad();arena_keyboard(&pad);}
-        roster_step(0,host,guest,practice_key(pad,&square,&attack_press),frame);
+    XINPUT_GAMEPAD pad={0};
+    int focused=game_window_focused();
+    if(focused){pad=read_pad();arena_keyboard(&pad);}
+    else{
+        host_defense.dash_pending=0;
+        host_defense.attack_buffer_until=host_defense.attack_pulse_until=0;
     }
-    if(roster_network_controlled(1)) roster_step(1,guest,host,key,frame);
+    if(roster_profile_controlled(0)){
+        if(host_defense.actor) mp_reset_host_defense();
+        if(roster[0].actor!=host) network_host_input.square=network_host_input.face_held=0;
+        roster_step(0,host,guest,roster_input_key(pad,&network_host_input,focused),frame);
+    }else mp_stock_host_defense(host,guest,pad,focused);
+    if(roster_profile_controlled(1)) roster_step(1,guest,host,key,frame);
 }
 int practice_mp(void){return practice && (mp.unlimited&2);}
 static uintptr_t practice_boss_actor(uintptr_t slot){
@@ -1283,11 +1958,19 @@ static uintptr_t practice_boss_actor(uintptr_t slot){
     return 0;
 }
 static void gauntlet_frame(uintptr_t host,unsigned long long now){
-    if(!practice_live(host)) return;
+    if(!practice_live(host)){
+        mp_round_clock(now,0);
+        return;
+    }
     int first=!mp_until;
     practice_cpu=(first || mp_life[1])?practice_boss_actor(mp_slot):0;
     gauntlet_partner=gauntlet_partner_hp?practice_boss_actor(gauntlet_partner_slot):0;
     if(first && (!practice_cpu || (gauntlet_partner_hp && !gauntlet_partner))) return;
+    uintptr_t target=mp_stock_defense_target();
+    if(!target && mp_life[0]>0 && (mp_life[1]>0 || gauntlet_partner_hp>0)){
+        mp_round_clock(now,0);
+        return;
+    }
     if(first){
         static const float starts[3][3][3]={
             {{-1475,-12,-1050},{-500,-7,-1050}},
@@ -1300,14 +1983,19 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
         roster_face(host,practice_cpu);roster_face(practice_cpu,host);
         if(gauntlet_partner){memcpy((void *)(gauntlet_partner+0x670),at[2],12);roster_face(gauntlet_partner,host);}
     }
-    mp_pc_round(now);
+    mp_round_clock(now,1);
     arena_gauge(rd64(host+0x5c0),mp_life[0],GAUNTLET_MAX_HP);
     if(practice_cpu) arena_gauge(rd64(practice_cpu+0x5c0),mp_life[1],gauntlet_fights[gauntlet_stage-1].hp);
     if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
+    if(mp_outcome || !target) return;
+    int focused=game_window_focused();
+    if(!focused) host_defense.dash_pending=0;
+    XINPUT_GAMEPAD pad={0};
+    if(focused){pad=read_pad();arena_keyboard(&pad);}
+    mp_stock_host_defense(host,target,pad,focused);
 }
 int practice_frame(void){
-    static unsigned frame,previous,blocked_buttons;
-    static int square,attack_press;
+    static unsigned frame,blocked_buttons;
     if(!practice)return 0;
     if(mp_departure || mp_outcome)return 1;
     unsigned long long now=GetTickCount64();
@@ -1317,7 +2005,8 @@ int practice_frame(void){
     }
     uintptr_t host=rd64(data_at(0x2a11100)),cpu=rd64(data_at(0x2a239b0));
     if(gauntlet_stage){mp_seen_field=1;gauntlet_frame(host,now);return 1;}
-    if(mp.level && mp.cpu>=3 && !roster[1].shared_riku) cpu=practice_boss_actor(mp_slot);
+    int profiled_cpu=roster_profile_controlled(1);
+    if(mp.level && mp_is_boss(mp.cpu) && !profiled_cpu) cpu=practice_boss_actor(mp_slot);
     if(!practice_live(host) || cpu==host || !practice_live(cpu)){
         mp_round_clock(now,0);
         return 1;
@@ -1325,32 +2014,48 @@ int practice_frame(void){
     practice_cpu=cpu;
     ++frame;
     XINPUT_GAMEPAD pad=read_pad();
-    if(mp_is_boss(mp.fighter) && game_window_focused()) arena_keyboard(&pad);
+    int custom=mp_is_boss(mp.fighter),focused=game_window_focused();
     unsigned reset=pad.wButtons&0x80;
-    int reset_now=practice_reset || (reset && !previous);
+    if(focused){
+        arena_keyboard(&pad);
+        if(custom) reset=pad.wButtons&0x80;
+    }
+    int reset_pressed=practice_reset_pressed(reset,focused,&practice_reset_held);
+    int reset_now=practice_reset || reset_pressed;
+    int air_reset=0;
+    if(reset_now && !practice_reset && mp_until && !mp.level){
+        if(pad.bLeftTrigger>=128){
+            practice_toggle_reset_mark(host,cpu);
+            reset_now=0;
+        }else if((pad.wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER) &&
+                 practice_air_reset_fighter(mp.fighter) && practice_air_reset_fighter(mp.cpu)){
+            air_reset=1;
+        }
+    }
     if(!mp_until){
-        blocked_buttons=0; square=attack_press=0;
+        blocked_buttons=0;
+        practice_input=(struct roster_input){0};
+        if(mp.fighter==2) look_refresh_weapon();
         if(!practice_reset){
             if(mp_places[mp.arena]==0x0802){
-                static const float plaza[2][3]={{-1500,-12,100},{-300,-12,100}};
-                memcpy(arena_positions,plaza,sizeof plaza);
+                memcpy(arena_positions,station_plaza_starts,sizeof station_plaza_starts);
             }else{
                 memcpy(arena_positions[0],(void *)(host+0x670),12);
                 memcpy(arena_positions[1],(void *)(cpu+0x670),12);
             }
-            if(!mp.level) practice_set_gap(arena_positions,mp.practice_gap);
+            if(!mp.level) practice_set_gap(arena_positions,mp.practice_gap?520.f:150.f);
         }
     }
     if(reset_now || (!mp_until && (!mp.level || mp_places[mp.arena]==0x0802))){
-        memcpy((void *)(host+0x670),arena_positions[0],12);
-        memcpy((void *)(cpu+0x670),arena_positions[1],12);
-        if(mp_places[mp.arena]==0x0802){
+        practice_place_attempt(host,cpu,air_reset);
+        if(!practice_reset_mark.saved && mp_places[mp.arena]==0x0802){
             roster_face(host,cpu);
             roster_face(cpu,host);
         }
     }
     if(reset_now){
-        practice_dummy_pinned=!mp.level;
+        practice_dummy_pinned=!mp.level && (!air_reset || practice_reset_mark.saved);
+        practice_dummy_jump_frame=air_reset && mp_is_boss(mp.cpu)?frame:0;
         if(mp_until){
             mp_life[0]=mp_life[1]=PRACTICE_HP;
             if(mp.level && mp.practice_time) mp_until=now+1000ULL*mp_seconds[mp.practice_time-1];
@@ -1360,25 +2065,63 @@ int practice_frame(void){
     }
     int new_attempt=!mp_until || reset_now;
     if(new_attempt){
+        memset(&dummy_defense,0,sizeof dummy_defense);
+        practice_defense_clear();
+        guard_recoil_until[0]=guard_recoil_until[1]=0;
+        int circle_held=host_defense.circle_held,dash_circle=host_defense.dash_circle;
+        mp_release_stock_defense_pose(host);
+        mp_reset_host_defense();
+        if(reset_now && !custom && circle_held){
+            host_defense.actor=host;
+            host_defense.circle_held=circle_held;
+            host_defense.dash_circle=dash_circle;
+        }
         guard_window=guard_rearm=reversal_window=reversal_rearm=0;
-        for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].combo=0;
+        for(int i=0;i<2;i++) roster[i].actor=roster[i].next_limit=roster[i].contact_frame=roster[i].combo=0;
     }
     if(reset_now && !mp.level) reset_combo_dummy(host,cpu);
-    previous=reset;
     mp_round_clock(now,1);
     if(mp_outcome)return 1;
+    mp_pc_combat_tick(host,cpu);
+    if(!mp.level && mp.dummy_response){
+        ++combat_tick;
+        practice_dummy_recovery(cpu);
+        if(combat_tick>=dummy_defense.until && dummy_defense.reversing){
+            if(dummy_defense.actor==cpu && dummy_defense.motion && rd32(cpu+0x184)==dummy_defense.motion)
+                ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(cpu+0x158,0,0.f,0.f);
+            dummy_defense.reversing=0;
+            dummy_defense.motion=0;
+        }
+    }
     wr32(cpu+0x4dc,2);
     pad.wButtons=practice_reset_buttons(pad.wButtons,reset_now,&blocked_buttons);
-    roster_step(0,host,cpu,practice_key(pad,&square,&attack_press),frame);
+    if(custom) roster_step(0,host,cpu,roster_input_key(pad,&practice_input,focused),frame);
+    else{
+        if(!focused) host_defense.dash_pending=0;
+        mp_stock_host_defense(host,cpu,focused?pad:(XINPUT_GAMEPAD){0},focused);
+    }
+    if(mp.level==PRACTICE_MASTER) practice_track_player_defense(host,frame,custom,focused);
     if(!mp.level && practice_dummy_pinned){
         /* Keep the drill lined up until a hit. The engine owns launch and knockback. */
-        roster_set(cpu+0x670,arena_positions[1][0]);
-        roster_set(cpu+0x678,arena_positions[1][2]);
-        roster_step(1,cpu,host,'.',frame);
+        roster_set(cpu+0x670,practice_dummy_anchor[0]);
+        roster_set(cpu+0x678,practice_dummy_anchor[1]);
     }
-    if(mp.level && roster[1].shared_riku)
-        roster_step(1,cpu,host,riku_spar_input(mp.level,cpu,host,frame),frame);
-    if(mp.cpu<3) practice_companion(host,cpu,mp.level,new_attempt);
+    /* Give the engine a frame to enter the jump action before checking for landing. */
+    int dummy_landed=practice_dummy_jump_frame && frame-practice_dummy_jump_frame>1 && !practice_airborne(cpu);
+    if(dummy_landed){
+        practice_dummy_jump_frame=0;
+        roster[1].actor=0;
+    }
+    if(!mp.level && !practice_dummy_jump_frame && (practice_dummy_pinned || dummy_landed)){
+        roster_step(1,cpu,host,'.',frame);
+        if(!practice_dummy_pinned) roster[1].actor=0;
+    }
+    if(mp.level && profiled_cpu){
+        int key=mp_pc_guard_recoiling(1)?'.':roster_spar_input(mp.level,cpu,host,frame);
+        roster_step(1,cpu,host,key,frame);
+    }
+    if(!mp_is_boss(mp.cpu)) practice_companion(host,cpu,mp.level,new_attempt);
+    if(air_reset) practice_launch_dummy(cpu,frame);
     uintptr_t sheet=rd64(host+0x5c0),other=rd64(cpu+0x5c0);
     arena_gauge(sheet,mp_life[0],PRACTICE_HP);
     arena_gauge(other,mp_life[1],PRACTICE_HP);
@@ -1440,5 +2183,6 @@ void settings_plan(void) {
     rmc_hook(0x2b35a0, title, (void **)&orig_title);
     rmc_hook(0x3ad9a0, message, (void **)&orig_message);
     rmc_hook(0x105e10, tick, (void **)&orig_tick);
+    rmc_hook(0x133e00, stock_pad_decode, (void **)&orig_stock_pad_decode);
     rmc_hook(0x431a70, tutorial, (void **)&orig_tutorial);
 }

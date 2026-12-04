@@ -20,7 +20,7 @@ The retry replay checks that the player survives Larxene’s first strike with a
 
 In an 800×600 render of the first fight, Axel’s 24 HP occupied three successive 8 HP tiers. At 20, 12 and 4 HP, the live fill measured 75 of 150 pixels in green, orange and red respectively. At 16 and 8 HP, the next color filled all 150 pixels. The foe track was empty at zero. Roxas stayed at 20 HP with a full green bar below MP. The pale section in the capture shows the most recent damage. [Frame captured at 4 HP](../../verification/gauntlet-hud-4hp.png).
 
-In fight one, each hit from Axel deals at most 12 damage. A rendered test at 2853×2007 recorded an opening hit taking the player from 20 HP to 8 HP. The orange player bar occupied 155 of 544 pixels below MP, and Axel’s full green bar stayed at the top. [Opening hit at 8 HP](../../verification/gauntlet-opening-hit.webp).
+In current native and Windows builds, each hit from Axel deals at most 5 damage. An earlier native render at 2853×2007 used a 12-damage cap and shows the player falling from 20 HP to 8 HP. The orange player bar occupied 155 of 544 pixels below MP, and Axel’s full green bar stayed at the top. [Earlier opening-hit capture](../../verification/gauntlet-opening-hit.webp).
 
 With Xion entering fight two at full health, the first strike that previously dealt 31 damage now took her from 20 HP to 8. Left idle, she lost to the next strike 115 frames later. Retry restored 20 HP and zero EXP against Axel. She defeated him again and returned to Station Plaza.
 

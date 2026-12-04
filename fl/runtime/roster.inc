@@ -59,7 +59,14 @@ static int roster_load(int side,int pick){
     FILE *in=kh_rmc_path(rel,path,sizeof path)?fopen(path,"rb"):NULL;
     if(!in)return 0;
     int ok=roster_load_profile(f,in,0);
-    fclose(in);return ok;
+    fclose(in);
+    /* The public native pack shipped Larxene's old one-frame action timers. */
+    static const unsigned short legacy_larxene[]={1,1,1,1,140,1,150,24,40,160,24};
+    static const unsigned short current_larxene[]={60,60,10,50,140,10,150,24,40,160,24};
+    if(ok && pick==MP_LARXENE && f->count==14 &&
+       !memcmp(f->duration,legacy_larxene,sizeof legacy_larxene))
+        memcpy(f->duration,current_larxene,sizeof current_larxene);
+    return ok;
 }
 static float roster_float(KCtx *g,u64 p){float v;memcpy(&v,hp(g,p),4);return v;}
 static void roster_set(KCtx *g,u64 p,float v){memcpy(hp(g,p),&v,4);}
@@ -68,6 +75,7 @@ static int roster_local_attack_buffer(int fighter){
 }
 int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
     if(!roster_local || !kh_mp_arena_active() || mp_result || mp_departure)return 0;
+    if(mp_guest && atomic_load(&guest_controls)) buttons=guest_attack_buttons(buttons);
     float magnitude=hypotf(x,y);
     int dir='.';
     if(magnitude>8000){
@@ -90,10 +98,15 @@ int kh_roster_pad(KCtx *g,int buttons,u8 *lt,u8 *rt,int x,int y){
         else if(key=='F' && *lt>=128){ key='H'; *lt=0; }
         else if(key=='F' && *rt>=128){ key='U'; *rt=0; }
         else if(key=='L') *rt=0;
-        if(mp_guest && atomic_load(&guest_controls)) guest_queue_press(atomic_load(&guest_pad),key,1);
     }else if(key=='F' && roster_local_attack_buffer(mp.fighter)){
         if(*lt>=128){ key='H'; *lt=0; }
         else if(*rt>=128){ key='U'; *rt=0; }
+    }
+    if(mp_guest && atomic_load(&guest_controls)){
+        int previous=atomic_load(&guest_pad);
+        guest_queue_jump(buttons,previous,key);
+        if(key=='J') key=dir;
+        if(uses_tech) guest_queue_press(previous,key,1);
     }
     if(!mp_guest && roster_local_attack_buffer(mp.fighter) && (key=='F' || key=='U') && atomic_load(&roster_pad)!=key &&
        arena_deadline && !arena_intro_frames && !atomic_load(&arena_reconnecting) && !arena_practice_paused())
@@ -143,7 +156,8 @@ static void roster_motion(KCtx *g,RFighter *f,int bank,u64 frame){
 }
 void orig_f_3c88c0(KCtx *);
 static int arena_native_steered_companion(u64 actor){
-    return actor && actor==net_member && (!practice || arena_practice_steers_cpu()) && !mp_guest && kh_mp_arena_active() &&
+    return actor && actor==net_member && (!practice || arena_practice_steers_cpu() ||
+           (arena_cpu_duel() && mp_peer==MP_SORA)) && !mp_guest && kh_mp_arena_active() &&
            arena_deadline && !mp_result && !mp_departure && mp_network_fighter(mp_peer) &&
            roster_picks[1]<MP_NETWORK_PLAYABLE;
 }
@@ -162,7 +176,7 @@ void f_3c88c0(KCtx *g){
     }
     orig_f_3c88c0(g);
 }
-static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
+static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame,int saved_reset){
     if(roster_picks[side]<3)return;
     RFighter *f=&roster[side];
     if(f->actor!=actor){f->actor=actor;f->floor=roster_float(g,actor+0x674);f->bank=-1;f->until=0;f->recovering=0;}
@@ -233,8 +247,8 @@ static void roster_step(KCtx *g,int side,u64 actor,u64 other,int key,u64 frame){
         if(roster_attack_bank(bank) || bank<R_IDLE || bank!=f->bank){
             if(bank==5)f->next_limit=frame+480;
             if(bank==R_JUMP)f->floor=roster_float(g,actor+0x674);
-            if(bank!=R_RUN) roster_face(g,actor,other);
-            if(f->shared_riku && bank==R_JUMP) arena_start_jump(g,actor,ACTION_JUMP);
+            if(bank!=R_RUN && (bank!=R_IDLE || !saved_reset)) roster_face(g,actor,other);
+            if(f->shared_riku && bank==R_JUMP) arena_start_jump(g,actor,ACTION_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
             roster_motion(g,f,bank,frame);
             if(f->shared_riku && bank==R_JUMP) f->until=frame+4;
             f->linked=chain;

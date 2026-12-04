@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include "look.c"
 int rmc_practice_active(void){return 0;}
+uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){(void)source;return row;}
 
 unsigned char *rmc_base;
 const wchar_t *rmc_folder;
@@ -37,6 +38,39 @@ int settings_store(const char *s,const char *k,int v){
 }
 void rmc_hook(unsigned id,void *fn,void **original){(void)id;(void)fn;(void)original;}
 static u64 ignore(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 0;}
+static const char *queued_key;
+static u64 weapon_size(u64 key,u64 b,u64 c,u64 d) {
+    (void)b;(void)c;(void)d;
+    return !strcmp((const char *)key,"obj/W_EX010.mset")?278784:33488;
+}
+static u64 queue_weapon(u64 key,u64 buffer,u64 callback,u64 record) {
+    assert(buffer==42 && callback==data_at(0x39dee0) && key && record);
+    queued_key=(const char *)key;
+    return 17;
+}
+static void test_sora_guest_weapon(void) {
+    unsigned char record[0x78]={0};
+    u64 request=(u64)record,key=request+4;
+    memcpy(record+4,"obj/W_MU000.mset",sizeof "obj/W_MU000.mset");
+    object_size_original=weapon_size;
+    buffered_enqueue_original=queue_weapon;
+    assert(object_size(key,0,0,0)==33488);
+    look_sora_guest_weapon(1);
+    assert(object_size(key,0,0,0)==278784);
+    assert(!strcmp(sora_weapon_key((u64)"obj/W_MU000.mdlx"),"obj/W_EX010_20.mdlx"));
+    assert(!strcmp(sora_weapon_key((u64)"obj/W_MU000.a.us"),"obj/W_EX010_20.a.us"));
+    assert(!sora_weapon_key((u64)"obj/W_MU000.bin"));
+    wr64(request+0x50,33488);
+    assert(buffered_enqueue(key,42,data_at(0x39dee0),request)==17);
+    assert(queued_key==(const char *)key);
+    wr64(request+0x50,278784);
+    assert(buffered_enqueue(key,42,data_at(0x39dee0),request)==17);
+    assert(!strcmp(queued_key,"obj/W_EX010.mset"));
+    look_sora_guest_weapon(0);
+    assert(object_size(key,0,0,0)==33488);
+    assert(buffered_enqueue(key,42,data_at(0x39dee0),request)==17);
+    assert(queued_key==(const char *)key);
+}
 static u64 pool_base,pool_size;
 static u64 record_pool(u64 base,u64 size,u64 c,u64 d){
     assert(c==42 && d==43);pool_base=base;pool_size=size;return 17;
@@ -251,6 +285,18 @@ static void test_blades(void) {
     wr64((u64)field_actor+0xd60,(u64)instances[0]);
     wr32((u64)field_actor+8,0x80000002);wr16((u64)blade_entry+0x4e,1);
     wr64(data_at(0x2ae5a38),(u64)blade_table);
+    if(RMC_ROXAS_ONLY){
+        for(int start=1;start<=3;start++){
+            saved_look=start;
+            wr16(hand,41);
+            look_reset(); look_blades_new(); grants=0;
+            look_frame(); look_frame();
+            assert(look_current()==0 && rd16(hand)==41 && !grants && !bag[33]);
+            assert(look_request(start,0) && look_current()==0 && rd16(hand)==41);
+        }
+        puts("Roxas-only Keyblade remains equipped after loading unavailable Friends appearances");
+        return;
+    }
     for(int start=1;start<=3;start++) {
         saved_look=start; look_reset(); look_blades_new(); grants=0;
         look_frame(); look_frame();
@@ -743,8 +789,31 @@ static void test_heap_gate(void) {
     look_reset();finishing=gauge_pending=0;test_allocator=0;built=0;destroyed=0;
     for (int i=0;i<4;i++) wr64((u64)models[i],(u64)vtable);
 }
+static void test_bar_header(void) {
+    u8 bar[64]={0};
+    memcpy(bar,"BAR\1",4);wr32((u64)bar+4,2);
+    wr16((u64)bar+16,4);wr32((u64)bar+24,48);wr32((u64)bar+28,8);
+    wr16((u64)bar+32,7);wr32((u64)bar+40,56);wr32((u64)bar+44,8);
+    assert(valid_bar((u64)bar,sizeof bar,0) && !valid_bar((u64)bar,sizeof bar,1));
+    wr32((u64)bar+24,UINT32_MAX);
+    assert(!valid_bar((u64)bar,sizeof bar,0));
+}
+static u64 fixture_attack_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
+    assert(attack==1 && source==2 && !c && !d && !e && !f);
+    assert(attack_source==source);
+    return 9;
+}
+static void test_attack_source_without_overlays(void){
+    assert(!friends_pack && !axel_pack && !kairi_combo && !attack_source);
+    friends_ctor_original=fixture_attack_ctor;
+    assert(friends_ctor(1,2,0,0,0,0)==9);
+    assert(!attack_source);
+    friends_ctor_original=NULL;
+}
 int main(int argc,char **argv) {
-    if(getenv("RMC_EDITION_TEST")){
+    test_attack_source_without_overlays();
+    if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
+        if(RMC_ROXAS_ONLY && argc==1) test_bar_header();
         memset(ready,1,sizeof ready);
         for(int i=0;i<LOOKS;i++){
             saved_look=i;
@@ -772,17 +841,11 @@ int main(int argc,char **argv) {
         puts("all installed model, face, DDS and SCD pack headers passed");
         puts(inspect_pack(3) ? "the installed Axel pack's headers passed" : "no complete Axel pack installed: the look is not offered");
     }
-    u8 bar[64]={0};
-    memcpy(bar,"BAR\1",4);wr32((u64)bar+4,2);
-    wr16((u64)bar+16,4);wr32((u64)bar+24,48);wr32((u64)bar+28,8);
-    wr16((u64)bar+32,7);wr32((u64)bar+40,56);wr32((u64)bar+44,8);
-    assert(valid_bar((u64)bar,sizeof bar,0) && !valid_bar((u64)bar,sizeof bar,1));
-    wr32((u64)bar+24,UINT32_MAX);
-    assert(!valid_bar((u64)bar,sizeof bar,0));
+    test_bar_header();
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_sora_guest_weapon();test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);

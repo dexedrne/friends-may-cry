@@ -85,6 +85,8 @@ In the Windows Preview 24 OpenKH package, Roxas and Xion use these Keyblade cont
 | Air follow-up | 205 | 12–22, Keyblade | 3–41, chakram |
 | Air finisher | 206 | 12–34, Keyblade | 43–63, chakram |
 
+The Preview 40 candidate extends Axel’s companion body air hold from frame 53 through frame 63. The disc retains attack 435 and its original contact window. Check a rebuilt ZIP with `python verification/check_axel_companion_audio.py PREVIEW.zip --require-finisher`.
+
 The native Arena uses the same Roxas and Xion companion motion and Keyblade files. A CPU facing either fighter can anticipate a swing in the five frames before its contact window opens. Its opportunity to punish recovery begins after the last active frame. For the aerial finisher that means startup at frames 7–11 and recovery beginning at frame 35. Opponent position, guard, and invulnerability still determine whether a contact deals damage.
 
 In the [native Master replay with Axel facing Roxas](master-cpu-swapped.route), Roxas landed all three aerial motions in sequence. Axel’s HP fell from 282 to 276, 271 and 259. Axel later won with 45 HP after 6,856 combat frames. This replay exercised the native build. Windows verification covered the shipped motion files and collision groups.

@@ -4,14 +4,27 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-**[Download Windows Arena Preview 38 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.38/friends-may-cry-v0.1.6-preview.38-openkh.zip)**. Install the full ZIP in OpenKH Mods Manager and rebuild. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
+**[Download Windows Arena Preview 41 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.41/friends-may-cry-v0.1.6-preview.41-openkh.zip)**. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
+
+Install the ZIP in OpenKH Mods Manager, enable Preview 41 by itself, and rebuild. The combined FMC DLL replaces the older KH2Moose and KH2Tweaks DLLs. If either older DLL is still in the compiled KH2 mod folder, disable the other mod and rebuild before launching.
 
 On a fighter row, use LB and RB or F1 and F2 to browse in either direction. Returning from Network Versus restores your Practice fighter and arena. If joining fails, you can retry with your selected guest fighter.
 
-**Windows Arena Preview 38** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
+**Windows Arena Preview 41** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
 A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right Ctrl + Right Shift for Reversal. Press the modifier first. A quick tap between network updates still counts.
+When returning to the fight or refocusing the game window as a guest, release any held combat buttons before pressing them again.
+
+When hosting Windows Network Versus as Roxas, Xion, Axel, Kairi, or Sora, press Square / X to Guard. Hold R2 / RT and tap Square / X to Reversal. On the host keyboard, use Right Shift for Guard and hold Right Ctrl before pressing Right Shift for Reversal.
+On the first Steam XInput pad, press L1 / LB before Square to use a shortcut. A held Arena Guard will not become a shortcut until you release Square and press it again.
+
+These fighters use the same Guard and Reversal controls in Windows Practice and Combo Dummy. On the first Steam XInput pad, hold L2 / LT and tap Circle / B for Light Dash in those modes or when hosting Versus. Release Circle, then press it again to attack. In the Versus guest seat, a plain airborne Attack starts the aerial combo at range.
+
+After a Reversal starts, Guard and Light Dash become available again at frame 24 in either Versus seat and in Practice, as long as the fighter can act. The recovery timer stops while Versus waits for the relay.
 
 Xion’s close-range ground string links her opener and two-hit follow-up into the finisher.
+
+Axel uses your saved Keyblade or Chakrams choice in Friends Are Everything, Practice, and Combo Dummy when the optional Axel chakram set is installed. Select the weapon from the Character menu before starting the drill.
+When Axel hosts Network Versus with Chakrams selected, the invite carries his appearance to the guest. For these invites both PCs need the updated build and Axel’s chakram set. Joining as Axel uses the companion’s right chakram.
 
 After a Light Dash, tap B for Kairi’s opener and tap B twice more to chain her follow-up and finisher.
 
@@ -21,9 +34,15 @@ In Practice, Riku steps into his first two ground swings. Tap Attack again durin
 
 B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + B (L2 + Circle) for Light Dash. In custom Practice, tap Square while standing still to Guard for eight frames, or twelve with Riku. Hard CPU Riku can counter a successful block on the next frame if you are within reach. You can Guard again after 24 frames. Moving while pressing Square dodges. On a Windows guest keyboard, Enter attacks, Space jumps, and Right Shift guards.
 
-Larxene can host or join in Network Versus using her Practice dagger chain, Guard, and Reversal. Use Preview 38 on both PCs for Larxene matches.
+Sora can host or join in Network Versus. In Practice and Combo Dummy, choose him as the player or opponent. Kairi is also available as an opponent with her companion kit. Use Preview 41 and rebuild in OpenKH on both PCs. The build takes Sora’s base-form body, motions, and effects from your English game extraction. Tap Attack for each link. His Arena melee scoring uses the power authored for each swing. In Practice, CPU Sora checks the current spacing again after Guard before starting his next attack.
 
-Riku can host or join in Network Versus with the shared Practice moveset. Choose Hooded, KH3, KH2, or Dark on the Riku appearance page before hosting or entering your invite. Use Preview 37 or later on both PCs for Riku matches. Kairi can also host or join. Both PCs need Preview 36 or later for Kairi matches. Her guest seat uses the companion rig with Kairi’s voice and the shared companion combo. Network Versus syncs both fighters’ facing, combat motions and HP at 40, 80, 120 and 360 HP. Results list final HP in host–guest order. With a current Windows host, the guest checks the winner against both HP totals before displaying the result. Guest Axel uses his right chakram. His ground chain has a close opener, a moving link and a short step into the finisher. Tap Attack during a swing to queue a follow-up. Guard, Reversal or Jump cancels it. An attack at range starts Light Dash, and a fresh press at close range starts the combo. Detached weapon hits that score no damage leave the fighter’s HP alone.
+Practice opponents time their defensive reactions from Sora’s authored strike windows, including the separate hits in his effect finisher.
+
+Sora’s guest aerial string now follows the host’s four-tap sequence. The third tap repeats the opener and the fourth starts the effect finisher.
+
+Larxene can host or join in Network Versus using her Practice dagger chain, Guard, and Reversal. Larxene requires Preview 38 or later on both PCs.
+
+Riku can host or join in Network Versus with the shared Practice moveset. Choose Hooded, KH3, KH2, or Dark on the Riku appearance page before hosting or entering your invite. Use Preview 37 or later on both PCs for Riku matches. Kairi can also host or join. Both PCs need Preview 36 or later for Kairi matches. Her guest seat uses the companion rig with Kairi’s voice and the shared companion combo. Network Versus syncs both fighters’ facing, combat motions and health. Results list final HP in host–guest order. With a current Windows host, the guest checks the winner against both HP totals before displaying the result. Guest Axel uses his right chakram. His ground chain has a close opener, a moving link and a short step into the finisher. Tap Attack during a swing to queue a follow-up. Guard, Reversal or Jump cancels it. An attack at range starts Light Dash, and a fresh press at close range starts the combo. Detached weapon hits that score no damage leave the fighter’s HP alone.
 
 Hard Roxas, Xion and Axel sparring partners can Light Dash into range and respond to incoming swings with Guard or Reversal. In Windows Practice on Hard, those three fighters can use their aerial combo against a player jumping above them at close range. Combo Dummy offers Close and Dash Range starts. Taking damage interrupts attacks for custom Practice fighters.
 
@@ -46,30 +65,35 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** for the campaign or **Arena** for a match.
 
-### Windows Preview 38 fighters
+### Windows Preview 41 fighters
 
 | Mode | Playable fighters |
 | --- | --- |
 | Friends Are Everything and Level 1 Gauntlet | Roxas, Xion, Axel, Kairi |
-| Network Versus | Roxas, Xion, Axel, Kairi, Riku, Larxene |
-| Practice and Combo Dummy | 21 player selections, including Roxas, Xion, Axel, Kairi, Riku and Larxene |
+| Network Versus | Roxas, Xion, Axel, Kairi, Riku, Larxene, Sora |
+| Practice and Combo Dummy | Roxas, Xion, Axel, Kairi, Riku, Larxene, Sora and the boss roster |
 
 In campaign, choose **SWITCH → Cycle** while playing as Axel to switch to Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry. With Riku selected as Player or CPU, choose **Options / Start** and pick **Hooded**, **KH3**, **KH2**, or **Dark** for each side. Both fighters use the shared Riku moveset. [Compare all four appearances during the opening swing](verification/riku-practice-appearances.webp).
+Windows Practice with the shared Riku pack lists the installed appearances for each side. If a side has no usable model, install the missing models and rebuild in OpenKH before starting.
 
-This is a Steam PC preview. Windows gameplay and live multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 38 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.38/friends-may-cry-v0.1.6-preview.38-openkh.zip.sha256)
+Preview 41 passed a Steam KH2 startup check on Windows 11. Live gameplay and multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 41 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.41/friends-may-cry-v0.1.6-preview.41-openkh.zip.sha256)
 
 ### Try Network Versus on a LAN
 
-1. On one PC with Python 3, copy `relay.py` from the playtest ZIP or download [relay.py](https://raw.githubusercontent.com/dexedrne/friends-may-cry/main/pc/net/relay.py). Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
+1. On one PC with Python 3, copy `relay.py` from the playtest ZIP, or open [relay.py](pc/net/relay.py) in this source tree and choose **Download raw file**. Open PowerShell in that folder. Run `py -3 relay.py --bind 192.168.1.40`, replacing the example with that PC’s LAN IPv4 address. Keep the relay running during the match. Its port is UDP 39751.
 2. On **each** PC, close the game and Mods Manager. In PowerShell, set `$env:KHNMC_COOP_RELAY = "192.168.1.40"` using the same address. Launch Mods Manager from that PowerShell window so the game inherits the setting. Build and run the mod.
 3. On the host, open **Arena → Network Versus**, choose a fighter and rules, then **Host / Join → Host arena**. Share the 16-digit invite. The second player chooses a fighter, opens **Join by code**, and enters the invite. Choose **Enter arena** on both PCs.
+
+The current source relay can recover when either player’s UDP port changes during a match. Keep both games running with the same IP addresses and invite. The relay accepts the new port after two seconds without packets from the old one. If an IP address changes, start a new lobby and share its invite.
 
 ### OpenKH 0.1.5
 
 The ZIP contains every file path from Roxas May Cry 1.2.9 and 1.3.0, with a combined Windows DLL and updated tables, title art, and character assets. The campaign keeps RMC combat, difficulty settings, Holo-Missions, late-game and ending content, and postgame.
 
 - Arena is a title-screen entry. Practice opens with a Normal CPU by default. Combo Dummy opens with a passive opponent.
-- Network Versus defaults to 360 HP and 120 seconds. Both players need 0.1.5 or later for the 360 HP rule. The host supplies both health bars. The 40, 80, and 120 HP rules remain available. Network play requires a configured relay.
+- Network Versus defaults to 360 HP and 120 seconds. The host supplies both health bars. The Windows Rules menu offers 40, 80, 120, 200, 240, and 360 HP. For the new 200- and 240-HP presets, use this Windows Preview 41 build on both PCs. Network play requires a configured relay.
+- Open **Rules → Critical / Done** to turn on **Critical + Once More**. It halves starting and maximum HP. Lethal damage from above 1 HP leaves you at 1 HP, and the combo can keep you there until you regain control. Both PCs need this build for Critical matches.
+- Select **Station Plaza** on the Network Versus arena row. Both PCs need this Preview 41 build for Station Plaza invites.
 - Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
 - Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
 - In **Combo Dummy → Options / Start**, choose **Close** or **Dash Range** on the **Start gap** row. The dummy holds its starting position until the first damaging hit, when the game takes over its motion for launches and knockback. **R3** restores the chosen spacing.
@@ -88,7 +112,10 @@ The Arena Pack contains the mod assets for Friends Are Everything and Arena. It 
 
 1. Use the [build guide](BUILD.md) to prepare a matching runtime and your own English KH2 game data.
 2. Close the native app and back up its Documents folder, including Saves. Extract the ZIP and place its `rmc`, `looks`, and `logos` folders in Documents. Move the old copies of just those three folders aside first.
-3. Open Friends May Cry and choose **Arena** from the title screen.
+3. To enable Sora, run the [native Sora asset installer](BUILD.md#sora-in-practice-and-network-versus) with your clean English KH2 extraction.
+4. Open Friends May Cry and choose **Arena** from the title screen.
+
+The optional companion packs add Axel’s campaign-derived chakram moves and Kairi’s battle voice and motions in the opponent and guest slots. [Axel companion setup](BUILD.md#native-arena-axel) · [Kairi companion setup](BUILD.md#kairis-native-battle-voice)
 
 The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f778923ccc`.
 
@@ -97,7 +124,8 @@ The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f77892
 - **Network Versus** for one-on-one matches with configurable HP up to 360.
 - **Practice** with a combo dummy, saved positions, air resets, and defensive responses.
 - **Watch CPU Match** with adjustable difficulty.
-- **Level 1 Gauntlet** and **Solo Riku** for single-player challenges.
+- **Level 1 Gauntlet** pits a level-one fighter against Axel, Larxene, and a Marluxia–Larxene finale. A defeat restarts the run at Axel.
+- **Solo Riku** starts Riku at 40 HP against Axel, Larxene, and Roxas in succession. A win restores up to 5 HP for the next fight. Retrying a defeat restores the HP Riku had when he entered that fight.
 
 **B / Circle** confirms and attacks. **A / Cross** cancels and jumps. Press **X / Square** to Guard. Hold **RT / R2** and press **X / Square** for Reversal. The ongoing goal is for each fighter to feel the same in campaign and Arena, with consistent movement, input timing, and movesets. The current development build has passed 114 Arena checks on Linux. Full campaign and Arena parity, online guest verification, and iPhone verification are still in progress.
 

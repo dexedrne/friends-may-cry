@@ -3,9 +3,11 @@
 enum { FRIEND_BODY=128, FRIEND_WEAPON=2611968, FRIEND_ACTIONS=2882304,
        FRIEND_ATTACKS=2897536, FRIEND_SIZE=3027760 };
 #include "kairi_combo_data.h"
+#include "../../fl/runtime/kairi_combo_timing.h"
+#include "../../fl/runtime/xion_combo_timing.h"
 static u64 friends_pack,kairi_combo;
 static _Atomic u64 kairi_opener_row;
-static int kairi_unavailable;
+static int kairi_unavailable,kairi_full_combo;
 static int friends_unavailable, axel_unavailable;
 static u64 axel_pack;
 enum { AXEL_SIZE=15885360 };
@@ -48,8 +50,8 @@ static int friends_load(int track){
         u64 opener=weapon+rd32(weapon+16+604*16+8);
         u64 trigger=opener+rd32(opener+16+16+8);
         if(rd16(trigger+4)==18 && rd16(trigger+6)==27 && rd8(trigger+8)==10 && rd16(trigger+10)==126){
-            wr16(trigger+4,7);
-            wr16(trigger+6,16);
+            wr16(trigger+4,KAIRI_OPENER_FIRST);
+            wr16(trigger+6,KAIRI_OPENER_LAST);
         }
     }
     if(!kairi && !axel){
@@ -59,10 +61,10 @@ static int friends_load(int track){
         u64 trigger=finisher+rd32(finisher+40);
         if(rd16(trigger+4)==29 && rd16(trigger+6)==39 && rd16(trigger+10)==129 &&
            rd16(trigger+14)==25 && rd16(trigger+16)==39){
-            wr16(trigger+4,10);
-            wr16(trigger+6,20);
-            wr16(trigger+14,10);
-            wr16(trigger+16,20);
+            wr16(trigger+4,XION_FINISHER_FIRST);
+            wr16(trigger+6,XION_FINISHER_LAST);
+            wr16(trigger+14,XION_FINISHER_FIRST);
+            wr16(trigger+16,XION_FINISHER_LAST);
         }
     }
     for(int i=0;i<(axel?5:2);i++){
@@ -76,6 +78,7 @@ static int friends_load(int track){
         wr16(rows+12,0);
         wr16(rows+48+12,0);
     }
+    if(kairi) kairi_full_combo=size==KAIRI_COMBO_SIZE;
     *pack=base;
     return 1;
 }
@@ -85,13 +88,13 @@ static int friends_load(int track){
 static u64 axel_bar(int i){
     return axel_pack+rd32(axel_pack+32+4*i);
 }
-static int axel_owned(u64 bar){
+int look_axel_motion_owned(u64 bar){
     if(axel_pack && bar) for(int i=0;i<5;i++) if(bar==axel_bar(i)) return 1;
     return 0;
 }
 static Fn4 motion_lookup_original;
 static u64 friends_motion(u64 bank,u64 slot,u64 c,u64 d){
-    if(axel_owned(bank)){
+    if(look_axel_motion_owned(bank)){
         /* The imported link holds a static pose and the custom finisher lands too late. */
         if(slot>=608 && slot<=620 && !(slot%4)) return 0;
         if(slot==736) slot=732;
@@ -125,13 +128,13 @@ static void axel_frame(u64 actor,int enabled){
     if(!axel_pack) return;
     for(int i=0;i<3;i++) if(owners[i]){
         u64 current=rd64(owners[i]+0x160);
-        if(!rd64(owners[i]+0x158) || (current && !axel_owned(current))) enabled=0;
+        if(!rd64(owners[i]+0x158) || (current && !look_axel_motion_owned(current))) enabled=0;
     }
     int tracks[3]={limit,owners[2]?3:2,4};
     for(int i=0;i<3;i++) if(owners[i]){
         u64 current=rd64(owners[i]+0x160);
         if(enabled) wr64(owners[i]+0x160,axel_bar(tracks[i]));
-        else if(axel_owned(current)) wr64(owners[i]+0x160,0);
+        else if(look_axel_motion_owned(current)) wr64(owners[i]+0x160,0);
     }
 }
 
@@ -140,6 +143,16 @@ static u64 kairi_bar(int i){
 }
 static int kairi_owned(u64 bar){
     return kairi_combo && (bar==kairi_bar(0) || bar==kairi_bar(1));
+}
+int look_kairi_full_combo_owned(u64 bank){
+    return kairi_full_combo && kairi_combo && bank==kairi_bar(0);
+}
+int look_xion_combo_bound(u64 actor){
+    if(!friends_pack || !readable(actor,0xd70)) return 0;
+    if(rd64(actor+0x158)!=friends_pack+FRIEND_BODY || rd64(actor+0x160)) return 0;
+    u64 weapon=rd64(actor+0xd60);
+    return readable(weapon,0xc10) && rd64(weapon+0xbf8)==actor &&
+        rd64(weapon+0x158)==friends_pack+FRIEND_WEAPON && !rd64(weapon+0x160);
 }
 static void kairi_frame(u64 actor,int enabled){
     if((!enabled && !kairi_combo) || !(readable(actor,0xd70))) return;
@@ -167,7 +180,7 @@ static void kairi_frame(u64 actor,int enabled){
 
 static void friends_release(u64 controller){
     if(controller && kairi_owned(rd64(controller+8))) wr64(controller+8,0);
-    if(axel_pack && controller && axel_owned(rd64(controller+8))) wr64(controller+8,0);
+    if(axel_pack && controller && look_axel_motion_owned(rd64(controller+8))) wr64(controller+8,0);
     if(friends_pack && rd64(friends_pack)==controller){
         if(rd64(controller)==friends_pack+FRIEND_WEAPON)
             wr64(controller,rd64(friends_pack+8));
@@ -293,8 +306,10 @@ static _Thread_local u64 attack_source;
 static Fn4 friends_lookup_original;
 static u64 friends_lookup(u64 a,u64 b,u64 c,u64 d){
     u64 row=friends_lookup_original(a,b,c,d);
-    return attack_source && (uintptr_t)__builtin_return_address(0)==data_at(0x3cf8c6)
-        ? friends_attack(row,attack_source,player()) : row;
+    if(!attack_source || (uintptr_t)__builtin_return_address(0)!=data_at(0x3cf8c6)) return row;
+    if(friends_pack || axel_pack || kairi_combo)
+        row=friends_attack(row,attack_source,player());
+    return mp_pc_axel_air_link_row(attack_source,row);
 }
 static Fn4 friends_release_original,friends_variant_original;
 static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
@@ -303,7 +318,7 @@ static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
 }
 static u64 friends_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
     u64 previous=attack_source;
-    attack_source=(friends_pack || axel_pack || kairi_combo)?source:0;
+    attack_source=source;
     u64 result=friends_ctor_original(attack,source,c,d,e,f);
     attack_source=previous;
     return result;

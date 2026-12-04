@@ -21,6 +21,8 @@
 @wait frames 9
 +1 +3 DPAD_LEFT
 @wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
 +1 +3 B
 @wait frames 9
 +1 +3 B

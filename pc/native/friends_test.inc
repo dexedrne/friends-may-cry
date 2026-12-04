@@ -21,6 +21,14 @@ static void friends_test(const char *root){
     friends_option=1;look_frame();
     u64 retail=rd64(a+0x158);
     assert(friends_pack && retail==friends_pack+FRIEND_BODY && rd64(a+0x930)==baked);
+    assert(look_xion_combo_bound(a));
+    wr64(a+0x160,retail);
+    assert(!look_xion_combo_bound(a));
+    wr64(a+0x160,0);
+    wr64((u64)weapon+0x160,retail);
+    assert(!look_xion_combo_bound(a));
+    wr64((u64)weapon+0x160,0);
+    assert(look_xion_combo_bound(a));
     u64 xion_weapon=friends_pack+FRIEND_WEAPON;
     u64 finisher=xion_weapon+rd32(xion_weapon+24+620*16);
     u64 finisher_trigger=finisher+rd32(finisher+40);
@@ -33,6 +41,7 @@ static void friends_test(const char *root){
     assert(look_request(0,0) && rd64(a+0x158)==retail);
     wr8(data_at(0x2a11404),0);switch_to(0);
     assert(rd64(a+0x158)==baked && rd64(a+0xd50)==(u64)table+288 && rd64((u64)weapon+0x158)==(u64)baked_weapon);
+    assert(!look_xion_combo_bound(a));
     switch_to(2);assert(rd64(a+0x158)==retail);
     friends_option=0;look_frame();assert(rd64(a+0x158)==baked);
     mode=7; /* New Game Friends marker, preference still off */
