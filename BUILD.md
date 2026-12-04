@@ -136,6 +136,12 @@ In Hollow Bastion, Xion lands attacks 131, 132 and 133 on the same enemy. The st
 
 In the Gauntlet opener, Xion’s attack 915 takes Axel’s last 4 HP. Confirm the next fight while the finisher is still playing. Attack 917 can contact Axel during the transition. The checker requires the health totals to stay at 20–0 until Larxene starts at 36 HP against Xion’s 20.
 
+### Xion’s guest aerial in Network Versus
+
+Use native Station Plaza, one 30-second round, 360 HP and Critical off. Append the [Axel host](verification/axel-host-xion-air.route) and [Xion guest](verification/xion-guest-air.route) field inputs after host setup and guest invite entry. Axel approaches and stands still. Xion locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.
+
+Run `python verification/check_xion_guest_aerial.py HOST_LOG GUEST_LOG`. The host must score Xion’s three companion motions (204, 205 and 206) for 6, 5 and 12 HP. The guest must show those motions in the air. Both clients must finish with Axel at 337 HP and Xion at 360. In a Windows controller test, use Cross to jump and tap Circle once during ascent.
+
 ## Kairi’s native battle voice
 
 From the repository root, build the Kairi look’s 24 replacement banks using the loose KH2 files and numbered English WAVs decoded from the KH3 `Battle_Kairi` bank. The builder uses FFmpeg and writes into the output folder you choose.
