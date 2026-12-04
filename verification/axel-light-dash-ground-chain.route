@@ -1,0 +1,59 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_RIGHT
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 4500
+@expect world 2
+@expect area 4
+@wait frames 30
+# Approach from Dash Range and stop where the unaided second finisher misses.
+@goto object HM_ROX_RTN radius 230 stall 450 timeout 600
++1 +3 RB
+@wait frames 5
+# Release the Light Dash chord before beginning the repeated Attack taps.
++1 +8 LT+B
+@wait frames 26
+@press B until frames 120 every 9 hold 3 timeout 150
+@wait frames 240
+@expect not arena-result
