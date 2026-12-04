@@ -102,6 +102,12 @@ for fixture in drive-rules shadow-counter-rules; do
 done
 ```
 
+## Roxas’s ground chain
+
+Run the native [Friends Are Everything replay](verification/roxas-campaign-ground.route) and [Combo Dummy replay](verification/roxas-combo-dummy.route) in separate, fresh test profiles. Use `KHNMC_CLOCK=frames`, `KHNMC_CLOCK_PACE=free`, `KHNMC_FRAME_MS=2`, `KHNMC_ROUTE_TRACE=2`, `KHNMC_TEST_CHEAT_LOG=1`, and `KHNMC_ROUTE_END=exit`.
+
+Run `python verification/check_roxas_ground_chain.py CAMPAIGN_LOG DUMMY_LOG`. The opener, link, and first finisher use the same motion, attack ID, and knockback setting on one Hollow Bastion enemy and the training dummy. With the Arena starting loadout, Finishing Plus adds a fourth contact to the close string for 35 HP total. To check the loadout difference, repeat the dummy route with Finishing Plus unequipped in a separate test seed. Pass its log as `--without-finishing-plus CONTROL_LOG`. A test campaign profile with Finishing Plus equipped also landed both finishers on one story enemy. Pass that replay as `--equipped-campaign EQUIPPED_LOG` to check all four contacts.
+
 ## Xion’s ground opener
 
 Complete first-launch setup in the test profile before running the Xion routes. They start at the title screen. Run the [Arena replay](verification/xion-arena-ground.route) and [campaign replay](verification/xion-campaign-ground.route) with `KHNMC_ROUTE_TRACE=1` and `KHNMC_TEST_CHEAT_LOG=1`. Run `python verification/check_xion_ground_opener.py ARENA_LOG CAMPAIGN_LOG` to check the first contact. Both replays landed motion 604 with attack ID 126 and knockback 125.
