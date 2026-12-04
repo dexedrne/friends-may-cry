@@ -124,7 +124,8 @@ The ZIP SHA-256 is `3b1d0bf3afea7914a79198316efc009832aefb9651842c52f930c8f77892
 - **Network Versus** for one-on-one matches with configurable HP up to 360.
 - **Practice** with a combo dummy, saved positions, air resets, and defensive responses.
 - **Watch CPU Match** with adjustable difficulty.
-- **Level 1 Gauntlet** and **Solo Riku** for single-player challenges.
+- **Level 1 Gauntlet** pits a level-one fighter against Axel, Larxene, and a Marluxia–Larxene finale. A defeat restarts the run at Axel.
+- **Solo Riku** starts Riku at 40 HP against Axel, Larxene, and Roxas in succession. A win restores up to 5 HP for the next fight. Retrying a defeat restores the HP Riku had when he entered that fight.
 
 **B / Circle** confirms and attacks. **A / Cross** cancels and jumps. Press **X / Square** to Guard. Hold **RT / R2** and press **X / Square** for Reversal. The ongoing goal is for each fighter to feel the same in campaign and Arena, with consistent movement, input timing, and movesets. The current development build has passed 114 Arena checks on Linux. Full campaign and Arena parity, online guest verification, and iPhone verification are still in progress.
 

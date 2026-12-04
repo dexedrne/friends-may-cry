@@ -1,0 +1,77 @@
+@difficulty 3
+@timeout 6000
+
+@wait initial-state 3 timeout 30000
++1 +3 A
+@wait initial-state 14
++1 +3 DPAD_UP+DPAD_LEFT
++31 +33 A
+
+@wait title-screen timeout 30000
++1 +3 A
+@wait title-menu
+@select title-choice 2
++1 +3 B
+@wait frames 9
++1 +3 DPAD_UP
+@wait frames 9
++1 +3 B
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 B
+@wait frames 9
+@wait field timeout 5500
+@expect world 2
+@expect area 4
+@wait frames 40
+@expect hp-at-most 40
+@expect not hp-at-most 39
+@goto object B_EX110 radius 235 stall 400 timeout 1000
++1 +3 RB
++6 +9 LT+B
+@press B until frames 55 every 9 hold 3 timeout 120
+@goto object B_EX110 radius 190 stall 250 timeout 700
++1 +3 LT+B
+@wait frames 10
+@press B until arena-result every 9 hold 3 timeout 550
+@wait frames 45
++1 +3 B
+@wait area 8 timeout 2500
+@wait field timeout 2000
+@wait frames 35
+@goto object B_EX400 radius 94 stall 300 timeout 1000
++1 +3 RB
+@press B until frames 55 every 9 hold 3 timeout 80
+@goto object B_EX400 radius 145 stall 300 timeout 650
++1 +3 LT+B
+@press B until frames 65 every 9 hold 3 timeout 80
+@goto object B_EX400 radius 150 stall 300 timeout 650
++1 +3 LT+B
+@press B until arena-result every 9 hold 3 timeout 900
+@wait frames 45
++1 +3 B
+@wait area 4 timeout 2500
+@wait field timeout 2000
+@wait frames 35
+@goto object AG_N_EX820_BTL radius 130 stall 350 timeout 750
++1 +3 LT+B
+@press B until frames 65 every 9 hold 3 timeout 80
+@goto object AG_N_EX820_BTL radius 120 stall 300 timeout 600
++1 +3 LT+B
+@press B until frames 65 every 9 hold 3 timeout 80
+@goto object AG_N_EX820_BTL radius 130 stall 300 timeout 600
++1 +3 LT+B
+@press B until frames 65 every 9 hold 3 timeout 80
+@goto object AG_N_EX820_BTL radius 205 stall 500 timeout 1000
++1 +3 LT+B
+@press B until frames 65 every 9 hold 3 timeout 80
+@goto object AG_N_EX820_BTL radius 205 stall 500 timeout 1000
++1 +3 LT+B
+@press B until frames 65 every 9 hold 3 timeout 80
+@goto object AG_N_EX820_BTL radius 205 stall 500 timeout 1000
++1 +3 LT+B
+@press B until arena-result every 9 hold 3 timeout 900
+@wait frames 45
++1 +3 A
+@wait title-screen timeout 900

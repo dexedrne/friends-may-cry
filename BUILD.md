@@ -166,6 +166,8 @@ Run the native [full-clear route](verification/gauntlet-duo.route) and [defeat-a
 
 Pass the logs to `python verification/check_gauntlet_progression.py CLEAR_LOG RETRY_LOG`. The checker requires wins against Axel and Larxene, then both knockouts in the Marluxia finale. It uses the logged damage to verify that the second boss goes from 28 HP to zero. It also checks the return to title and a fresh 1–0 win against Axel with full starting HP at level one and zero EXP. A loss to Larxene must restart the run at Axel.
 
+Run the [Solo Riku clear](verification/solo-riku-clear.route) and [checkpoint retry](verification/solo-riku-checkpoint.route) with the same clock settings and separate fresh game homes. Use an Arena Pack with the shared Riku kit installed. Run `python verification/check_gauntlet_progression.py --solo-riku CLEAR_LOG RETRY_LOG` to verify the three knockouts, the return to title, and the checkpoint after losing to Larxene.
+
 ## Axel’s ground chain
 
 Run the native [Combo Dummy replay](verification/axel-ground-chain.route) with fresh game settings and `KHNMC_TEST_CHEAT_LOG=1`. Check the resulting log with `python verification/check_axel_ground_chain.py REPLAY_LOG`. The first string must record four consecutive contacts before the dummy recovers. The player uses Axel's short opener with reduced push, then the regular moving follow-up and finisher clips.
