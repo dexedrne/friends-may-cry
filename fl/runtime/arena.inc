@@ -2370,7 +2370,7 @@ static void arena_ignore_impact(KCtx *g,u64 defender){
 }
 
 static int arena_restore_health(int side,int amount,u64 frame){
-    if(mp_result || amount<=0 || arena_hp[side]<=0) return 0;
+    if(mp_result || challenge_next || amount<=0 || arena_hp[side]<=0) return 0;
     int missing=arena_max_hp(side)-arena_hp[side];
     int restored=amount<missing?amount:missing;
     if(restored<=0) return 0;
@@ -2428,7 +2428,7 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     /* CalcDamage returns the native Cure amount as a positive number. */
     int cure=GA_OK(attack) && GA_OK(attack+5) && rd8(g,attack+5)==1 && rd8(g,attack+4)==6;
     u64 defender=self?attacker:target==2?arena_extra_actor:target?net_member:net_host;
-    if(defeated_boss || mp_result || arena_pause_at || arena_intro_frames || arena_practice_paused()){
+    if(defeated_boss || mp_result || challenge_next || arena_pause_at || arena_intro_frames || arena_practice_paused()){
         if(damage>0) arena_ignore_impact(g,defender);
         return 0;
     }
@@ -4962,6 +4962,9 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     kh_menu_pad(g,ARENA_RESULT_ACCEPT,0,0,0,0,0,0);
     if(challenge_next!=CHALLENGE_ADVANCE || mp_result || challenge_hp!=CHALLENGE_HP || rd8(g,GS_BASE+0xabac5a)!=1)
         kh_fatal(g,"Gauntlet next-fight confirmation or carryover heal failed");
+    kh_arena_item_heal(g,host_sheet,4);
+    if(arena_hp[0]!=18 || arena_damage(g,net_member,host_sheet,0,6,1701) || arena_hp[0]!=18)
+        kh_fatal(g,"Gauntlet accepted damage or healing while loading the next fight");
     encode_system_text(expected,"Loading fight 2/3...");
     if(kh_menu_text(panel,&portrait,&picker)!=1 || strcmp((const char *)panel,(const char *)expected))
         kh_fatal(g,"Gauntlet next-fight loading prompt was missing before the reload");

@@ -124,6 +124,18 @@ For an experimental companion bank, run `python verification/check_xion_guest_gr
 
 For native Network Versus logs, run `python verification/check_versus_result.py HOST_LOG GUEST_LOG` to reconcile the host’s health ledger and both clients’ results. Pass `--fighters HOST_FIGHTER GUEST_FIGHTER` with the displayed names to check both seat assignments. Use quotes around names that contain spaces, such as `"Hooded Riku"`. Pass `--require-reconnect` for a reconnect drill. It checks that both clients paused and resumed during round one, health stayed unchanged during the pause, and the timeout allowed for the paused frames. Add `--round-seconds 30` for a 30-second match.
 
+### Xion’s aerial string and Gauntlet transition
+
+Run the [campaign](verification/xion-campaign-aerial.route), [Air Reset](verification/xion-air-reset.route) and [Level 1 Gauntlet](verification/xion-gauntlet-aerial.route) routes on native desktop, each in a fresh profile. Set `KHNMC_ROUTE_TRACE=2`, `KHNMC_TEST_CHEAT_LOG=1`, `KHNMC_ROUTE_END=exit`, `KHNMC_CLOCK=frames`, `KHNMC_CLOCK_PACE=free` and `KHNMC_FRAME_MS=2`. Keep the route probes and damage lines.
+
+```sh
+python verification/check_xion_aerial.py CAMPAIGN_LOG DUMMY_LOG --gauntlet GAUNTLET_LOG
+```
+
+In Hollow Bastion, Xion lands attacks 131, 132 and 133 on the same enemy. The stock Sandlot dummy starts at 360 HP. After Air Reset, tap Jump and then Attack while the dummy is rising. The four hits score 6, 6, 6 and 3 HP, ending at 339. To compare the campaign finisher, unequip Air Combo Plus (163) and Lunar Phase (272) in an isolated Arena loadout and repeat the dummy route. Pass that log with `--base-dummy`. The three attack IDs then match the campaign and the dummy ends at 336 HP.
+
+In the Gauntlet opener, Xion’s attack 915 takes Axel’s last 4 HP. Confirm the next fight while the finisher is still playing. Attack 917 can contact Axel during the transition. The checker requires the health totals to stay at 20–0 until Larxene starts at 36 HP against Xion’s 20.
+
 ## Kairi’s native battle voice
 
 From the repository root, build the Kairi look’s 24 replacement banks using the loose KH2 files and numbered English WAVs decoded from the KH3 `Battle_Kairi` bank. The builder uses FFmpeg and writes into the output folder you choose.
