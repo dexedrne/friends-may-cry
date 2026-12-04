@@ -25,6 +25,7 @@ FILE *open_packed(const char *name){
 static int player_weapon_hit(uintptr_t player,uintptr_t attacker);
 int look_axel_motion_owned(uint64_t bank){return bank==0x1234;}
 int look_kairi_full_combo_owned(uint64_t bank){return bank==0x4321;}
+int look_friends_blade_playing(uint64_t actor){return *(const uint64_t *)(uintptr_t)(actor+0x170)==0x5679;}
 int look_xion_combo_bound(uint64_t actor){
     return *(const uint64_t *)(uintptr_t)(actor+0x158)==0x5678;
 }
@@ -1240,6 +1241,26 @@ int main(void){
             assert(practice_player_windup(a)==(phase>=first-5 && phase<first));
         }
     }
+    /* Kairi and Xion both play these equipped attacks from the Friends weapon bank. */
+    wr64(a+0x170,0x5679);
+    for(int pick=0;pick<2;pick++){
+        assert(roster_load(0,pick?1:MP_KAIRI));
+        for(int slot=768;slot<=776;slot+=8){
+            wr32(a+0x184,slot);
+            for(int tick=0;tick<=102;tick++){
+                float t=(float)tick+0.5f;
+                roster_set(a+0x19c,t);
+                int cue=slot==768 ? t>=9 && t<14 :
+                    (t>=13 && t<18) || (t>=45 && t<50) || (t>=76 && t<81);
+                int last=slot==768?55:89;
+                assert(practice_player_windup(a)==cue);
+                assert(practice_player_recovery(a)==(t>last && t<=last+12));
+            }
+        }
+    }
+    wr64(a+0x170,0);
+    roster_set(a+0x19c,13);
+    assert(!practice_player_windup(a));
     wr64(a+0x160,0);
     assert(roster_load(0,1));
     u64 saved_bank=rd64(a+0x158);

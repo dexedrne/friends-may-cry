@@ -147,6 +147,14 @@ static int kairi_owned(u64 bar){
 int look_kairi_full_combo_owned(u64 bank){
     return kairi_full_combo && kairi_combo && bank==kairi_bar(0);
 }
+int look_friends_blade_playing(u64 actor){
+    if(!friends_pack || !readable(actor,0xd70) ||
+       rd64(actor+0x170)-(friends_pack+FRIEND_BODY)>=FRIEND_WEAPON-FRIEND_BODY) return 0;
+    u64 blade=rd64(actor+0xd60);
+    return readable(blade,0xc10) && rd64(blade+0xbf8)==actor &&
+        rd32(blade+0x184)==rd32(actor+0x184) &&
+        rd64(blade+0x170)-(friends_pack+FRIEND_WEAPON)<FRIEND_ACTIONS-FRIEND_WEAPON;
+}
 int look_xion_combo_bound(u64 actor){
     if(!friends_pack || !readable(actor,0xd70)) return 0;
     if(rd64(actor+0x158)!=friends_pack+FRIEND_BODY || rd64(actor+0x160)) return 0;
