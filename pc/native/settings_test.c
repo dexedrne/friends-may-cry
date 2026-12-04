@@ -115,6 +115,14 @@ static u64 round_refill_mp(u64 sheet,u64 b,u64 c,u64 d){
     }
     return 0;
 }
+static unsigned gauntlet_warnings;
+static u64 gauntlet_warning(u64 text,u64 b,u64 c,u64 d){
+    unsigned char expected[40];
+    menu_encode(expected,"10 seconds left!");
+    assert(!b && !c && !d && !strcmp((const char *)text,(const char *)expected));
+    ++gauntlet_warnings;
+    return 0;
+}
 static int sora_facing_fixture;
 static void mirror_turn(uintptr_t fighter,float yaw){
     if(sora_facing_fixture){
@@ -134,6 +142,7 @@ static void mirror_swing(uintptr_t bank,int slot,float start,float blend){
 }
 unsigned char *rmc_site(unsigned id) {
     switch (id) {
+    case 0x17b710: return (void *)gauntlet_warning;
     case 0x3e0f10: return (void *)lookup_blade_row;
     case 0x3b6560: return (void *)mirror_turn;
     case 0x40d7a0: return (void *)mirror_bank;
@@ -1689,6 +1698,8 @@ static void test_gauntlet(int with_kairi){
     assert(mp_browse_fighter(0,1) && mp_browse_fighter(0,1) && mp.gauntlet_fighter==1);
     char fighter_label[64];mp_label(0,fighter_label,sizeof fighter_label);
     assert(!strcmp(fighter_label,"Player  Xion"));
+    mp_label(1,fighter_label,sizeof fighter_label);
+    assert(!strcmp(fighter_label,"Start (90 sec per fight)"));
     assert(mp_select(0)==MP_STAY && mp.gauntlet_fighter==2);
     assert(mp_select(0)==MP_STAY && mp.gauntlet_fighter==(with_kairi?MP_KAIRI:0));
     if(with_kairi){
@@ -1769,6 +1780,53 @@ static void test_gauntlet(int with_kairi){
     assert(mp_pc_hit(gauntlet_partner,(uintptr_t)status[0],0,5,0)==0);
     assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,36,0)==(int)status[1][0]);
     mp_pc_round(102);assert(mp_outcome==2);
+    mp_cleanup();
+    pre_gauntlet=mp;
+    gauntlet_start(3,20);
+    mp_departure=0;
+    practice_cpu=(uintptr_t)fighters[1];
+    gauntlet_partner=(uintptr_t)fighters[2];
+    mp_round_clock(100,0);
+    assert(!mp_until);
+    mp_round_clock(1000,1);
+    assert(mp_until==91000);
+    assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,36,0)>0);
+    gauntlet_warnings=0;
+    mp_round_clock(80999,1);
+    assert(!gauntlet_warnings);
+    mp_round_clock(80999,0);
+    mp_round_clock(200000,0);
+    assert(!mp_pc_hit(arena_host,(uintptr_t)status[2],0,28,0) && gauntlet_partner_hp==28);
+    mp_round_clock(200000,1);
+    assert(!gauntlet_warnings && !mp_outcome);
+    mp_round_clock(200001,1);
+    mp_round_clock(210000,1);
+    assert(gauntlet_warnings==1 && !mp_outcome);
+    mp_round_clock(210001,1);
+    assert(mp_outcome==3 && mp_life[0]==20 && !mp_life[1] && gauntlet_partner_hp==28);
+    unsigned char result_list[64]={0},expected[40];
+    u64 previous_list=active_list, result_slots[4];
+    active_list=(u64)result_list;
+    for(int i=0;i<4;i++) result_slots[i]=(u64)widgets[i];
+    wr64(active_list+0x28,(u64)result_slots);
+    draw_page();
+    menu_encode(expected,"Time up");
+    assert(!strcmp((const char *)rows[0]+2,(const char *)expected));
+    menu_encode(expected,"Retry gauntlet");
+    assert(!strcmp((const char *)rows[1]+2,(const char *)expected));
+    active_list=previous_list;
+    assert(select_row(1)==-2);
+    mp_return_to_title();
+    assert(gauntlet_stage==1 && gauntlet_carry==20);
+    mp_departure=0;
+    practice_cpu=(uintptr_t)fighters[1];
+    mp_round_clock(300000,1);
+    assert(mp_until==390000);
+    mp_round_clock(380000,1);
+    assert(gauntlet_warnings==2);
+    assert(mp_pc_hit(arena_host,(uintptr_t)status[1],0,24,0)>0);
+    mp_round_clock(390000,1);
+    assert(mp_outcome==2 && gauntlet_warnings==2);
     mp_cleanup();arena_host=0;soft_reset=0;mp=saved;
     mp_kairi_ready=kairi_installed=0;
 }

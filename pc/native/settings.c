@@ -101,6 +101,7 @@ enum { GAUNTLET_MAX_HP=20, GAUNTLET_HEAL=5, GAUNTLET_STAGES=3, GAUNTLET_PARTNER_
 static const struct { int cpu,arena,hp; } gauntlet_fights[]={{3,0,24},{12,3,36},{13,0,36}};
 static int gauntlet_stage,gauntlet_next,gauntlet_carry,gauntlet_partner_hp;
 static uintptr_t gauntlet_partner_slot,gauntlet_partner;
+static int gauntlet_warned;
 static int mp_stock_defense_active(uintptr_t actor){
     return actor && actor==host_defense.actor && pc_arena && !mp_joined && !mp_departure &&
            !mp_outcome && !round_paused_at && mp_until;
@@ -250,7 +251,7 @@ static struct mp_settings pre_gauntlet;
 static void gauntlet_start(int stage,int hp){
     mp_until=round_paused_at=0;
     mp_seen_field=mp_outcome=mp_notice=mp_round=0;
-    gauntlet_stage=stage; gauntlet_carry=hp;
+    gauntlet_stage=stage; gauntlet_carry=hp; gauntlet_warned=0;
     mp.fighter=mp.gauntlet_fighter;
     gauntlet_partner_hp=stage==GAUNTLET_STAGES?GAUNTLET_PARTNER_HP:0;
     practice=pc_session=pc_arena=mp_departure=1;
@@ -388,7 +389,7 @@ void mp_pc_round(unsigned long long now){
         once_more_tick[0]=once_more_tick[1]=0;
         ++mp_round;
         if(gauntlet_stage){
-            mp_until=~0ULL;
+            mp_until=now+1000ULL*GAUNTLET_SECONDS;
             mp_life[0]=gauntlet_carry;
             mp_life[1]=gauntlet_fights[gauntlet_stage-1].hp;
         }else if(practice){
@@ -414,6 +415,13 @@ void mp_pc_round(unsigned long long now){
     if(gauntlet_stage){
         if(mp_life[0]<=0) mp_outcome=3;
         else if(!mp_life[1] && !gauntlet_partner_hp) mp_outcome=2;
+        else if(now>=mp_until) mp_outcome=3;
+        else if(!gauntlet_warned && mp_until-now<=10000){
+            static u8 warning[32];
+            menu_encode(warning,"10 seconds left!");
+            gauntlet_warned=1;
+            call4(0x17b710,(uintptr_t)warning,0,0,0);
+        }
         return;
     }
     if(practice && !mp.level){
@@ -742,7 +750,7 @@ static int gauntlet_hit(uintptr_t attacker,uintptr_t victim,uintptr_t attack,int
     if(!host || !victim || damage<=0) return damage;
     uintptr_t hero=rd64(host+0x5c0);
     int cure=attack && rd8(attack+5)==1 && rd8(attack+4)==6;
-    if(mp_outcome) return 0;
+    if(mp_outcome || round_paused_at) return 0;
     if(cure && attacker==host && victim==hero) return mp_restore_health(0,damage);
     if(cure) return 0;
     int *life=NULL;
@@ -1100,7 +1108,11 @@ static void draw_page(void) {
         const char *s = "";
         if(page==MULTIPLAYER){
             if(mp_outcome && gauntlet_stage){
-                if(!i) snprintf(text,sizeof text,"%s",mp_outcome==3?"Defeated":gauntlet_stage==GAUNTLET_STAGES?"Gauntlet clear":"Fight won");
+                if(!i){
+                    const char *result=gauntlet_stage==GAUNTLET_STAGES?"Gauntlet clear":"Fight won";
+                    if(mp_outcome==3) result=mp_life[0]>0?"Time up":"Defeated";
+                    snprintf(text,sizeof text,"%s",result);
+                }
                 else if(i==1) snprintf(text,sizeof text,"%s",mp_outcome==3?"Retry gauntlet":gauntlet_stage==GAUNTLET_STAGES?"Return to title":"Next fight");
                 else text[0]=0;
             }else if(mp_outcome) snprintf(text,sizeof text,"%s",i==0?(mp_outcome==2?(practice?"Player wins":"Host wins"):mp_outcome==3?(practice?"CPU wins":"Guest wins"):"Draw"):i==1?(mp_joined?"Waiting for host":(practice || mp_round>=mp.rounds+1)?"Rematch":"Next round"):"");
@@ -1898,6 +1910,11 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
     practice_cpu=(first || mp_life[1])?practice_boss_actor(mp_slot):0;
     gauntlet_partner=gauntlet_partner_hp?practice_boss_actor(gauntlet_partner_slot):0;
     if(first && (!practice_cpu || (gauntlet_partner_hp && !gauntlet_partner))) return;
+    uintptr_t target=mp_stock_defense_target();
+    if(!target && mp_life[0]>0 && (mp_life[1]>0 || gauntlet_partner_hp>0)){
+        mp_round_clock(now,0);
+        return;
+    }
     if(first){
         static const float starts[3][3][3]={
             {{-1475,-12,-1050},{-500,-7,-1050}},
@@ -1910,16 +1927,11 @@ static void gauntlet_frame(uintptr_t host,unsigned long long now){
         roster_face(host,practice_cpu);roster_face(practice_cpu,host);
         if(gauntlet_partner){memcpy((void *)(gauntlet_partner+0x670),at[2],12);roster_face(gauntlet_partner,host);}
     }
-    mp_pc_round(now);
+    mp_round_clock(now,1);
     arena_gauge(rd64(host+0x5c0),mp_life[0],GAUNTLET_MAX_HP);
     if(practice_cpu) arena_gauge(rd64(practice_cpu+0x5c0),mp_life[1],gauntlet_fights[gauntlet_stage-1].hp);
     if(gauntlet_partner) arena_gauge(rd64(gauntlet_partner+0x5c0),gauntlet_partner_hp,GAUNTLET_PARTNER_HP);
-    uintptr_t target=mp_stock_defense_target();
-    if(mp_outcome) return;
-    if(!target){
-        mp_round_clock(now,0);
-        return;
-    }
+    if(mp_outcome || !target) return;
     int focused=game_window_focused();
     if(!focused) host_defense.dash_pending=0;
     XINPUT_GAMEPAD pad={0};

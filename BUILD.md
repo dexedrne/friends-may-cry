@@ -162,6 +162,8 @@ Windows Larxene sparring uses the same `AG_B_EX400` companion assets and `AR_B_E
 
 ## Gauntlet progression
 
+In Windows source builds after Preview 41, each Level 1 Gauntlet fight has 90 seconds. The clock starts once the fighters load and pauses while the game menu is open or the field is unavailable. The information bar warns at ten seconds. If either finale boss survives the deadline, the result is **Time up**. **Retry gauntlet** starts a fresh 90-second fight against Axel.
+
 Run the native [full-clear route](verification/gauntlet-duo.route) and [defeat-and-retry route](verification/gauntlet-retry.route) with `KHNMC_CLOCK=frames`, `KHNMC_CLOCK_PACE=free` and `KHNMC_FRAME_MS=2` to reproduce the scripted fight timing. Set `KHNMC_TEST_CHEAT_LOG=1`, `KHNMC_ROUTE_TRACE=1` and `KHNMC_ROUTE_END=exit`. Both routes start from the first-launch setup screens, so use a separate test home with fresh game settings for each replay.
 
 Pass the logs to `python verification/check_gauntlet_progression.py CLEAR_LOG RETRY_LOG`. The checker requires wins against Axel and Larxene, then both knockouts in the Marluxia finale. It uses the logged damage to verify that the second boss goes from 28 HP to zero. It also checks the return to title and a fresh 1–0 win against Axel with full starting HP at level one and zero EXP. A loss to Larxene must restart the run at Axel.

@@ -13,7 +13,7 @@ static const char *const mp_arenas[]={"Sandlot","Struggle Sandlot","Coliseum","S
 static const unsigned short mp_places[]={0x0402,0x0502,0x0006,0x0802};
 enum { LEGACY_NETWORK_ARENAS=3, STATION_PLAZA=3, PRACTICE_ARENAS=sizeof(mp_places)/sizeof(*mp_places) };
 _Static_assert(sizeof(mp_arenas)/sizeof(*mp_arenas)==PRACTICE_ARENAS,"arena labels must match rooms");
-enum { PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
+enum { GAUNTLET_SECONDS=90, PRACTICE_HP=360, LONG_DUEL_HP_INDEX=3, LEGACY_INVITES=486 };
 enum { NETWORK_HP_LIMITS=LONG_DUEL_HP_INDEX+1, SORA_INVITES=0xb00, LARXENE_INVITES=0xb80, RIKU_INVITES=0xc00, KAIRI_INVITES=0xe00,
        FIGHTER_RULES=LEGACY_NETWORK_ARENAS*3*NETWORK_HP_LIMITS*3, KAIRI_PICK='k', LARXENE_PICK='l', RIKU_PICK='r', SORA_PICK='z', RIKU_READY=64 };
 _Static_assert(SORA_INVITES+FIGHTER_RULES<=LARXENE_INVITES,"Sora and Larxene invite ranges overlap");
@@ -219,7 +219,7 @@ static void mp_label(int row,char *s,size_t n){
     case MP_VERSUS: snprintf(s,n,"%s",((const char *[]){"Practice","Combo Dummy","Network Versus","Level 1 Gauntlet"})[row]); break;
     case MP_GAUNTLET:
         if(!row) snprintf(s,n,"Player  %s",mp_fighters[mp.gauntlet_fighter]);
-        else snprintf(s,n,"Start gauntlet");
+        else snprintf(s,n,"Start (%d sec per fight)",GAUNTLET_SECONDS);
         break;
     case MP_PRACTICE:
         if(row==0) snprintf(s,n,"Player  %s",mp_fighters[mp.fighter]);
