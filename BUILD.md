@@ -197,7 +197,7 @@ Run either Axel route with `KHNMC_AXEL_WEAPON=chakrams` and an installed Axel lo
 Run the native desktop build with fresh, separate test profiles and set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1`. The [campaign route](verification/axel-campaign-aerial.route) selects Axel through SWITCH, locks onto a Hollow Bastion enemy, jumps and taps Attack. The [Combo Dummy route](verification/axel-air-reset.route) launches Roxas with LB + R3, then jumps and attacks. Keep the route probe lines in both logs.
 
 ```sh
-python verification/check_axel_aerial.py campaign CAMPAIGN_LOG
+python verification/check_axel_aerial.py campaign CAMPAIGN_LOG --assault-slam
 python verification/check_axel_aerial.py dummy DUMMY_LOG --air-combo-plus --lunar-phase
 ```
 
@@ -210,7 +210,11 @@ The fresh campaign and the Arena seed have different abilities equipped. The con
 | Off | On | 724, 728, 776 |
 | On | On | 724, 728, 724, 776 |
 
-In the fresh campaign, the Assault opener and air link hit the same enemy with attacks 433 and 431 for 7 damage each. In the stock Air Reset drill, the air link played and missed. Two Assault contacts and two Lunar Phase contacts each took 6 HP before the dummy recovered. With Lunar Phase off, motion 732 played the Assault slam. Its authored disc contact is attack 435. These runs did not land that contact.
+In the fresh campaign, wait 33 frames after the lock-on input and 10 after Jump before tapping Attack. The opener (433), link (431) and Assault slam (435) hit one Hollow Bastion enemy for 7 HP each with either Keyblade or Chakrams. The enemy went from 47 to 40, 33 and 26 HP. The slam check requires attack 435 during motion 732 on the opponent that took both earlier hits. A separate attack 728 can damage another enemy during that motion.
+
+In the stock Air Reset drill, the air link played and missed. Two Assault contacts and two Lunar Phase contacts each took 6 HP before the dummy recovered. With Lunar Phase off, a short jump can bring Axel back to the ground before the slam's disc becomes active at motion frame 43.
+
+To land the slam on the stock dummy, run the [Assault slam drill](verification/axel-air-reset-slam.route). At the starting positions, lock on and save the 150-unit gap with LT + R3. Use LB + R3 for Air Reset, hold Jump for 26 frames and then tap Attack. Finishing Plus allows the slam after Lunar Phase. The earlier swings missed in this drill, and attack 435 took the grounded dummy from 360 to 354 HP. With Finishing Plus unequipped, the same inputs stopped the aerial string after Lunar Phase. Check the log with `python verification/check_axel_aerial.py dummy DUMMY_LOG --assault-slam`.
 
 
 ## Axel’s Guard against Hard Roxas
