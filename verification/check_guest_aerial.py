@@ -39,6 +39,9 @@ if [tuple(map(int, hit[:4])) for hit in hits] != expected:
 frames = [int(hit[4]) for hit in hits]
 if frames[0] < int(tick) or frames != sorted(set(frames)):
     raise SystemExit("The contacts did not follow the input in order.")
+# Without the Jump handoff the guest landed first and the aerial connected 114 frames after the tap.
+if frames[0] - int(tick) > 40:
+    raise SystemExit(f"The first contact came {frames[0] - int(tick)} frames after the tap; expected 40 or fewer.")
 mirrored = re.findall(r"^arena guest air motion=(20[456]) frame=\d+$", guest, re.M)
 if mirrored != ["204", "205", "206"]:
     raise SystemExit(f"Unexpected guest aerial motions {mirrored}")
