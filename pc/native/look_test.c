@@ -4,7 +4,10 @@
 #include "look.c"
 int rmc_practice_active(void){return 0;}
 uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){(void)source;return row;}
-uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){(void)source;return row;}
+static uintptr_t roxas_lookup_source,roxas_lookup_row,roxas_lookup_copy,ctor_site;
+uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
+    return roxas_lookup_source && source==roxas_lookup_source && row==roxas_lookup_row?roxas_lookup_copy:row;
+}
 static uintptr_t roxas_aerial_copy,roxas_aerial_pick;
 uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){return row && row==roxas_aerial_copy?roxas_aerial_pick:0;}
 
@@ -211,6 +214,7 @@ unsigned char *rmc_site(unsigned id) {
     case 0x17eb30:case 0x1a4bb0:case 0x1a4e30:case 0x1363b0:return (void *)ignore;
     case 0x1de4a0:return (void *)stop_voice;
     case 0x13b2e0:return (void *)register_voice;
+    case 0x3cf8c6:return ctor_site?(unsigned char *)ctor_site:rmc_base+id;
     default:return rmc_base+id;
     }
 }
@@ -294,6 +298,43 @@ static void test_roxas_aerial_contact_hook(void){
     assert(friends_hit((u64)copy,1,0,0)==(u64)copy+48 && variant_walks==2);
     friends_variant_original=previous;variant_walks=0;
     puts("a private Roxas aerial copy never reaches the 3eb230 variant walk; other rows still do");
+}
+/* One call instruction stands in for the attack constructor's call to 3eafc0 (return 3cf8c6).
+ * Every use goes through a volatile pointer, so the compiler cannot specialise a copy of it. */
+static Fn4 volatile ctor_call;
+static volatile u64 ctor_salt;
+__attribute__((noinline)) static u64 ctor_lookup(u64 a){
+    u64 result=ctor_call(a,0,0,0);
+    return result^ctor_salt;   /* code after the call keeps it from becoming a jump */
+}
+static u64 (*volatile call_as_ctor)(u64)=ctor_lookup;
+static u64 note_ctor_site(u64 a,u64 b,u64 c,u64 d){
+    (void)a;(void)b;(void)c;(void)d;
+    ctor_site=(uintptr_t)__builtin_return_address(0);
+    return 0;
+}
+static u64 fixture_attack_lookup(u64 a,u64 b,u64 c,u64 d){(void)b;(void)c;(void)d;return a;}
+/* friends_lookup hands the constructor's row to the Arena Roxas aerial helper last. */
+static void test_roxas_aerial_lookup_hook(void){
+    u8 shared[48]={0},copy[48]={0},other[48]={0},source[16]={0};
+    assert(!friends_pack && !axel_pack && !kairi_combo && !attack_source);
+    ctor_call=note_ctor_site;
+    call_as_ctor(0);
+    assert(ctor_site && data_at(0x3cf8c6)==ctor_site);
+    Fn4 previous=friends_lookup_original;
+    friends_lookup_original=fixture_attack_lookup;
+    ctor_call=friends_lookup;
+    roxas_lookup_source=attack_source=(u64)source;
+    roxas_lookup_row=(uintptr_t)shared;roxas_lookup_copy=(uintptr_t)copy;
+    assert(call_as_ctor((u64)shared)==(u64)copy);
+    assert(call_as_ctor((u64)other)==(u64)other);
+    /* Another caller of 3eafc0, or a lookup outside an attack constructor, keeps the row. */
+    assert(friends_lookup((u64)shared,0,0,0)==(u64)shared);
+    attack_source=0;
+    assert(call_as_ctor((u64)shared)==(u64)shared);
+    roxas_lookup_source=roxas_lookup_row=roxas_lookup_copy=ctor_site=0;
+    friends_lookup_original=previous;ctor_call=NULL;
+    puts("the attack constructor's lookup passes its row through the Arena Roxas aerial helper");
 }
 static u64 face_probe(u64 actor,u64 texture,u64 animation,u64 d) {
     (void)texture;(void)animation;(void)d;
@@ -868,7 +909,7 @@ int main(int argc,char **argv) {
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_sora_guest_weapon();test_axel_links();test_roxas_aerial_contact_hook();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_sora_guest_weapon();test_axel_links();test_roxas_aerial_contact_hook();test_roxas_aerial_lookup_hook();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);

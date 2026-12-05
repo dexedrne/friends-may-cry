@@ -10,6 +10,7 @@ int settings_store(const char *s,const char *k,int v) {(void)s;(void)k;(void)v;a
 unsigned menu_buttons(void) {return 0;}
 void menu_pad_text(char *s,size_t n,int row) {(void)s;(void)n;(void)row;}
 int menu_key(int title) {(void)title;return 0;}
+int practice_live(uintptr_t actor) {(void)actor;return 0;}
 unsigned char *rmc_base;
 static unsigned char *used;
 static unsigned char *next;

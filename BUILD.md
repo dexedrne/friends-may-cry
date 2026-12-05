@@ -46,6 +46,8 @@ Riku and Larxene use their authored Arena damage in Network Versus when ordinary
 A new attack can reach the next stage once the blocked swing’s recovery ends.
 In Windows Network Versus, a close Guard block prevents the attacker from dealing damage for 12 active frames. A fresh Attack can queue during recovery for a stock host on the first Steam XInput pad, a scripted host, or a guest. Guard against a distant standard spell and Reversal use their ordinary timing.
 
+In a Windows Arena round, the host's Roxas (his own look or the HD look) gives attacks 201 and 199 the story's values: reaction 3 and knockback 50 against a grounded opponent, reaction 4 and knockback 10 against an airborne one. The joined guest, other fighters, Drive forms and the campaign keep the shared rows. The DLL cannot see which actor a contact hits, so it reads the opponent's state. Versus and Practice have one opponent. In the Gauntlet finale, the first boss's state decides every contact until that boss falls, including contacts on the second boss. The native build reads the actor that was hit.
+
 With Kairi as the Network Versus guest, press **RT + B / R2 + Circle** while grounded to cast Blizzard. On keyboard, use **Right Ctrl + Enter**. A successful cast spends 12 MP. Use this build on both PCs with the current `pc/net/relay.py` so the guest receives the host’s MP and recharge state.
 
 In a Windows Combo Dummy build from current source, hold **LT** and press **R3** while both fighters are grounded to save their positions and facing. Press **R3** by itself to reset to that mark. Hold **LT** and press **R3** again to clear the mark and return to the chosen start gap on the next reset. Leaving Combo Dummy clears the mark.
