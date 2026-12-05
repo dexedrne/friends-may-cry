@@ -5,8 +5,10 @@ target, and reaction 4 and knockback 10 against an airborne one. Arena gives Rox
 row with the same values. Pass the full native logs. Each dummy contact is classified by the defender's
 air flag in the `combo dummy move=... air=ATTACKER,DEFENDER` line on the hit frame. When the runtime logs
 `arena reaction` for the same frame, its reaction, knockback and air flag are checked too, and the summary
-says whether the dummy's hit lock suppressed the reaction. The campaign control must keep 201, 199 and
-133 at 50, 50 and 15 on each of two Hollow Bastion enemies.
+says whether the dummy's hit lock suppressed the reaction. In the shipped grounded drill the lock is set on
+every contact. A clean-contact drill passed with --ground-applied must also have at least one applied grounded
+201/199 contact: its `arena reaction` line shows lock=0, reaction 3 and knockback 50. The campaign control must
+keep 201, 199 and 133 at 50, 50 and 15 on each of two Hollow Bastion enemies.
 
 Exit status: 0 when every requested check passes, 1 when a check fails, 2 when a log cannot support it.
 """
@@ -121,7 +123,14 @@ def expect_branch(contacts, defender_air, knockback, reaction, require_reaction,
     return problems, ", ".join(describe(c) for c in chosen)
 
 
-def check_dummy(path, args, defender_air):
+def applied(contact, args):
+    """A grounded contact whose reaction line shows the hit lock clear and the grounded reaction and knockback."""
+    seen = contact["seen"]
+    return (contact["air"] == (1, 0) and seen is not None and seen["lock"] == 0 and not seen["ignored"]
+            and seen["air"] == 0 and seen["reaction"] == args.ground_reaction and seen["push"] == args.ground_knockback)
+
+
+def check_dummy(path, args, defender_air, require_applied=False):
     label = f"{'air' if defender_air else 'ground'} {path}"
     contacts = dummy_contacts(read(path, r"^practice player=Roxas cpu=\S+ level=\d+"))
     unknown = [c["frame"] for c in contacts if c["air"] is None]
@@ -139,6 +148,13 @@ def check_dummy(path, args, defender_air):
                                              require_both=False)
         problems += [f"(air=1,{other}) {problem}" for problem in extra]
         summary += f" | also air=1,{other}: {extra_summary}"
+    if require_applied:
+        hits = [c for c in contacts if applied(c, args)]
+        if hits:
+            summary += "; applied: " + ", ".join(f"{c['id']}@{c['frame']}" for c in hits)
+        else:
+            problems.append(f"no applied grounded 201/199 contact: none has an `arena reaction` line with lock=0, "
+                            f"reaction {args.ground_reaction} and knockback {args.ground_knockback}")
     return problems, f"air=1,{defender_air}: {summary}"
 
 
@@ -205,6 +221,10 @@ def report_versus(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ground", type=Path, help="grounded dummy replay (roxas-grounded-dummy-aerial.route)")
+    parser.add_argument("--ground-applied", type=Path, action="append", default=[], metavar="LOG",
+                        help="clean-contact grounded replay (roxas-grounded-dummy-aerial-clean-201.route or -199.route): "
+                             "the grounded checks, plus at least one applied (lock=0) 201/199 contact with the grounded "
+                             "reaction and knockback in its `arena reaction` line; repeatable")
     parser.add_argument("--air", type=Path, help="Air Reset replay (roxas-air-reset.route)")
     parser.add_argument("--campaign", type=Path, help="Hollow Bastion replay (roxas-campaign-aerial.route)")
     parser.add_argument("--gauntlet", type=Path, help="Level 1 Gauntlet opener (roxas-gauntlet-aerial.route)")
@@ -223,6 +243,8 @@ def main():
               ("air", args.air, lambda p: check_dummy(p, args, 1)),
               ("campaign", args.campaign, lambda p: check_campaign(p, args)),
               ("gauntlet", args.gauntlet, lambda p: check_gauntlet(p, args))]
+    checks += [("ground-applied", path, lambda p: check_dummy(p, args, 0, require_applied=True))
+               for path in args.ground_applied]
     checks += [("versus", path, report_versus) for path in args.report_versus]
     if not any(path for _, path, _ in checks):
         parser.error("pass at least one log")
