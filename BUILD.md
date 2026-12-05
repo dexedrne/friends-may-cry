@@ -164,6 +164,8 @@ python verification/check_kairi_gauntlet_bind.py REPLAY_LOG
 python verification/check_kairi_gauntlet_bind.py --attempt 2 RETRY_LOG
 ```
 
+The round-opening fixtures are not part of the default test targets. Run the native one with `KHNMC_SELFTEST_ONLY=friends` and `--selftest`. On Windows, run `look-test --friends ROOT`, where ROOT contains `dll/rmc/looks` and `FRIENDS_NMC_BODY` names `obj/P_EX100.mset` from the baked data.
+
 The checker requires every contact in the round to use Kairi’s own rows, and 620/129 to push 3 with reaction 7. An unbound round plays Roxas’s string, so 620/129 pushes 15. For the second command, run the [retry route](verification/gauntlet-retry-to-larxene.route). Its retried fight against Axel also begins while Kairi walks in. Its attacks are 16 frames apart, so her string wins the fight and Larxene follows.
 
 ### Xion’s guest aerial in Network Versus
