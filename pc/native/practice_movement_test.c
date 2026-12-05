@@ -37,7 +37,9 @@ static int roster_damage(int side,u64 attack){
     return damage;
 }
 
-static u64 native_motion(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 77;}
+static u64 motion_seen[2];
+static float motion_floats[2];
+static u64 native_motion(u64 a,u64 b,float c,float d){motion_seen[0]=a;motion_seen[1]=b;motion_floats[0]=c;motion_floats[1]=d;return 77;}
 static u64 airborne(u64 a,u64 b,u64 c,u64 d){(void)a;(void)b;(void)c;(void)d;return 0;}
 static u64 reset_actors[2];
 static int capture_reset_facing;
@@ -1353,6 +1355,9 @@ int main(void){
     assert(!practice_horizontal(a,(uintptr_t)delta) && !roster_damage(0,(uintptr_t)attacks[0]));
     original_motion=native_motion;
     assert(practice_motion(a+0x158,0,0,0)==77);
+    /* the stock call passes two floats (xmm2, xmm3); the wrapper must hand them on */
+    assert(practice_motion(a+0x158,6,1.5f,-2.25f)==77 && motion_seen[0]==a+0x158 && motion_seen[1]==6 &&
+           motion_floats[0]==1.5f && motion_floats[1]==-2.25f);
     roster_step(0,a,b,'F',1676);
     assert(roster[0].bank==-1);
     wr32(a+0x184,10);

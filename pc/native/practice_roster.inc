@@ -359,8 +359,10 @@ static void roster_hurt(RFighter *f){
     f->jump_end=f->dash_until=f->until=0;
     f->hurt_until=f->step_frame+16;
 }
-static Fn4 original_motion;
-static u64 practice_motion(u64 motion,u64 b,u64 c,u64 d){
+/* 0x3c88c0 takes (controller, motion, float, float); the floats arrive in xmm2 and xmm3. */
+typedef u64 (*MotionStart)(u64,u64,float,float);
+static MotionStart original_motion;
+static u64 practice_motion(u64 motion,u64 b,float c,float d){
     if((practice && (!gauntlet_stage || solo_riku)) || network_roster_active()) for(int i=0;i<2;i++)
         if(roster[i].actor && !roster[i].hurt_until && motion==roster[i].actor+0x158)return 1;
     return original_motion(motion,b,c,d);
