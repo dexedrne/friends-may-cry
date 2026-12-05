@@ -157,11 +157,11 @@ python verification/check_xion_aerial.py --fighter Kairi CAMPAIGN_LOG DUMMY_LOG 
 
 The early approach in Hollow Bastion lands attacks 131, 132 and 133 on one enemy. The later approach lands 131, 132 and 134 on each of two enemies. The base dummy takes the early string for 24 HP. The stock dummy takes four hits for 21 HP. In the Gauntlet, Kairi’s finisher takes Axel’s last 4 HP. Its remaining contacts leave the score frozen until Larxene enters with 36 HP.
 
-### Xion’s guest aerial in Network Versus
+### Guest aerials in Network Versus
 
-Use native Station Plaza, one 30-second round, 360 HP and Critical off. Append the [Axel host](verification/axel-host-xion-air.route) and [Xion guest](verification/xion-guest-air.route) field inputs after host setup and guest invite entry. Axel approaches and stands still. Xion locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.
+Use native Station Plaza, one 30-second round, 360 HP and Critical off. After host setup and guest invite entry, append the host field inputs and the [guest route](verification/xion-guest-air.route). Use [Axel hosting Xion](verification/axel-host-xion-air.route), [Axel hosting Roxas](verification/axel-host-roxas-air.route) or [Xion hosting Axel](verification/xion-host-axel-air.route). The host approaches and stands still. The guest locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.
 
-Run `python verification/check_xion_guest_aerial.py HOST_LOG GUEST_LOG`. The host must score Xion’s three companion motions (204, 205 and 206) for 6, 5 and 12 HP. The guest must show those motions in the air. Both clients must finish with Axel at 337 HP and Xion at 360. In a Windows controller test, use Cross to jump and tap Circle once during ascent.
+Run `python verification/check_guest_aerial.py HOST_LOG GUEST_LOG --guest Xion`, or pass `Roxas` or `Axel`. The guest must show motions 204, 205 and 206 in the air. Guest Roxas uses the companion rig with Xion’s aerial bank. For Xion or Roxas, the host scores 6, 5 and 12 HP and both clients finish with Axel at 337 HP. Axel’s 204 and 205 score 6 HP each and leave Xion at 348. Before the Jump handoff covered Roxas, he landed first and his aerial connected 114 frames after the tap. It now connects 15 frames after the tap, the same as Xion. In a Windows controller test, use Cross to jump and tap Circle once during ascent.
 
 ### Reconnecting during Xion’s guest aerial
 
