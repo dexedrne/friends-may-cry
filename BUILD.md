@@ -157,6 +157,15 @@ python verification/check_xion_aerial.py --fighter Kairi CAMPAIGN_LOG DUMMY_LOG 
 
 The early approach in Hollow Bastion lands attacks 131, 132 and 133 on one enemy. The later approach lands 131, 132 and 134 on each of two enemies. The base dummy takes the early string for 24 HP. The stock dummy takes four hits for 21 HP. In the Gauntlet, Kairi’s finisher takes Axel’s last 4 HP. Its remaining contacts leave the score frozen until Larxene enters with 36 HP.
 
+An Arena round binds Kairi’s body on its first frame, even while she walks or runs in. Binding still waits for her attacks, jumps and guards to finish. In the [walk-in replay](verification/kairi-gauntlet-walk-in.route), Kairi walks from the first frame and keeps attacking Axel. For each player hit, the game log prints an `attack row` line naming its table.
+
+```sh
+python verification/check_kairi_gauntlet_bind.py REPLAY_LOG
+python verification/check_kairi_gauntlet_bind.py --attempt 2 RETRY_LOG
+```
+
+The checker requires every contact in the round to use Kairi’s own rows, and 620/129 to push 3 with reaction 7. An unbound round plays Roxas’s string, so 620/129 pushes 15. For the second command, run the [retry route](verification/gauntlet-retry-to-larxene.route). Its retried fight against Axel also begins while Kairi walks in. Its attacks are 16 frames apart, so her string wins the fight and Larxene follows.
+
 ### Xion’s guest aerial in Network Versus
 
 Use native Station Plaza, one 30-second round, 360 HP and Critical off. Append the [Axel host](verification/axel-host-xion-air.route) and [Xion guest](verification/xion-guest-air.route) field inputs after host setup and guest invite entry. Axel approaches and stands still. Xion locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.

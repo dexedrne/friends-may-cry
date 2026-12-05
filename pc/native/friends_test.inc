@@ -196,6 +196,35 @@ static void friends_test(const char *root){
         assert(switch_target(SWITCH_CYCLE)==0 && !look_request(0,-1)); look_frame();
         assert(rd64(a+0x158)==baked && !rd64(a+0x160) && !rd64((u64)weapon+0x160));
         puts("Kairi PASS PC Friends cycle and Re Mind body and weapon overlays");
+        /* The next Arena round's actor starts native and in battle. look_frame binds a new actor through bind_actor, which
+         * battle does not gate, so Kairi walking in from the first frame keeps her rows. The per-frame bind still waits. */
+        for(int i=0;i<30;i++) look_frame();
+        assert(!look_request(KAIRI,-1));
+        for(int i=0;i<30;i++) look_frame();
+        assert(rd64(a+0x158)==retail && rd64(a+0x160)==kairi_bar(0) && active==a);
+        friends_release((u64)weapon+0x158); end_actor(a,0,0,0);
+        assert(rd64((u64)weapon+0x158)==(u64)baked_weapon && !rd64(friends_pack) && !active);
+        wr64(a+0x158,baked); wr64(a+0xd50,(u64)table+288); wr64(a+0x160,0); wr64((u64)weapon+0x160,0);
+        set_resource(a+0x910); wr64(a+0x7b0,(u64)instances[0]); wr64(a+0xa88,(u64)models[0]);
+        wr8(data_at(0x2a11404),1); wr32(a+0x180,1); wr32(a+0x184,4); wr32(a+0x1c,0x40000000);
+        assert(!strcmp(look_reason(0),"Battle active") && !strcmp(look_reason(-1),"Battle active"));
+        look_frame();
+        assert(rd64(a+0x158)==retail && rd64((u64)weapon+0x158)==friends_pack+FRIEND_WEAPON && active==a);
+        look_frame();
+        assert(rd64(a+0x160)==kairi_bar(0) && rd64((u64)weapon+0x160)==kairi_bar(1));
+        u8 *atkp=calloc(1,8+2713*48); assert(atkp);
+        wr32((u64)atkp+4,2713); memcpy(atkp+8,(void *)(friends_pack+FRIEND_ATTACKS),2713*48);
+        u64 shared_finisher=(u64)atkp+8+156*48;
+        wr8(shared_finisher+10,11); wr16(shared_finisher+12,15);   /* the global row's reaction and push */
+        wr64(data_at(0x2ae57b0),(u64)atkp);
+        u64 own=friends_attack(shared_finisher,(u64)weapon,a);
+        assert(own==friends_pack+FRIEND_ATTACKS+156*48 && rd16(own+2)==129 && rd8(own+10)==7 && rd16(own+12)==3);
+        wr64(data_at(0x2ae57b0),0); free(atkp);
+        wr8(data_at(0x2a11404),0); wr32(a+0x180,0); wr32(a+0x184,0); wr32(a+0x1c,0);
+        for(int i=0;i<30;i++) look_frame();
+        assert(!look_request(0,-1)); look_frame();
+        assert(rd64(a+0x158)==baked && !rd64(a+0x160) && !rd64((u64)weapon+0x160));
+        puts("Kairi PASS PC Arena round: a new actor walking in during battle binds before its first attack, 620/129 uses the private row (push 3, reaction 7)");
     }
     free((void *)baked);
     puts("Friends PASS PC request/frame: off Xion NMC, on Xion retail A340, battle request blocked, Roxas NMC WarD, hooded Xion retail, off restored");
