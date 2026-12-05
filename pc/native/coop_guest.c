@@ -277,7 +277,9 @@ static void duel_input(uintptr_t host,uintptr_t actor,char key,int network_guest
         if(guest_action_locked(actor) || duel_airborne(actor)) return;
         dash_frames=0;
         mp_start_jump(actor,sora?ACTION_JUMP:GUEST_JUMP_ACTION,sora?SORA_JUMP_HEIGHT:140.f);
-        if(network_guest && (!strcmp(name,"N_PO010_RTN") || !strcmp(name,"MP_AXEL_RTN"))) manual_jump_actor=actor;
+        /* Roxas, Xion and Axel use companion aerial scripts with their own takeoff. */
+        if(network_guest && (!strcmp(name,"HM_ROX_RTN") || !strcmp(name,"N_PO010_RTN") || !strcmp(name,"MP_AXEL_RTN")))
+            manual_jump_actor=actor;
         if(!sora) ((void (*)(uintptr_t,int,float,float))rmc_site(0x3c8cd0))(actor+0x158,3,0.f,0.f);
         return;
     }
