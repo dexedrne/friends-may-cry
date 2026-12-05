@@ -2229,7 +2229,8 @@ static void arena_tick(KCtx *g,u64 frame,u64 host,u64 member,int peer){
                 arena_start_jump(g,actor,ACTION_CARPET_JUMP,ARENA_NATIVE_JUMP_HEIGHT);
                 arena_play_motion(g,actor,3);
                 arena_jump_actor=actor;
-                arena_manual_jump_pending=mp_peer==1 || mp_peer==2;
+                /* Roxas, Xion and Axel guests use companion aerial scripts with their own takeoff. */
+                arena_manual_jump_pending=(unsigned)mp_peer<MP_NETWORK_PLAYABLE;
             }
             if(test_log) fprintf(stderr,"arena guest jump frame=%llu\n",(unsigned long long)frame);
         }

@@ -57,13 +57,36 @@ int kh_friends_selftest(KCtx *g){
     wr32(g,a+12,kh_call(g,GS_BASE+0x4ad240,GS_BASE+0x750950,0,0,0));
     wr32(g,a+0x180,155);
     kh_settings_frame(g,1); VERIFY(rd64(g,a+0x158)==body);
-    wr32(g,a+0x180,0);
+    /* Outside the Arena a walking player still waits for the idle gate. */
+    wr32(g,a+0x180,1); wr32(g,a+0x184,4); wr32(g,a+0x1c,0x40000000);
+    kh_settings_frame(g,1); VERIFY(rd64(g,a+0x158)==body);
+    wr32(g,a+0x180,0); wr32(g,a+0x184,0); wr32(g,a+0x1c,0);
     kh_settings_frame(g,1); VERIFY(rd64(g,a+0x158)!=body);
     u64 shared_body=rd64(g,a+0x158), shared_weapon=rd64(g,w+0x158), shared_actions=rd64(g,a+0xd50);
     VERIFY(friends_bind(g,a,0,1));
     VERIFY(!kh_setting_set("KHNMC_FRIENDS_MODE","0"));
     int fighter=mp.fighter, coop=mp.coop;
     mp_session=1; mp.coop=0; mp.fighter=1; /* Xion */
+    /* An Arena round opens in battle: the fighter binds in the B2Id stance or while walking, never during an attack. */
+    static const struct { u32 group,motion,speed,blade; int bound; } opening[]={
+        {155,620,0,620,0}, {162,648,0x40000000,4,0}, {1,4,0x40000000,620,0}, {3,14,0,14,0},
+        {1,4,0x40000000,4,1}, {6,24,0,24,1}, {2,8,0x41000000,8,1}, {0,0,0,0,1},
+    };
+    for(unsigned i=0;i<sizeof opening/sizeof *opening;i++){
+        wr32(g,a+0x180,opening[i].group); wr32(g,a+0x184,opening[i].motion);
+        wr32(g,a+0x1c,opening[i].speed); wr32(g,w+0x184,opening[i].blade);
+        kh_settings_frame(g,1);
+        VERIFY(opening[i].bound?rd64(g,a+0x158)==shared_body && rd64(g,w+0x158)==shared_weapon &&
+               rd64(g,a+0xd50)==shared_actions:rd64(g,a+0x158)==body && rd64(g,w+0x158)==weapon && rd64(g,a+0xd50)==t+288);
+        if(opening[i].bound && i+1<sizeof opening/sizeof *opening) VERIFY(friends_bind(g,a,0,1) && rd64(g,w+0x158)==weapon);
+    }
+    VERIFY(friends_bind(g,a,0,1));
+    kh_look_set(g,KH_LOOK_ROXAS);
+    wr32(g,a+0x180,1); wr32(g,a+0x184,4); wr32(g,a+0x1c,0x40000000); wr32(g,w+0x184,4);
+    kh_settings_frame(g,1); VERIFY(rd64(g,a+0x158)==body && rd64(g,w+0x158)==weapon);
+    kh_look_set(g,KH_LOOK_XION);
+    wr32(g,a+0x180,0); wr32(g,a+0x184,0); wr32(g,a+0x1c,0); wr32(g,w+0x184,0);
+    fprintf(stderr,"Friends PASS Arena round opening binds in B2Id, walk and run, waits for attacks, jumps and a swinging Keyblade; Roxas stays native\n");
     kh_settings_frame(g,1);
     VERIFY(rd64(g,a+0x158)==shared_body && rd64(g,w+0x158)==shared_weapon && rd64(g,a+0xd50)==shared_actions);
     VERIFY(!kh_player_blocks_drive(g));

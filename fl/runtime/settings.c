@@ -1236,7 +1236,23 @@ static const char *field_blocked(KCtx *g,int flags){
 }
 static u64 friends_frame, last_switch;
 static int kairi_owned(KCtx *,u64);
-static const char *look_blocked(KCtx *g,int native_menu){
+/* actor+0x180 is the group of the motion playing (its slot / 4) and actor+0x1c the ground speed. In P_EX100, groups 0-2 are
+ * the idle, walk and run loops and group 6 the battle stance changes (B2Id, Id2B). */
+static int friends_open_motion(u32 group){ return group<=2 || group==6; }
+/* An Arena round opens in battle. A fighter who walks in from the first frame and keeps attacking never stands still, so the
+ * idle gate in look_gate would leave the whole round on Roxas's native string and the global attack rows. friends_bind only
+ * changes the source of the next motion request, so the Arena bind may also run while the body and its Keyblades play one
+ * of the motions above. It still waits during an attack, guard, jump or reaction. */
+static int friends_arena_bind_open(KCtx *g,u64 actor){
+    if(!friends_open_motion(rd32(g,actor+0x180)) || !friends_open_motion(rd32(g,actor+0x184)>>2)) return 0;
+    for(int i=0;i<2;i++){
+        u64 w=rd64(g,actor+0xd60+8ull*(u64)i);
+        if(GA_OK(w) && GA_OK(w+0xc10-1) && rd64(g,w+0xbf8)==actor && !friends_open_motion(rd32(g,w+0x184)>>2)) return 0;
+    }
+    return 1;
+}
+/* arena_bind relaxes only the motion part of the in-battle gate, for the Friends bind of an Arena fighter. */
+static const char *look_gate(KCtx *g,int native_menu,int arena_bind){
     const char *blocked=field_blocked(g,native_menu>0?FIELD_ALLOW_MENU:0);
     if(blocked) return blocked;
     if(rd16(g,GS_BASE+0x9acdd4)) return "Drive Form active";
@@ -1256,8 +1272,9 @@ static const char *look_blocked(KCtx *g,int native_menu){
             rd32(g,overlay)==0x01524142 && rd32(g,overlay+4)>608 &&
             rd32(g,overlay+20+608*16)==0x00423435 && !rd32(g,overlay+28));
         KCtx ctx=*g;
+        int settled=arena_bind?friends_arena_bind_open(g,actor):!rd32(g,actor+0x180) && !rd32(g,actor+0x1c);
         if(kh_call(&ctx,GS_BASE+0x4ad270,rd32(g,actor+12),0,0,0)!=GS_BASE+0x750950 ||
-           rd32(g,actor+0x180) || rd32(g,actor+0x1c) || rd32(g,actor+0xde0) || rd16(g,GS_BASE+0x2a11162) ||
+           !settled || rd32(g,actor+0xde0) || rd16(g,GS_BASE+0x2a11162) ||
            overlay_busy || rd64(g,GS_BASE+0x2a111f8)) return "Battle active";
         if(last_switch && friends_frame>=last_switch && friends_frame-last_switch<30) return "Switch cooling down";
     }
@@ -1267,6 +1284,7 @@ static const char *look_blocked(KCtx *g,int native_menu){
     size_t len=strlen(stem);
     return len && stem[len-1]=='F'?"Drive Form active":NULL;
 }
+static const char *look_blocked(KCtx *g,int native_menu){ return look_gate(g,native_menu,0); }
 static const char *picker_reason(KCtx *g,int save){
     if(atomic_load(&look_request)>=0 || finishing_look>=0 || gauge_pending || deferred_resources)
         return "Character still loading";
@@ -2919,12 +2937,14 @@ void kh_settings_frame(KCtx *g,uint64_t frame){
         KCtx ctx=*g;
         axel_frame(&ctx,rd64(g,GS_BASE+0x2a11100),friends && look==KH_LOOK_AXEL);
     }
-    /* Arena seeds the Friends save marker and can enter directly into battle. */
-    if(g && (friends || friends_pack) && !look_blocked(g,kh_friends_campaign(g)?-1:0)){
+    /* Arena seeds the Friends save marker and can enter directly into battle. Its fighter binds on the round's first frame,
+     * even while walking in (friends_arena_bind_open). */
+    if(g && (friends || friends_pack)){
+        int retail=friends_wants(g,look);
         KhPlayerSheet player;
-        if(kh_route_player_sheet(g,&player)){
+        if(!look_gate(g,kh_friends_campaign(g)?-1:0,retail && kh_mp_arena_active()) && kh_route_player_sheet(g,&player)){
             KCtx ctx=*g;
-            friends_bind(&ctx,player.obj,friends_wants(g,look),1);
+            friends_bind(&ctx,player.obj,retail,1);
         }
     }
     if(g && (kairi_combo || (friends && look==KH_LOOK_KAIRI)) && !field_blocked(g,0)){

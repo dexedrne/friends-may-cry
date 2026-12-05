@@ -308,7 +308,11 @@ static u64 friends_variant(u64 row,int hit){
     return best;
 }
 
-typedef u64 (*FriendsCtor)(u64,u64,u64,u64,u64,u64);
+/* 3cf830 takes seven arguments: attack, source, owner, attack id, lookup argument, serial and lock group.
+ * The group is the third stack slot (read at 3cfa36 when the row's +0x2c byte is 0). Callers pass -1 for a
+ * fresh group, or an existing one: the attack manager (3d25d0 -> 40f1c0) and the clone (4372e0) share it.
+ * Forward all seven, or the original reads a slot of this wrapper's frame as the group. */
+typedef u64 (*FriendsCtor)(u64,u64,u64,u64,u64,u64,u64);
 static FriendsCtor friends_ctor_original;
 static _Thread_local u64 attack_source;
 static Fn4 friends_lookup_original;
@@ -325,10 +329,10 @@ static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
     friends_release(controller);
     return friends_release_original(controller,b,c,d);
 }
-static u64 friends_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
+static u64 friends_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group){
     u64 previous=attack_source;
     attack_source=source;
-    u64 result=friends_ctor_original(attack,source,c,d,e,f);
+    u64 result=friends_ctor_original(attack,source,c,d,e,f,group);
     attack_source=previous;
     return result;
 }

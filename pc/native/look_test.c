@@ -897,20 +897,44 @@ static void test_bar_header(void) {
     wr32((u64)bar+24,UINT32_MAX);
     assert(!valid_bar((u64)bar,sizeof bar,0));
 }
-static u64 fixture_attack_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
-    assert(attack==1 && source==2 && !c && !d && !e && !f);
+/* The engine calls 0x3cf830 with seven arguments. The seventh, a stack slot, is the lock group the constructor
+ * uses when the attack row's +0x2c byte is 0: -1 asks for a fresh group, other values share one (the attack
+ * manager 3d25d0 -> 40f1c0, the clone 4372e0). The stub records what reaches the original. */
+static u64 ctor_seen[7];
+static size_t ctor_calls;
+static u64 fixture_attack_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group){
+    const u64 seen[7]={attack,source,c,d,e,f,group};
+    memcpy(ctor_seen,seen,sizeof seen);
+    ++ctor_calls;
     assert(attack_source==source);
     return 9;
 }
-static void test_attack_source_without_overlays(void){
+typedef u64 (*EngineCtor)(u64,u64,u64,u64,u64,u64,u64);
+static void test_attack_ctor_arguments(void){
     assert(!friends_pack && !axel_pack && !kairi_combo && !attack_source);
-    friends_ctor_original=fixture_attack_ctor;
-    assert(friends_ctor(1,2,0,0,0,0)==9);
-    assert(!attack_source);
+    /* Enter the hook the way the detour does: the engine's seven-argument call lands in party_ctor.
+     * The casts keep this fixture building, and failing, if a wrapper or the typedef loses an argument. */
+    friends_ctor_original=(FriendsCtor)(void *)fixture_attack_ctor;
+    EngineCtor hooked=(EngineCtor)(void *)party_ctor;
+    unsigned char *saved_base=rmc_base;
+    rmc_base=calloc(1,0x717010);assert(rmc_base);
+    wr8(data_at(0x717008),0xff);   /* no field player, so form_attack leaves the attack alone */
+    u8 attack[0x138]={0};
+    const u64 groups[]={0xffffffffu,0x123,0x7fffffff,0};
+    for(size_t i=0;i<N(groups);i++){
+        memset(ctor_seen,0xa5,sizeof ctor_seen);
+        const u64 want[7]={(u64)attack,0x2000+i,0x3000+i,0x4ba,5,0xffffffffu,groups[i]};
+        assert(hooked(want[0],want[1],want[2],want[3],want[4],want[5],want[6])==9);
+        assert(!memcmp(ctor_seen,want,sizeof want));
+        assert(!attack_source);
+    }
+    assert(ctor_calls==N(groups));
+    free(rmc_base);
+    rmc_base=saved_base;
     friends_ctor_original=NULL;
 }
 int main(int argc,char **argv) {
-    test_attack_source_without_overlays();
+    test_attack_ctor_arguments();
     if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
         if(RMC_ROXAS_ONLY && argc==1) test_bar_header();
         memset(ready,1,sizeof ready);

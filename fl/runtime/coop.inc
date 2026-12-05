@@ -487,11 +487,21 @@ int kh_coop_damage_trace(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage){
         }else if(kh_friends_campaign(g)) mode="campaign";
         if(fighter && mode &&
            attacker && GA_OK(player+0xd68) && victim!=rd64(g,player+0x5c0) &&
-           (attacker==player || attacker==rd64(g,player+0xd60) || attacker==rd64(g,player+0xd68)))
+           (attacker==player || attacker==rd64(g,player+0xd60) || attacker==rd64(g,player+0xd68))){
             fprintf(stderr,"%s %s hit motion=%u id=%u push=%d damage=%d target=%llx frame=%llu\n",
                 mode,fighter,rd32(g,player+0x184),rd16(g,attack+2),
                 (s16)rd16(g,attack+12),damage,
                 (unsigned long long)victim,(unsigned long long)kh_game_frames());
+            /* The table that supplied the row: the Friends pack's private rows, Kairi's opener copy, the Axel pack or atkp. */
+            u64 global=rd64(g,GS_BASE+0x2ae57b0);
+            const char *table=kairi_opener_row && attack==kairi_opener_row?"opener":
+                friends_pack && attack-(friends_pack+FRIEND_ATTACKS)<2713*48?"private":
+                axel_pack && attack-(axel_pack+AXEL_SIZE-2713*48)<2713*48?"axel":
+                global && attack-(global+8)<2713*48?"global":"other";
+            fprintf(stderr,"%s %s attack row id=%u table=%s react=%u push=%d frame=%llu\n",
+                mode,fighter,rd16(g,attack+2),table,rd8(g,attack+10),(s16)rd16(g,attack+12),
+                (unsigned long long)kh_game_frames());
+        }
     }
     int applied=arena_damage(g,attacker,victim,attack,damage,kh_game_frames());
     if(!duel_mode || !coop_trace || !net_member || net_place!=0x0402 ||

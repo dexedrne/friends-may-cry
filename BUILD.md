@@ -181,11 +181,22 @@ python verification/check_xion_aerial.py --fighter Kairi CAMPAIGN_LOG DUMMY_LOG 
 
 The early approach in Hollow Bastion lands attacks 131, 132 and 133 on one enemy. The later approach lands 131, 132 and 134 on each of two enemies. The base dummy takes the early string for 24 HP. The stock dummy takes four hits for 21 HP. In the Gauntlet, Kairi’s finisher takes Axel’s last 4 HP. Its remaining contacts leave the score frozen until Larxene enters with 36 HP.
 
-### Xion’s guest aerial in Network Versus
+An Arena round binds Kairi’s body on its first frame, even while she walks or runs in. Binding still waits for her attacks, jumps and guards to finish. In the [walk-in replay](verification/kairi-gauntlet-walk-in.route), Kairi walks from the first frame and keeps attacking Axel. For each player hit, the game log prints an `attack row` line naming its table.
 
-Use native Station Plaza, one 30-second round, 360 HP and Critical off. Append the [Axel host](verification/axel-host-xion-air.route) and [Xion guest](verification/xion-guest-air.route) field inputs after host setup and guest invite entry. Axel approaches and stands still. Xion locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.
+```sh
+python verification/check_kairi_gauntlet_bind.py REPLAY_LOG
+python verification/check_kairi_gauntlet_bind.py --attempt 2 RETRY_LOG
+```
 
-Run `python verification/check_xion_guest_aerial.py HOST_LOG GUEST_LOG`. The host must score Xion’s three companion motions (204, 205 and 206) for 6, 5 and 12 HP. The guest must show those motions in the air. Both clients must finish with Axel at 337 HP and Xion at 360. In a Windows controller test, use Cross to jump and tap Circle once during ascent.
+The round-opening fixtures are not part of the default test targets. Run the native one with `KHNMC_SELFTEST_ONLY=friends` and `--selftest`. On Windows, run `look-test --friends ROOT`, where ROOT contains `dll/rmc/looks` and `FRIENDS_NMC_BODY` names `obj/P_EX100.mset` from the baked data.
+
+The checker requires every contact in the round to use Kairi’s own rows, and 620/129 to push 3 with reaction 7. An unbound round plays Roxas’s string, so 620/129 pushes 15. For the second command, run the [retry route](verification/gauntlet-retry-to-larxene.route). Its retried fight against Axel also begins while Kairi walks in. Its attacks are 16 frames apart, so her string wins the fight and Larxene follows.
+
+### Guest aerials in Network Versus
+
+Use native Station Plaza, one 30-second round, 360 HP and Critical off. After host setup and guest invite entry, append the host field inputs and the [guest route](verification/xion-guest-air.route). Use [Axel hosting Xion](verification/axel-host-xion-air.route), [Axel hosting Roxas](verification/axel-host-roxas-air.route) or [Xion hosting Axel](verification/xion-host-axel-air.route). The host approaches and stands still. The guest locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.
+
+Run `python verification/check_guest_aerial.py HOST_LOG GUEST_LOG --guest Xion`, or pass `Roxas` or `Axel`. The guest must show motions 204, 205 and 206 in the air. Guest Roxas uses the companion rig with Xion’s aerial bank. For Xion or Roxas, the host scores 6, 5 and 12 HP and both clients finish with Axel at 337 HP. Axel’s 204 and 205 score 6 HP each and leave Xion at 348. Before the Jump handoff covered Roxas, he landed first and his aerial connected 114 frames after the tap. It now connects 15 frames after the tap, the same as Xion. In a Windows controller test, use Cross to jump and tap Circle once during ascent.
 
 ### Reconnecting during Xion’s guest aerial
 

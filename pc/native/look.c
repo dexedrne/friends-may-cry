@@ -832,8 +832,8 @@ static void look_note(const char *format,...) {
 #include "form_combat.inc"
 #include "friends.inc"
 
-static u64 party_ctor(u64 a,u64 source,u64 c,u64 d,u64 e,u64 f){
-    u64 result=friends_ctor(a,source,c,d,e,f);
+static u64 party_ctor(u64 a,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group){
+    u64 result=friends_ctor(a,source,c,d,e,f,group);
     form_attack(a,source,player());
     /* An Arena Roxas 199/201 built on its private copy gets attack group 0xff (settings.c). */
     if(mp_pc_roxas_aerial_copy(rd64(a+0x30))) wr32(a+0x24,0xff);

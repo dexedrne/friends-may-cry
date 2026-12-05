@@ -951,6 +951,8 @@ int main(void){
     test_guest_jump_handoff("MP_AXEL_RTN",1);
     test_guest_jump_handoff("N_PO010_RTN",0);
     test_guest_jump_handoff("N_PO010_RTN",1);
+    test_guest_jump_handoff("HM_ROX_RTN",0);
+    test_guest_jump_handoff("HM_ROX_RTN",1);
     test_kairi_guest_blizzard();
     test_guest_guard_recoil();
     /* The host's results menu has released the field actors. Deliver the resulting H1 to a guest. */
