@@ -116,7 +116,11 @@ For the base string, unequip Air Combo Plus (163), Lunar Phase (272) and Finishi
 
 The opening Friends Are Everything room loads the `P_EX020` party controller. Its script updates the shared reaction and knockback fields for attacks 201 and 199. It selects knockback 50 when there is no target or the target is grounded, and 10 for an airborne non-player target. It skips the update when the target is the player. In a test copy, changing just the two ground-branch knockback constants to 37 made both attacks report 37 in Hollow Bastion. The finisher still reported 15.
 
-To check the same attacks against a standing Arena opponent, run the [grounded dummy replay](verification/roxas-grounded-dummy-aerial.route) with the stock seed. Roxas taps Jump, waits 34 frames and attacks on descent. In Sandlot, attacks 201 and 199 both logged knockback 10 with `air=1,0` (Roxas airborne, dummy grounded). The Air Reset replay logged 10 with `air=1,1`. The grounded case is the remaining parity gap. The dummy can recover and refill between contacts in this drill.
+Arena does not load `P_EX020`. When Roxas hits an Arena opponent with 201 or 199, the host gives that contact a private copy of the row with the script's values: reaction 3 and knockback 50 against a grounded opponent, reaction 4 and knockback 10 against an airborne one. Sora, companions, Drive forms and the story keep the shared rows.
+
+To check it against a standing opponent, run the [grounded dummy replay](verification/roxas-grounded-dummy-aerial.route) with the stock seed. Roxas taps Jump, waits 34 frames and attacks on descent. All three contacts logged knockback 50 with `air=1,0` (Roxas airborne, dummy grounded). The Air Reset replay still logged 10 with `air=1,1`. The `arena reaction` test line shows the dummy's hit lock set on all three grounded contacts (`lock=3`), so the dummy does not react or move yet. Its HP and position match the build without the change. The dummy can recover and refill between contacts in this drill. A loopback Versus match with a standing guest Roxas logged the same three values and lock on the host, and both seats ended at 360–322 HP.
+
+Run `python verification/check_roxas_grounded_aerial.py --ground GROUND_LOG --air AIR_LOG --campaign CAMPAIGN_LOG` on the full logs. Add `--gauntlet LOG` for the [Level 1 Gauntlet opener](verification/roxas-gauntlet-aerial.route), and `--require-reaction` to require the reaction line on every dummy contact.
 
 ## Xion’s ground opener
 
