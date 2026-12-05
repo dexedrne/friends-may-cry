@@ -531,6 +531,98 @@ static int duel_airborne(KCtx *g,u64 actor){
     return (u8)kh_call(&call,GS_BASE+0x3ba9a0,actor,0,0,0) || (rd32(g,actor+0x18c)&0x40);
 }
 
+/* In the story, the P_EX020 party script writes reaction, effect and knockback into the shared rows of
+ * attacks 201 and 199: 3, 1, 50 against a grounded target and 4, 1, 10 against an airborne one. Arena
+ * does not load that script. Give Roxas's contact on an Arena opponent a private copy with the same
+ * values so Sora, companions and Drive forms keep the shared rows. The four copies are not savestate
+ * records: a load forgets them (kh_rewind_look) and the next contact allocates new ones. */
+static u64 arena_roxas_aerial_rows[2][2];
+/* The attack half of that gate: the host's Roxas (fighter 0, his own or the HD look, not a Drive form) in an
+ * Arena round, attack 199 or 201 from its shared row, built by his body or either weapon. 0 or the attack id. */
+static unsigned arena_roxas_aerial_attack(KCtx *g,u64 row,u64 attack){
+    int look=kh_look_enabled();
+    if(!kh_mp_arena_active() || mp_guest || mp.fighter!=0 || (look!=KH_LOOK_ROXAS && look!=KH_LOOK_ROXAS_HD) ||
+       !net_member || !GA_OK(row) || !GA_OK(row+47) || !GA_OK(attack) || !GA_OK(attack+0xf)) return 0;
+    unsigned id=rd16(g,row+2);
+    u64 table=rd64(g,GS_BASE+0x2ae57b0);
+    if((id!=199 && id!=201) || !GA_OK(table+7) || rd32(g,table+4)!=2713) return 0;
+    u64 offset=row-(table+8);
+    if(offset>=2713*48 || offset%48) return 0;
+
+    u64 player=rd64(g,GS_BASE+0x2a11100);
+    if(!GA_OK(player) || !GA_OK(player+0xd70-1)) return 0;
+    u64 entry=rd64(g,player+0x918);
+    if(GA_OK(entry) && rd32(g,entry)-0xa10u<14) return 0;
+    KCtx lookup=*g;
+    u64 source=kh_call(&lookup,GS_BASE+0x4ad270,rd32(g,attack+0xc),0,0,0);
+    if(!source || (source!=player && source!=rd64(g,player+0xd60) && source!=rd64(g,player+0xd68))) return 0;
+    return id;
+}
+/* 3cf600 gives a contact no reaction or knockback while the victim's hit tracker holds another attack
+ * group and its 30-frame timer runs. Arena fighters, the Combo Dummy included, start that timer (+0x6c8
+ * bit 2); story enemies and Gauntlet bosses do not. Group 0xff is never held back. The constructor
+ * (3cf830) sets the group once, at 3cfa4b: from the looked-up row's byte +0x2c when it is non-zero, else from
+ * its seventh argument or a fresh group (199 and 201 have 0 there). 3d25d0 copies it
+ * after the constructor returns, so the gated attacks get 0xff here, as a row byte of 0xff would give
+ * them. No victim is known yet; Roxas's Arena contacts land only on his opponents. */
+static void arena_roxas_aerial_group(KCtx *g,u64 attack){
+    if(GA_OK(attack) && GA_OK(attack+0x37) && arena_roxas_aerial_attack(g,rd64(g,attack+0x30),attack))
+        wr32(g,attack+0x24,0xff);
+}
+static u64 arena_roxas_aerial_row(KCtx *g,u64 row,u64 attack,u64 tracker){
+    unsigned id=arena_roxas_aerial_attack(g,row,attack);
+    if(!id || !GA_OK(tracker) || !GA_OK(tracker+3)) return row;
+    KCtx lookup=*g;
+    u64 victim=kh_call(&lookup,GS_BASE+0x4ad270,rd32(g,tracker),0,0,0);
+    if(!victim || (victim!=net_member && victim!=arena_extra_actor)) return row;
+
+    int air=duel_airborne(g,victim);
+    u64 *copy=&arena_roxas_aerial_rows[id==201][air];
+    if(!*copy) *copy=ga_alloc(48,16);
+    if(!*copy) return row;
+    memcpy(hp(g,*copy),hp(g,row),48);
+    wr8(g,*copy+10,air?4:3);
+    wr8(g,*copy+11,1);
+    wr16(g,*copy+12,air?10:50);
+    return *copy;
+}
+
+/* Test log for the victim side of the player's attacks 199 and 201. Hit +0x26 holds the reaction before
+ * the victim remaps it, +0x20 the attack row the reaction handler reads knockback from. Bit 0 of +0x18
+ * means the victim's hit lock suppresses the reaction; bit 2 is an impact Arena ignored (Guard, Reversal). */
+static struct { u64 hit; unsigned id,motion,reaction,lock,ignored; int push,air; } arena_reaction_seen;
+int kh_arena_reaction_seen(KCtx *g,u64 victim,u64 hit){
+    arena_reaction_seen.hit=0;
+    if(!test_log || !kh_mp_arena_active() || !GA_OK(victim) || !GA_OK(victim+0x1ff) ||
+       !GA_OK(hit) || !GA_OK(hit+0x27)) return 0;
+    u64 player=rd64(g,GS_BASE+0x2a11100);
+    if(!GA_OK(player) || !GA_OK(player+0xd70-1)) return 0;
+    KCtx lookup=*g;
+    u64 attacker=kh_call(&lookup,GS_BASE+0x4ad270,rd32(g,hit+0x10),0,0,0);
+    u64 row=kh_call(&lookup,GS_BASE+0x4ad270,rd32(g,hit+0x20),0,0,0);
+    if(!attacker || (attacker!=player && attacker!=rd64(g,player+0xd60) && attacker!=rd64(g,player+0xd68)) ||
+       !GA_OK(row) || !GA_OK(row+13)) return 0;
+    unsigned id=rd16(g,row+2);
+    if(id!=199 && id!=201) return 0;
+    arena_reaction_seen.hit=hit;
+    arena_reaction_seen.id=id;
+    arena_reaction_seen.motion=rd32(g,player+0x184);
+    arena_reaction_seen.reaction=rd8(g,hit+0x26);
+    arena_reaction_seen.lock=rd32(g,hit+0x18)&3;
+    arena_reaction_seen.ignored=rd32(g,hit+0x18)>>2&1;
+    arena_reaction_seen.push=(s16)rd16(g,row+12);
+    arena_reaction_seen.air=duel_airborne(g,victim);
+    return 1;
+}
+void kh_arena_reaction_trace(KCtx *g,u64 hit){
+    if(!arena_reaction_seen.hit || arena_reaction_seen.hit!=hit) return;
+    fprintf(stderr,"arena reaction attack=%u motion=%u reaction=%u remapped=%u push=%d lock=%u ignored=%u air=%d frame=%llu\n",
+        arena_reaction_seen.id,arena_reaction_seen.motion,arena_reaction_seen.reaction,rd8(g,hit+0x26),
+        arena_reaction_seen.push,arena_reaction_seen.lock,arena_reaction_seen.ignored,arena_reaction_seen.air,
+        (unsigned long long)kh_game_frames());
+    arena_reaction_seen.hit=0;
+}
+
 static int duel_attack_motion(unsigned motion){return motion>=201 && motion<=206;}
 static int duel_hit_motion(unsigned motion){return motion>=10 && motion<=19;}
 

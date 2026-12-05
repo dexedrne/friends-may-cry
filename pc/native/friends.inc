@@ -321,7 +321,8 @@ static u64 friends_lookup(u64 a,u64 b,u64 c,u64 d){
     if(!attack_source || (uintptr_t)__builtin_return_address(0)!=data_at(0x3cf8c6)) return row;
     if(friends_pack || axel_pack || kairi_combo)
         row=friends_attack(row,attack_source,player());
-    return mp_pc_axel_air_link_row(attack_source,row);
+    row=mp_pc_axel_air_link_row(attack_source,row);
+    return mp_pc_roxas_aerial_row(attack_source,row);
 }
 static Fn4 friends_release_original,friends_variant_original;
 static u64 friends_end(u64 controller,u64 b,u64 c,u64 d){
@@ -336,6 +337,9 @@ static u64 friends_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group)
     return result;
 }
 static u64 friends_hit(u64 row,u64 hit,u64 c,u64 d){
+    /* The Arena Roxas aerial copies are single rows, picked again at each contact. */
+    u64 roxas=mp_pc_roxas_aerial_contact(row);
+    if(roxas) return roxas;
     u64 form=form_variant(row,(int)hit);
     if(form) return form;
     u64 private_row=friends_variant(row,(int)hit);

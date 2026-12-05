@@ -245,8 +245,16 @@ void f_3d60c0(KCtx *g){
         xcall5(g,KHA_SCRIPT_RUN,script,6,slot,1,0);
         KH_RSP(g)=sp;
     }
+#if KH_IOS_PATHS
+    extern int kh_arena_reaction_seen(KCtx *,u64,u64);
+    extern void kh_arena_reaction_trace(KCtx *,u64);
+    int traced=kh_arena_reaction_seen(g,self,arg);
+#endif
     KH_RCX(g)=self; KH_RDX(g)=arg; KH_R8(g)=r8; KH_R9(g)=r9;
     forward(g,KHF_3D60C0);
+#if KH_IOS_PATHS
+    if(traced) kh_arena_reaction_trace(g,arg);
+#endif
 }
 
 int kh_mod_a_counts(int hook,u64 *calls,u64 *ext){

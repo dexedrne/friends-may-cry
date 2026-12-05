@@ -75,10 +75,41 @@ static u64 mock_tutorial(u64 a, u64 b, u64 c, u64 d) {
     return 42;
 }
 static u8 draw_nodes[4][32], draw_more[4][32];
+/* 4ad240 as 4ad390 hands out handles: 64 slots of 32 MiB segments, and slot 0 once all are taken.
+ * Slot 0 stays with the fixed ids mock_decode answers below. */
+static u64 handle_segments[64];
+static int handle_table_full;
+static unsigned handle_encodes, handle_refused_encode;   /* that one encode gets slot 0, as for an unlisted segment */
+static u64 mock_encode(u64 p, u64 b, u64 c, u64 d) {
+    (void)b;
+    (void)c;
+    (void)d;
+    ++handle_encodes;
+    u64 segment=p&~(u64)0x1ffffff;
+    unsigned slot=1;
+    while(slot<64 && handle_segments[slot] && handle_segments[slot]!=segment) ++slot;
+    if(slot==64 || (handle_table_full && !handle_segments[slot]) || handle_encodes==handle_refused_encode)
+        return 0x80000000u|(p&0x1ffffff);
+    handle_segments[slot]=segment;
+    return 0x80000000u|(u64)slot<<25|(p&0x1ffffff);
+}
+/* coop_guest.c's check, and 3ba9a0 (the engine's airborne test), which only a live fighter reaches.
+ * Only its low byte answers. */
+static uintptr_t stale_fighter, airborne_fighter;
+static unsigned airborne_queries;
+int practice_live(uintptr_t fighter) { return fighter && fighter!=stale_fighter; }
+static u64 airborne_query(u64 fighter, u64 b, u64 c, u64 d) {
+    assert(practice_live(fighter) && !b && !c && !d);
+    ++airborne_queries;
+    return fighter==airborne_fighter?0x101:0x100;
+}
 static u64 mock_decode(u64 id, u64 b, u64 c, u64 d) {
     (void)b;
     (void)c;
     (void)d;
+    unsigned handle_slot=(unsigned)(id>>25)&63;
+    if((id&0x80000000u) && handle_slot && handle_segments[handle_slot])
+        return handle_segments[handle_slot]|(id&0x1ffffff);
     if(id==0x9876) return arena_partner;
     if(id==0x80001234) return arena_host;
     if(id==0x8000abcd) return arena_partner;
@@ -191,6 +222,10 @@ unsigned char *rmc_site(unsigned id) {
         return room;
     case 0x4ad270:
         return (void *)mock_decode;
+    case 0x4ad240:
+        return (void *)mock_encode;
+    case 0x3ba9a0:
+        return (void *)airborne_query;
     case 0x3ebf30:
         return (void *)mock_enemy;
     case 0x3ee8c0:
@@ -2469,6 +2504,247 @@ static void test_axel_guest_air_link_row(void){
     mp_partner=previous_partner;
 }
 
+static void test_roxas_aerial_grounded_row(void){
+    _Alignas(16) unsigned char player[0xd70]={0},right[16],left[16],opponent[0x190]={0},cpu[0x190]={0};
+    _Alignas(16) unsigned char table[8+4*48]={0},shared[4*48],outside[48];
+    u32 entry=0x54;
+    typeof(mp) previous=mp;
+    int previous_look=appearance;
+    arena_host=(uintptr_t)player;
+    arena_partner=(uintptr_t)opponent;
+    wr64(arena_host+0x918,(uintptr_t)&entry);
+    wr64(arena_host+0xd60,(uintptr_t)right);
+    wr64(arena_host+0xd68,(uintptr_t)left);
+    test_attack_table=(uintptr_t)table;
+    wr32(test_attack_table+4,4);
+    uintptr_t rows=test_attack_table+8,row133=rows,row199=rows+48,row201=rows+96,row202=rows+144;
+    for(int i=0;i<4*48;i++) table[8+i]=(unsigned char)(i*7+1);
+    const unsigned ids[]={133,199,201,202};
+    for(int i=0;i<4;i++){
+        uintptr_t row=rows+48*i;
+        wr16(row+2,ids[i]);
+        /* Effect 0 here (the shipped rows have 1), so the copies must set it themselves. */
+        wr8(row+10,4); wr8(row+11,0); wr16(row+12,10); wr16(row+14,0);
+    }
+    memcpy(outside,(void *)row201,48);
+    memcpy(shared,(void *)rows,sizeof shared);
+    pc_arena=1; mp_until=1000; mp.fighter=0; appearance=0;
+#define SAME_EXCEPT_REACTION(copy,row) (!memcmp((void *)(copy),(void *)(row),10) && \
+        !memcmp((void *)((copy)+14),(void *)((row)+14),34))
+#define REACTS(copy,reaction,knockback) (rd8((copy)+10)==(reaction) && rd8((copy)+11)==1 && rd16((copy)+12)==(knockback))
+
+    /* With every handle slot taken, 4ad240 would give the block slot 0's segment: the block is
+     * refused once and 199 and 201 keep the shared rows, with no second try. */
+    assert(!roxas_aerial_block && !roxas_aerial_refused);
+    handle_table_full=1;
+    unsigned encodes=handle_encodes;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201 && !roxas_aerial_block && roxas_aerial_refused);
+    assert(handle_encodes>encodes);
+    encodes=handle_encodes;
+    assert(mp_pc_roxas_aerial_row(arena_host,row199)==row199 && handle_encodes==encodes);
+    assert(!memcmp((void *)rows,shared,sizeof shared));
+    handle_table_full=0; roxas_aerial_refused=0;
+    /* A block across a 32 MiB boundary needs both segments: a refused handle for either its
+     * first or its last byte refuses the block. */
+    for(unsigned end=1;end<=2;end++){
+        handle_refused_encode=handle_encodes+end;
+        assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201 && !roxas_aerial_block && roxas_aerial_refused);
+        roxas_aerial_refused=0;
+    }
+    handle_refused_encode=0;
+    /* With no block, no row is a private copy, so party_ctor leaves every attack group alone. */
+    assert(!mp_pc_roxas_aerial_copy(row201) && !mp_pc_roxas_aerial_copy(row199) && !mp_pc_roxas_aerial_copy(0));
+
+    /* Grounded opponent: the story's Donald values, on a private copy. */
+    uintptr_t ground=mp_pc_roxas_aerial_row(arena_host,row201);
+    assert(ground!=row201 && REACTS(ground,3,50) && SAME_EXCEPT_REACTION(ground,row201));
+    /* The four copies share one heap block, and a hit's handle for them decodes back. */
+    uintptr_t block=roxas_aerial_block;
+    assert(block && ground==block+96 && call4(0x4ad270,call4(0x4ad240,ground,0,0,0),0,0,0)==ground);
+    /* Airborne opponent: the table's own values, still private so each contact can pick again. */
+    wr32(arena_partner+0x18c,0x40);
+    uintptr_t air=mp_pc_roxas_aerial_row(arena_host,row201);
+    assert(air!=row201 && air!=ground && REACTS(air,4,10) && SAME_EXCEPT_REACTION(air,row201));
+    /* The weapons' contacts count; 199 gets its own pair. */
+    wr32(arena_partner+0x18c,0);
+    uintptr_t ground199=mp_pc_roxas_aerial_row((uintptr_t)right,row199);
+    assert(ground199!=row199 && ground199!=ground && REACTS(ground199,3,50) && SAME_EXCEPT_REACTION(ground199,row199));
+    wr32(arena_partner+0x18c,0x40);
+    uintptr_t air199=mp_pc_roxas_aerial_row((uintptr_t)left,row199);
+    assert(air199!=row199 && air199!=ground199 && REACTS(air199,4,10) && SAME_EXCEPT_REACTION(air199,row199));
+    wr32(arena_partner+0x18c,0);
+    assert(!memcmp((void *)rows,shared,sizeof shared));
+    assert(roxas_aerial_block==block && air==block+144 && ground199==block && air199==block+48);
+    /* The four copies, and only they, are private copies: an attack built on one gets group 0xff (look.c party_ctor). */
+    assert(mp_pc_roxas_aerial_copy(ground) && mp_pc_roxas_aerial_copy(air) &&
+           mp_pc_roxas_aerial_copy(ground199) && mp_pc_roxas_aerial_copy(air199));
+    assert(!mp_pc_roxas_aerial_copy(row201) && !mp_pc_roxas_aerial_copy(row199) && !mp_pc_roxas_aerial_copy(row133) &&
+           !mp_pc_roxas_aerial_copy((uintptr_t)outside) && !mp_pc_roxas_aerial_copy(0) &&
+           !mp_pc_roxas_aerial_copy(ground+4) && !mp_pc_roxas_aerial_copy(block-48) &&
+           !mp_pc_roxas_aerial_copy(block+4*48));
+
+    /* Each contact picks by the opponent's state at that moment. */
+    assert(mp_pc_roxas_aerial_contact(ground)==ground && mp_pc_roxas_aerial_contact(air)==ground);
+    wr32(arena_partner+0x18c,0x40);
+    assert(mp_pc_roxas_aerial_contact(ground)==air && mp_pc_roxas_aerial_contact(air)==air);
+    assert(mp_pc_roxas_aerial_contact(ground199)==air199);
+    wr32(arena_partner+0x18c,0);
+    assert(mp_pc_roxas_aerial_contact(air199)==ground199);
+    assert(!mp_pc_roxas_aerial_contact(row201) && !mp_pc_roxas_aerial_contact(row199) &&
+           !mp_pc_roxas_aerial_contact(row133) && !mp_pc_roxas_aerial_contact(0));
+    assert(!mp_pc_roxas_aerial_contact(ground+4) && !mp_pc_roxas_aerial_contact(block-48) &&
+           !mp_pc_roxas_aerial_contact(block+4*48));
+    /* On Windows the engine's airborne test (3ba9a0) also counts, as practice_airborne reads it. */
+    unsigned queries=airborne_queries;
+    airborne_fighter=arena_partner;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==air && airborne_queries>queries);
+    assert(mp_pc_roxas_aerial_contact(ground199)==air199);
+    airborne_fighter=0;
+    assert(mp_pc_roxas_aerial_contact(air)==ground && mp_pc_roxas_aerial_contact(air199)==ground199);
+
+    /* Only 199 and 201, only shared table rows, only single rows. */
+    assert(mp_pc_roxas_aerial_row(arena_host,row133)==row133);
+    assert(mp_pc_roxas_aerial_row(arena_host,row202)==row202);
+    assert(mp_pc_roxas_aerial_row(arena_host,(uintptr_t)outside)==(uintptr_t)outside);
+    assert(mp_pc_roxas_aerial_row(arena_host,ground)==ground && mp_pc_roxas_aerial_row(arena_host,air)==air);
+    assert(mp_pc_roxas_aerial_row(arena_host,row201+4)==row201+4);
+    wr16(row201+6,201);            /* even where the misaligned id field reads 201 */
+    assert(mp_pc_roxas_aerial_row(arena_host,row201+4)==row201+4);
+    memcpy((void *)row201,shared+96,48);
+    wr32(test_attack_table+4,2);   /* 201 past the table's end, as the form half is */
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201);
+    wr32(test_attack_table+4,4);
+    wr16(row202+2,201);            /* a following 201 variant keeps the game's walk */
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)!=row201);   /* another SubId is not a variant */
+    wr8(row202+1,rd8(row201+1));
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201);
+    memcpy((void *)row202,shared+144,48);
+
+    /* The CPU, the guest and its companion rig keep the shared rows; so does any other object. */
+    assert(mp_pc_roxas_aerial_row(arena_partner,row201)==row201);
+    assert(mp_pc_roxas_aerial_row((uintptr_t)cpu,row199)==row199);
+    assert(mp_pc_roxas_aerial_row(0,row201)==row201);
+    /* Other fighters on the player rig, Sora first, and the other looks. The fighter gate holds under the
+     * Roxas HD look (4) too: those fighters get the shared rows (so no group 0xff), and a copy picked at
+     * contact goes back to the shared row. */
+    int fighters[]={MP_SORA,1,2,MP_KAIRI,MP_RIKU,SOLO_ROXAS};
+    const int fighter_looks[]={0,4};
+    for(unsigned l=0;l<sizeof fighter_looks/sizeof *fighter_looks;l++){
+        appearance=fighter_looks[l];
+        for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+            mp.fighter=fighters[i];
+            uintptr_t built201=mp_pc_roxas_aerial_row(arena_host,row201),built199=mp_pc_roxas_aerial_row(arena_host,row199);
+            assert(built201==row201 && built199==row199);
+            assert(!mp_pc_roxas_aerial_copy(built201) && !mp_pc_roxas_aerial_copy(built199));
+            assert(mp_pc_roxas_aerial_contact(air)==row201 && mp_pc_roxas_aerial_contact(ground199)==row199);
+        }
+        mp.fighter=0;
+        assert(mp_pc_roxas_aerial_copy(mp_pc_roxas_aerial_row(arena_host,row201)));
+    }
+    appearance=0;
+    mp.fighter=0;
+    /* The Roxas HD look (4) is Roxas too, as native accepts it; Xion, Hooded, Axel and Kairi are not. */
+    for(int look=1;look<6;look++){
+        appearance=look;
+        uintptr_t expected=look==4?ground:row201;
+        assert(mp_pc_roxas_aerial_row(arena_host,row201)==expected && mp_pc_roxas_aerial_contact(air)==expected);
+    }
+    appearance=0;
+    /* Drive forms read the form half instead. */
+    entry=0xa10;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201);
+    entry=0xa1d;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201);
+    entry=0x54;
+
+    /* Outside an authoritative Arena round nothing changes, and a copy already made goes back
+     * to the shared row instead of to the variant walk. */
+    int *gates[]={&pc_arena,&mp_joined,&mp_departure,&mp_outcome};
+    int closed[]={0,1,1,2};
+    for(unsigned i=0;i<sizeof gates/sizeof *gates;i++){
+        int open=*gates[i];
+        *gates[i]=closed[i];
+        assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201);
+        assert(mp_pc_roxas_aerial_contact(ground)==row201 && mp_pc_roxas_aerial_contact(air199)==row199);
+        *gates[i]=open;
+    }
+    mp_until=0;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201 && mp_pc_roxas_aerial_contact(air)==row201);
+    test_attack_table=0;
+    assert(mp_pc_roxas_aerial_contact(air)==air);   /* no table: the copy itself, never 0 */
+    test_attack_table=(uintptr_t)table;
+    mp_until=1000;
+
+    /* A shared row left with the story's values (Donald writes 03 01 32 00 at +10) is forced back
+     * for an airborne opponent; the copies follow the row's other bytes and the row is not written. */
+    wr8(row201+10,3); wr8(row201+11,1); wr16(row201+12,50);
+    wr16(row201+6,77);
+    unsigned char stale[48];
+    memcpy(stale,(void *)row201,48);
+    wr32(arena_partner+0x18c,0x40);
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==air && REACTS(air,4,10) && rd16(air+6)==77);
+    wr32(arena_partner+0x18c,0);
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==ground && REACTS(ground,3,50) && rd16(ground+6)==77);
+    assert(!memcmp((void *)row201,stale,48));
+    memcpy((void *)row201,shared+96,48);
+
+    /* No opponent loaded: the grounded copy, as the story's AI does with no target. */
+    arena_partner=0;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==ground);
+    /* Practice, the Combo Dummy, Air Reset and the Gauntlet read the practice CPU, then the
+     * Gauntlet partner when the CPU is gone. */
+    arena_partner=(uintptr_t)opponent;
+    wr32(arena_partner+0x18c,0x40);
+    practice=1; practice_cpu=(uintptr_t)cpu;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==ground);
+    wr32((uintptr_t)cpu+0x18c,0x40);
+    assert(mp_pc_roxas_aerial_contact(ground)==air);
+    /* A practice CPU that stopped being live keeps its old pointer. Neither its state word nor
+     * 3ba9a0 is read (airborne_query asserts a live fighter); it counts as no opponent. */
+    stale_fighter=(uintptr_t)cpu;
+    assert(mp_pc_roxas_aerial_row(arena_host,row201)==ground && mp_pc_roxas_aerial_contact(air)==ground);
+    wr32((uintptr_t)cpu+0x18c,0);
+    airborne_fighter=(uintptr_t)cpu;
+    queries=airborne_queries;
+    assert(mp_pc_roxas_aerial_contact(air)==ground && airborne_queries==queries);
+    stale_fighter=0;
+    assert(mp_pc_roxas_aerial_contact(ground)==air && airborne_queries>queries);
+    airborne_fighter=0;
+    wr32((uintptr_t)cpu+0x18c,0x40);
+    /* The Gauntlet finale with both bosses standing: the first boss's state picks every contact,
+     * including one on the airborne second boss (BUILD.md). */
+    gauntlet_stage=3; gauntlet_partner=(uintptr_t)opponent;
+    wr32((uintptr_t)cpu+0x18c,0);
+    assert(mp_pc_roxas_aerial_contact(air)==ground);
+    wr32(gauntlet_partner+0x18c,0);
+    wr32((uintptr_t)cpu+0x18c,0x40);
+    assert(mp_pc_roxas_aerial_contact(ground)==air);
+    /* Once the first boss falls, the second boss picks. A fallen partner is not read either. */
+    wr32(arena_partner+0x18c,0x40);
+    practice_cpu=0;
+    assert(mp_pc_roxas_aerial_row(arena_host,row199)==air199);
+    wr32(arena_partner+0x18c,0);
+    assert(mp_pc_roxas_aerial_contact(air199)==ground199);
+    wr32(arena_partner+0x18c,0x40);
+    stale_fighter=gauntlet_partner;
+    assert(mp_pc_roxas_aerial_contact(air199)==ground199);
+    stale_fighter=0;
+    wr32(arena_partner+0x18c,0);
+    gauntlet_stage=0; gauntlet_partner=0; practice=0;
+    assert(!memcmp((void *)rows,shared,sizeof shared));
+#undef SAME_EXCEPT_REACTION
+#undef REACTS
+
+    arena_host=arena_partner=mp_until=test_attack_table=0;
+    pc_arena=0;
+    mp=previous;
+    appearance=previous_look;
+    puts("Arena Roxas 199/201 on a grounded opponent: private reaction 3, knockback 50 per contact; airborne 4, 10 "
+         "by the state flag or 3ba9a0 on a live opponent; one heap block with a working handle, refused when the "
+         "table is full; Roxas and Roxas HD looks; only the four copies count for group 0xff; shared rows, other attacks, "
+         "fighters (also under the HD look), looks, rigs and seats unchanged");
+}
+
 static void test_combo_dummy_guard_response(void){
     unsigned char body[2][0xe00]={{0}};
     unsigned sheets[2][2]={{360,360},{360,360}};
@@ -2771,6 +3047,7 @@ int main(void) {
     test_native_versus_damage();
     test_sora_host_aerial_facing();
     test_axel_guest_air_link_row();
+    test_roxas_aerial_grounded_row();
     char err[128];
     assert(rmc_config_load(NULL, err, sizeof err));
     if (getenv("RMC_EDITION_TEST")) {

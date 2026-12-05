@@ -4,6 +4,13 @@
 #include "look.c"
 int rmc_practice_active(void){return 0;}
 uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){(void)source;return row;}
+static uintptr_t roxas_lookup_source,roxas_lookup_row,roxas_lookup_copy,ctor_site;
+uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
+    return roxas_lookup_source && source==roxas_lookup_source && row==roxas_lookup_row?roxas_lookup_copy:row;
+}
+static uintptr_t roxas_aerial_copy,roxas_aerial_pick;
+uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){return row && row==roxas_aerial_copy?roxas_aerial_pick:0;}
+int mp_pc_roxas_aerial_copy(uintptr_t row){return row && row==roxas_aerial_copy;}
 
 unsigned char *rmc_base;
 const wchar_t *rmc_folder;
@@ -208,6 +215,7 @@ unsigned char *rmc_site(unsigned id) {
     case 0x17eb30:case 0x1a4bb0:case 0x1a4e30:case 0x1363b0:return (void *)ignore;
     case 0x1de4a0:return (void *)stop_voice;
     case 0x13b2e0:return (void *)register_voice;
+    case 0x3cf8c6:return ctor_site?(unsigned char *)ctor_site:rmc_base+id;
     default:return rmc_base+id;
     }
 }
@@ -272,6 +280,109 @@ static void test_axel_links(void){
     motion_lookup_original=NULL;
 }
 #include "friends_test.inc"
+static unsigned variant_walks;
+static u64 fixture_variant_walk(u64 row,u64 hit,u64 c,u64 d){
+    (void)c;(void)d;
+    assert(row!=roxas_aerial_copy);
+    ++variant_walks;
+    return row+48*hit;
+}
+/* friends_hit answers a private Roxas aerial copy itself; every other row still reaches 3eb230. */
+static void test_roxas_aerial_contact_hook(void){
+    u8 copy[48]={0},pick[48]={0};
+    Fn4 previous=friends_variant_original;
+    friends_variant_original=fixture_variant_walk;
+    roxas_aerial_copy=(uintptr_t)copy;roxas_aerial_pick=(uintptr_t)pick;
+    assert(friends_hit((u64)copy,1,0,0)==(u64)pick && !variant_walks);
+    assert(friends_hit(0x1000,2,0,0)==0x1000+96 && variant_walks==1);
+    roxas_aerial_copy=roxas_aerial_pick=0;
+    assert(friends_hit((u64)copy,1,0,0)==(u64)copy+48 && variant_walks==2);
+    friends_variant_original=previous;variant_walks=0;
+    puts("a private Roxas aerial copy never reaches the 3eb230 variant walk; other rows still do");
+}
+/* One call instruction stands in for the attack constructor's call to 3eafc0 (return 3cf8c6).
+ * Every use goes through a volatile pointer, so the compiler cannot specialise a copy of it. */
+static Fn4 volatile ctor_call;
+static volatile u64 ctor_salt;
+__attribute__((noinline)) static u64 ctor_lookup(u64 a){
+    u64 result=ctor_call(a,0,0,0);
+    return result^ctor_salt;   /* code after the call keeps it from becoming a jump */
+}
+static u64 (*volatile call_as_ctor)(u64)=ctor_lookup;
+static u64 note_ctor_site(u64 a,u64 b,u64 c,u64 d){
+    (void)a;(void)b;(void)c;(void)d;
+    ctor_site=(uintptr_t)__builtin_return_address(0);
+    return 0;
+}
+static u64 fixture_attack_lookup(u64 a,u64 b,u64 c,u64 d){(void)b;(void)c;(void)d;return a;}
+/* friends_lookup hands the constructor's row to the Arena Roxas aerial helper last. */
+static void test_roxas_aerial_lookup_hook(void){
+    u8 shared[48]={0},copy[48]={0},other[48]={0},source[16]={0};
+    assert(!friends_pack && !axel_pack && !kairi_combo && !attack_source);
+    ctor_call=note_ctor_site;
+    call_as_ctor(0);
+    assert(ctor_site && data_at(0x3cf8c6)==ctor_site);
+    Fn4 previous=friends_lookup_original;
+    friends_lookup_original=fixture_attack_lookup;
+    ctor_call=friends_lookup;
+    roxas_lookup_source=attack_source=(u64)source;
+    roxas_lookup_row=(uintptr_t)shared;roxas_lookup_copy=(uintptr_t)copy;
+    assert(call_as_ctor((u64)shared)==(u64)copy);
+    assert(call_as_ctor((u64)other)==(u64)other);
+    /* Another caller of 3eafc0, or a lookup outside an attack constructor, keeps the row. */
+    assert(friends_lookup((u64)shared,0,0,0)==(u64)shared);
+    attack_source=0;
+    assert(call_as_ctor((u64)shared)==(u64)shared);
+    roxas_lookup_source=roxas_lookup_row=roxas_lookup_copy=ctor_site=0;
+    friends_lookup_original=previous;ctor_call=NULL;
+    puts("the attack constructor's lookup passes its row through the Arena Roxas aerial helper");
+}
+/* What 3cf830 leaves in the attack: the row the lookup returned (+0x30) and the group (+0x24). This stub takes the
+ * group from its seventh argument, as the original does when the row's +0x2c byte is 0, and records that argument. */
+static u64 ctor_built_row,ctor_group_seen;
+static u64 fixture_group_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group){
+    (void)c;(void)d;(void)e;(void)f;
+    assert(attack_source==source);
+    ctor_group_seen=group;
+    wr64(attack+0x30,ctor_built_row);
+    wr32(attack+0x24,(u32)group);
+    return 7;
+}
+/* party_ctor gives an attack built on a private Arena Roxas aerial copy group 0xff after the constructor returns;
+ * an attack built on any other row keeps the group the constructor gave it. Every call passes its seventh
+ * argument through to the original, whatever the row. */
+static void test_roxas_aerial_group_hook(void){
+    u8 copy[48]={0},shared[48]={0},attack[0x40]={0},source[16]={0};
+    FriendsCtor previous=friends_ctor_original;
+    u64 saved_player=rd64(data_at(0x2a11100));
+    wr64(data_at(0x2a11100),0);   /* no player: form_attack leaves the row alone */
+    friends_ctor_original=fixture_group_ctor;
+    roxas_aerial_copy=(uintptr_t)copy;
+    ctor_built_row=(u64)copy;
+    const u64 groups[]={0xffffffffu,0x123,0};
+    for(unsigned k=0;k<sizeof groups/sizeof *groups;k++){
+        ctor_group_seen=0xa5a5;
+        assert(party_ctor((u64)attack,(u64)source,0,0,0,0,groups[k])==7 && ctor_group_seen==groups[k] &&
+               rd32((u64)attack+0x24)==0xff && rd64((u64)attack+0x30)==(u64)copy && !attack_source);
+    }
+    const u64 others[]={(u64)shared,(u64)copy+4,(u64)copy+48,0};
+    for(unsigned i=0;i<sizeof others/sizeof *others;i++){
+        ctor_built_row=others[i];
+        ctor_group_seen=0xa5a5;
+        assert(party_ctor((u64)attack,(u64)source,0,0,0,0,0x123+i)==7 && ctor_group_seen==0x123+i &&
+               rd32((u64)attack+0x24)==0x123+i);
+    }
+    roxas_aerial_copy=0;   /* no copies: the gate never held */
+    ctor_built_row=(u64)copy;
+    ctor_group_seen=0xa5a5;
+    assert(party_ctor((u64)attack,(u64)source,0,0,0,0,0x123)==7 && ctor_group_seen==0x123 &&
+           rd32((u64)attack+0x24)==0x123);
+    ctor_built_row=0;
+    friends_ctor_original=previous;
+    wr64(data_at(0x2a11100),saved_player);
+    puts("an attack built on a private Arena Roxas aerial copy gets group 0xff; attacks on other rows keep their group; "
+         "the seventh argument reaches the constructor");
+}
 static u64 face_probe(u64 actor,u64 texture,u64 animation,u64 d) {
     (void)texture;(void)animation;(void)d;
     return rd64(actor+0x928);
@@ -837,7 +948,16 @@ static void test_attack_ctor_arguments(void){
 int main(int argc,char **argv) {
     test_attack_ctor_arguments();
     if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
-        if(RMC_ROXAS_ONLY && argc==1) test_bar_header();
+        if(RMC_ROXAS_ONLY && argc==1){
+            test_bar_header();
+            /* This edition installs the same 3eb230, 3eafc0 and 3cf830 hooks, so run the Arena Roxas fixtures on a
+             * zeroed image too: no player and no form or Friends rows, as in an Arena round without a Drive form. */
+            unsigned char *saved_base=rmc_base;
+            rmc_base=calloc(1,0x3000000);assert(rmc_base);
+            test_roxas_aerial_contact_hook();test_roxas_aerial_lookup_hook();test_roxas_aerial_group_hook();
+            free(rmc_base);
+            rmc_base=saved_base;
+        }
         memset(ready,1,sizeof ready);
         for(int i=0;i<LOOKS;i++){
             saved_look=i;
@@ -869,7 +989,7 @@ int main(int argc,char **argv) {
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_sora_guest_weapon();test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_sora_guest_weapon();test_axel_links();test_roxas_aerial_contact_hook();test_roxas_aerial_lookup_hook();test_roxas_aerial_group_hook();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);

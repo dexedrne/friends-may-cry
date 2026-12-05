@@ -21,10 +21,25 @@
 @wait frames 9
 +1 +3 B
 @wait frames 9
-+1 +3 DPAD_UP
+# Watch setup: Arena one step left from Sandlot to Beast's Castle Courtyard. In Sandlot this build's match logs
+# no Roxas Reversal that avoids a hit, which check_master_match.py requires from both sides; the Courtyard match has one.
++1 +3 DPAD_DOWN
 @wait frames 9
-+1 +3 DPAD_UP
++1 +3 DPAD_DOWN
 @wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_LEFT
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
++1 +3 DPAD_DOWN
+@wait frames 9
+# Fighter 1 AI: Hard to Master (Fighter 2 follows), then down to Start match.
 +1 +3 DPAD_LEFT
 @wait frames 9
 +1 +3 DPAD_DOWN

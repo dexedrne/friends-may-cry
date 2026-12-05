@@ -6,6 +6,7 @@
 #include "guest_dash.h"
 #include "../../fl/runtime/arena_damage.h"
 #include "../../fl/runtime/sora_combo.h"
+#include <stdatomic.h>
 #ifdef _WIN32
 #include <stdlib.h>
 #include <windows.h>
@@ -990,11 +991,125 @@ FILE *open_packed(const char *);
 int coop_menu_start(const char *,int,int);
 #endif
 #include "look.h"
+int practice_live(uintptr_t);   /* coop_guest.c */
 
 int rmc_player_blocks_drive(void){
     if(!pc_arena) return campaign_friends() && look_current()==LOOK_KAIRI;
     int fighter=mp_joined?mp_local:mp.fighter;
     return fighter==MP_KAIRI || fighter==MP_RIKU;
+}
+
+/* Roxas's aerial finishers 199 and 201 share one attack row each. In the story, Donald's AI
+ * rewrites that row to reaction 3, knockback 50 while Roxas's target is on the ground; the
+ * Arena never loads Donald, so the host's own Roxas gets private copies instead, picked by
+ * the opponent's state at each contact. The shared rows are never written. */
+enum { ROXAS_AERIAL_SIZE=2*2*48 };   /* [199, 201][grounded, airborne] rows */
+/* A hit keeps its row as a handle (4ad240) into the game's 64-slot table of 32 MiB segments. The
+ * copies live on the heap like friends.inc's private rows (the Kairi opener copy, the Friends and
+ * Axel packs), not in this DLL's image. As friends_load does, a block whose handle does not decode
+ * back (a full table falls back to slot 0) is refused, and 199 and 201 keep the shared rows. */
+static _Atomic uintptr_t roxas_aerial_block;
+static int roxas_aerial_refused;
+static uintptr_t roxas_aerial_offset[2];
+static int roxas_aerial_handle(uintptr_t p){
+    return call4(0x4ad270,call4(0x4ad240,p,0,0,0),0,0,0)==p;
+}
+static uintptr_t roxas_aerial_rows(void){
+    uintptr_t block=atomic_load(&roxas_aerial_block);
+    if(block || roxas_aerial_refused) return block;
+    u8 *rows=calloc(1,ROXAS_AERIAL_SIZE);
+    if(!rows) return 0;
+    if(!roxas_aerial_handle((uintptr_t)rows) || !roxas_aerial_handle((uintptr_t)rows+ROXAS_AERIAL_SIZE-1)){
+        free(rows);
+        roxas_aerial_refused=1;
+        fprintf(stderr,"Arena Roxas: the game's handle table refused the private aerial rows; attacks 199 and 201 keep the shared rows\n");
+        return 0;
+    }
+    if(atomic_compare_exchange_strong(&roxas_aerial_block,&block,(uintptr_t)rows)) return (uintptr_t)rows;
+    free(rows);
+    return block;
+}
+static uintptr_t roxas_aerial_copy(uintptr_t block,int slot,int air){return block+48*(2*slot+air);}
+static int roxas_aerial_active(void){
+    /* Fighter 0 is Roxas on the player rig, in his own look or the HD one (4); the other fighters,
+     * looks and the joined guest keep the shared rows. */
+    int look=look_current();
+    return pc_arena && !mp_joined && !mp_departure && !mp_outcome && mp_until &&
+           mp.fighter==0 && (look==0 || look==4);
+}
+/* Every attack built in a Roxas round reaches this check, so it reads only the game's own table. */
+static int roxas_aerial_slot(uintptr_t row){
+    uintptr_t table=rd64(data_at(0x2ae57b0));
+    if(!table) return -1;
+    uintptr_t offset=row-(table+8),count=rd32(table+4);
+    if(offset%48 || offset/48>=count) return -1;
+    unsigned id=rd16(row+2);
+    int slot=id==199?0:id==201?1:-1;
+    /* A following variant would need the game's own walk. */
+    if(slot<0 || (offset/48+1<count && rd16(row+48+2)==id && rd8(row+48+1)==rd8(row+1))) return -1;
+    return slot;
+}
+/* The opponent's state picks the copy. Native reads the real victim from the hit tracker
+ * (victim+0xc98), which 3cf600 keeps only in RBX at its 3eb230 call. The DLL's 3eb230 hook is
+ * an ordinary C function and does not receive RBX; a new C hook on 3cf600 could read the
+ * tracker, but the DLL does not add one, so it asks the opponent instead. Versus and Practice
+ * have one opponent. In the Gauntlet finale both bosses stand, and until the first one falls a
+ * contact on the second is picked by the first boss's state (BUILD.md). */
+static int roxas_aerial_airborne(void){
+    uintptr_t target=mp_stock_defense_target();
+    /* practice_cpu and the Gauntlet partner keep their last actor when that fighter stops being
+     * live, so 3ba9a0 reads only a live one. No opponent counts as grounded, as the story's AI
+     * does with no target. */
+    if(!practice_live(target)) return 0;
+    return (rd32(target+0x18c)&0x40) || (u8)call4(0x3ba9a0,target,0,0,0);
+}
+uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
+    if(!source || !roxas_aerial_active()) return row;
+    int slot=roxas_aerial_slot(row);
+    if(slot<0) return row;
+    uintptr_t player=rd64(data_at(0x2a11100));
+    if(!arena_memory(player,0xd70,0) ||
+       (source!=player && source!=rd64(player+0xd60) && source!=rd64(player+0xd68))) return row;
+    /* Drive forms take their rows from the form half of the table (form_combat.inc). */
+    uintptr_t entry=rd64(player+0x918);
+    if(!entry || rd32(entry)-0xa10u<14) return row;
+    uintptr_t block=roxas_aerial_rows();
+    if(!block) return row;
+    roxas_aerial_offset[slot]=row-(rd64(data_at(0x2ae57b0))+8);
+    for(int air=0;air<2;air++){
+        u8 copy[48];
+        memcpy(copy,(void *)row,sizeof copy);
+        copy[10]=air?4:3;   /* reaction */
+        copy[11]=1;         /* effect */
+        u16 knockback=air?10:50;
+        memcpy(copy+12,&knockback,sizeof knockback);
+        void *private_row=(void *)roxas_aerial_copy(block,slot,air);
+        if(memcmp(private_row,copy,sizeof copy))
+            memcpy(private_row,copy,sizeof copy);
+    }
+    return roxas_aerial_copy(block,slot,roxas_aerial_airborne());
+}
+/* 1 when the row is one of the private copies. mp_pc_roxas_aerial_row hands one out only while
+ * its gate holds, so an attack the constructor built on a copy passed that gate. 3cf600 gives a
+ * contact no reaction or knockback while the victim's tracker holds another attack group and its
+ * 30-frame timer runs (Arena fighters and the Combo Dummy start it; story enemies and Gauntlet
+ * bosses do not). Group 0xff is never held back. The constructor sets the group once, from the
+ * looked-up row's byte +0x2c when it is non-zero (0 for 199 and 201), else from its seventh argument
+ * or a fresh group, so party_ctor (look.c) gives an attack built on a copy group 0xff
+ * after the constructor returns, the same group a row byte of 0xff would give it. */
+int mp_pc_roxas_aerial_copy(uintptr_t row){
+    uintptr_t block=atomic_load(&roxas_aerial_block);
+    return block && row-block<ROXAS_AERIAL_SIZE && (row-block)%48==0;
+}
+/* 0 for any other row. A private copy never goes back to 3eb230, which walks to the end of the table. */
+uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){
+    if(!mp_pc_roxas_aerial_copy(row)) return 0;
+    uintptr_t block=atomic_load(&roxas_aerial_block);
+    int slot=(int)((row-block)/96);
+    if(roxas_aerial_active()) return roxas_aerial_copy(block,slot,roxas_aerial_airborne());
+    /* Outside the round: the shared row, which has no variants to walk. */
+    uintptr_t shared=rd64(data_at(0x2ae57b0))+8+roxas_aerial_offset[slot];
+    return roxas_aerial_slot(shared)==slot?shared:row;
 }
 
 #ifdef _WIN32
@@ -1894,7 +2009,6 @@ static void mp_cleanup(void){
 #endif
 }
 #ifdef _WIN32
-int practice_live(uintptr_t);
 void practice_companion(uintptr_t,uintptr_t,int,int);
 static void practice_track_player_defense(u64 host,u64 frame,int custom,int focused){
     if(!focused){
