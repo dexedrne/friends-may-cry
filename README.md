@@ -4,15 +4,15 @@ Friends May Cry builds on the full Roxas May Cry campaign and combat. It adds pl
 
 **[Download OpenKH ZIP 0.1.5](https://vyvanse.beer/downloads/friends-may-cry-v0.1.5-openkh.zip)** (1.23 GiB)
 
-**[Download Windows Arena Preview 47 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.47/friends-may-cry-v0.1.6-preview.47-openkh.zip)**. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
+**[Download Windows Arena Preview 48 for OpenKH](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.48/friends-may-cry-v0.1.6-preview.48-openkh.zip)**. Both players should use the same ZIP for Network Versus. The host needs the updated relay.
 
-Install the ZIP in OpenKH Mods Manager, enable Preview 47 by itself, and rebuild. The combined FMC DLL replaces the older KH2Moose and KH2Tweaks DLLs. If either older DLL is still in the compiled KH2 mod folder, disable the other mod and rebuild before launching.
+Install the ZIP in OpenKH Mods Manager, enable Preview 48 by itself, and rebuild. The combined FMC DLL replaces the older KH2Moose and KH2Tweaks DLLs. If either older DLL is still in the compiled KH2 mod folder, disable the other mod and rebuild before launching.
 
 Windows Network Versus shows the series winner and final score on both PCs. A rematch restores starting HP before the clock runs. Each Level 1 Gauntlet fight has a 90-second limit and a ten-second warning. The Drive command follows the active fighter in Friends Are Everything and Arena.
 
 On a fighter row, use LB and RB or F1 and F2 to browse in either direction. Returning from Network Versus restores your Practice fighter and arena. If joining fails, you can retry with your selected guest fighter.
 
-**Windows Arena Preview 47** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
+**Windows Arena Preview 48** supports keyboard play for Riku, Larxene, and the other boss fighters in Practice and Combo Dummy. WASD moves, Enter attacks, Space jumps, and Right Shift guards (hold a direction to dodge). Left Ctrl + Enter performs Light Dash. Right Ctrl + Right Shift performs Reversal. Q acts as Triangle, Right Ctrl acts as RT, and R resets the drill.
 A Network Versus guest can also use Left Ctrl + Enter for Light Dash and Right Ctrl + Right Shift for Reversal. Press the modifier first. A quick tap between network updates still counts.
 When returning to the fight or refocusing the game window as a guest, release any held combat buttons before pressing them again.
 
@@ -38,11 +38,15 @@ B attacks, A jumps, Square guards, and R2 + Square triggers Reversal. Hold LT + 
 
 In Practice, CPU opponents can Guard or use Reversal as Kairi or Xion starts the equipped aerial spin or Lunar Phase. Lunar Phase’s first two hits overlap. The CPU can look for a recovery opening after the last strike.
 
+In Arena, Roxas’s aerial opener and link now react the way they do in the story. They knock a grounded opponent back and lift an airborne one. This applies when Roxas is the player or the Network Versus host, outside Drive Forms. A standing Combo Dummy now reacts to each of these hits. In Air Reset, each one lifts the dummy, so later hits can miss.
+
 When Xion joins Network Versus as the guest, press Jump and then tap Attack once in the air. Her companion aerial opener, link and finisher can all land from that one tap.
+
+When Roxas joins Network Versus as the guest, press Jump and tap Attack once in the air. His companion aerial now starts during the jump instead of after he lands, as Xion’s does.
 
 Riku can use **Shadow Counter** as host or guest in Windows Network Versus. Block a hit with Guard or evade one with Reversal, then press Attack on the ground for the counter swing. The next close hit within 90 active frames gains half its damage, rounded down. Taking damage clears the charge. A relay pause freezes the window. Both players see the counter motion and the host-scored health bars.
 
-Sora can host or join in Network Versus. In Practice and Combo Dummy, choose him as the player or opponent. Kairi is also available as an opponent with her companion kit. Use Preview 47 and rebuild in OpenKH on both PCs. The build takes Sora’s base-form body, motions, and effects from your English game extraction. Tap Attack for each link. His Arena melee scoring uses the power authored for each swing. In Practice, CPU Sora checks the current spacing again after Guard before starting his next attack.
+Sora can host or join in Network Versus. In Practice and Combo Dummy, choose him as the player or opponent. Kairi is also available as an opponent with her companion kit. Use Preview 48 and rebuild in OpenKH on both PCs. The build takes Sora’s base-form body, motions, and effects from your English game extraction. Tap Attack for each link. His Arena melee scoring uses the power authored for each swing. In Practice, CPU Sora checks the current spacing again after Guard before starting his next attack.
 
 Practice opponents time their defensive reactions from Sora’s authored strike windows, including the separate hits in his effect finisher.
 
@@ -75,7 +79,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 3. Enable Friends May Cry and select **Mod Loader → Build and Run**. Use a fresh save slot for the preview.
 4. Pick **Friends Are Everything** for the campaign or **Arena** for a match.
 
-### Windows Preview 47 fighters
+### Windows Preview 48 fighters
 
 | Mode | Playable fighters |
 | --- | --- |
@@ -86,7 +90,7 @@ Windows menu and combat tests cover HP carryover, retry, incoming damage, and de
 In campaign, choose **SWITCH → Cycle** while playing as Axel to switch to Kairi. In Gauntlet and Practice, cycle the player row past Axel. Riku has one Practice roster entry. With Riku selected as Player or CPU, choose **Options / Start** and pick **Hooded**, **KH3**, **KH2**, or **Dark** for each side. Both fighters use the shared Riku moveset. [Compare all four appearances during the opening swing](verification/riku-practice-appearances.webp).
 Windows Practice with the shared Riku pack lists the installed appearances for each side. If a side has no usable model, install the missing models and rebuild in OpenKH before starting.
 
-Preview 41 passed a Steam KH2 startup check on Windows 11. Live gameplay and multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 47 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.47/friends-may-cry-v0.1.6-preview.47-openkh.zip.sha256)
+Preview 41 passed a Steam KH2 startup check on Windows 11. Live gameplay and multiplayer still need a hands-on pass. The 0.1.5 ZIP SHA-256 is `c5175a44c77e88a50b27a24556334140a78285bd37d4ac65865dc0363c34ead3`. [Checksum for the Preview 48 ZIP](https://github.com/dexedrne/friends-may-cry/releases/download/v0.1.6-preview.48/friends-may-cry-v0.1.6-preview.48-openkh.zip.sha256)
 
 ### Try Network Versus on a LAN
 
@@ -101,9 +105,9 @@ The current source relay can recover when either player’s UDP port changes dur
 The ZIP contains every file path from Roxas May Cry 1.2.9 and 1.3.0, with a combined Windows DLL and updated tables, title art, and character assets. The campaign keeps RMC combat, difficulty settings, Holo-Missions, late-game and ending content, and postgame.
 
 - Arena is a title-screen entry. Practice opens with a Normal CPU by default. Combo Dummy opens with a passive opponent.
-- Network Versus defaults to 360 HP and 120 seconds. The host supplies both health bars. The Windows Rules menu offers 40, 80, 120, 200, 240, and 360 HP. For the new 200- and 240-HP presets, use this Windows Preview 47 build on both PCs. Network play requires a configured relay.
+- Network Versus defaults to 360 HP and 120 seconds. The host supplies both health bars. The Windows Rules menu offers 40, 80, 120, 200, 240, and 360 HP. For the new 200- and 240-HP presets, use this Windows Preview 48 build on both PCs. Network play requires a configured relay.
 - Open **Rules → Critical / Done** to turn on **Critical + Once More**. It halves starting and maximum HP. Lethal damage from above 1 HP leaves you at 1 HP, and the combo can keep you there until you regain control. Both PCs need this build for Critical matches.
-- Select **Station Plaza** on the Network Versus arena row. Both PCs need this Preview 47 build for Station Plaza invites.
+- Select **Station Plaza** on the Network Versus arena row. Both PCs need this Preview 48 build for Station Plaza invites.
 - Practice starts with 360 HP for each fighter. The HUD uses the same health as Practice.
 - Combo Dummy refills its HP when depleted and runs without a timer. CPU sparring has optional round limits. R3 resets HP and positions.
 - In **Combo Dummy → Options / Start**, choose **Close** or **Dash Range** on the **Start gap** row. The dummy holds its starting position until the first damaging hit, when the game takes over its motion for launches and knockback. **R3** restores the chosen spacing.
