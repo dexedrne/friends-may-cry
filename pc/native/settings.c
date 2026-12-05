@@ -997,6 +997,73 @@ int rmc_player_blocks_drive(void){
     return fighter==MP_KAIRI || fighter==MP_RIKU;
 }
 
+/* Roxas's aerial finishers 199 and 201 share one attack row each. In the story, Donald's AI
+ * rewrites that row to reaction 3, knockback 50 while Roxas's target is on the ground; the
+ * Arena never loads Donald, so the host's own Roxas gets private copies instead, picked by
+ * the opponent's state at each contact. The shared rows are never written. */
+static _Alignas(16) u8 roxas_aerial_rows[2][2][48];   /* [199, 201][grounded, airborne] */
+static uintptr_t roxas_aerial_offset[2];
+static int roxas_aerial_active(void){
+    /* Fighter 0 is Roxas on the player rig; the other fighters and the joined guest keep the shared rows. */
+    return pc_arena && !mp_joined && !mp_departure && !mp_outcome && mp_until &&
+           mp.fighter==0 && look_current()==0;
+}
+/* Every attack built in a Roxas round reaches this check, so it reads only the game's own table. */
+static int roxas_aerial_slot(uintptr_t row){
+    uintptr_t table=rd64(data_at(0x2ae57b0));
+    if(!table) return -1;
+    uintptr_t offset=row-(table+8),count=rd32(table+4);
+    if(offset%48 || offset/48>=count) return -1;
+    unsigned id=rd16(row+2);
+    int slot=id==199?0:id==201?1:-1;
+    /* A following variant would need the game's own walk. */
+    if(slot<0 || (offset/48+1<count && rd16(row+48+2)==id && rd8(row+48+1)==rd8(row+1))) return -1;
+    return slot;
+}
+static int roxas_aerial_airborne(void){
+    uintptr_t target=mp_stock_defense_target();
+    if(!arena_memory(target,0x190,0)) return 0;
+#ifdef _WIN32
+    return practice_airborne(target);
+#else
+    return (rd32(target+0x18c)&0x40)!=0;
+#endif
+}
+uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
+    if(!source || !roxas_aerial_active()) return row;
+    int slot=roxas_aerial_slot(row);
+    if(slot<0) return row;
+    uintptr_t player=rd64(data_at(0x2a11100));
+    if(!arena_memory(player,0xd70,0) ||
+       (source!=player && source!=rd64(player+0xd60) && source!=rd64(player+0xd68))) return row;
+    /* Drive forms take their rows from the form half of the table (form_combat.inc). */
+    uintptr_t entry=rd64(player+0x918);
+    if(!entry || rd32(entry)-0xa10u<14) return row;
+    roxas_aerial_offset[slot]=row-(rd64(data_at(0x2ae57b0))+8);
+    for(int air=0;air<2;air++){
+        u8 copy[48];
+        memcpy(copy,(void *)row,sizeof copy);
+        copy[10]=air?4:3;   /* reaction */
+        copy[11]=1;         /* effect */
+        u16 knockback=air?10:50;
+        memcpy(copy+12,&knockback,sizeof knockback);
+        if(memcmp(roxas_aerial_rows[slot][air],copy,sizeof copy))
+            memcpy(roxas_aerial_rows[slot][air],copy,sizeof copy);
+    }
+    return (uintptr_t)roxas_aerial_rows[slot][roxas_aerial_airborne()];
+}
+/* 0 for any other row. A private copy never goes back to 3eb230, which walks to the end of the table. */
+uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){
+    int slot=-1;
+    for(int i=0;i<2;i++)
+        if(row==(uintptr_t)roxas_aerial_rows[i][0] || row==(uintptr_t)roxas_aerial_rows[i][1]) slot=i;
+    if(slot<0) return 0;
+    if(roxas_aerial_active()) return (uintptr_t)roxas_aerial_rows[slot][roxas_aerial_airborne()];
+    /* Outside the round: the shared row, which has no variants to walk. */
+    uintptr_t shared=rd64(data_at(0x2ae57b0))+8+roxas_aerial_offset[slot];
+    return roxas_aerial_slot(shared)==slot?shared:row;
+}
+
 #ifdef _WIN32
 static int mp_is_bar(const char *path){
     FILE *pack=open_packed(path);

@@ -4,6 +4,9 @@
 #include "look.c"
 int rmc_practice_active(void){return 0;}
 uintptr_t mp_pc_axel_air_link_row(uintptr_t source,uintptr_t row){(void)source;return row;}
+uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){(void)source;return row;}
+static uintptr_t roxas_aerial_copy,roxas_aerial_pick;
+uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){return row && row==roxas_aerial_copy?roxas_aerial_pick:0;}
 
 unsigned char *rmc_base;
 const wchar_t *rmc_folder;
@@ -272,6 +275,26 @@ static void test_axel_links(void){
     motion_lookup_original=NULL;
 }
 #include "friends_test.inc"
+static unsigned variant_walks;
+static u64 fixture_variant_walk(u64 row,u64 hit,u64 c,u64 d){
+    (void)c;(void)d;
+    assert(row!=roxas_aerial_copy);
+    ++variant_walks;
+    return row+48*hit;
+}
+/* friends_hit answers a private Roxas aerial copy itself; every other row still reaches 3eb230. */
+static void test_roxas_aerial_contact_hook(void){
+    u8 copy[48]={0},pick[48]={0};
+    Fn4 previous=friends_variant_original;
+    friends_variant_original=fixture_variant_walk;
+    roxas_aerial_copy=(uintptr_t)copy;roxas_aerial_pick=(uintptr_t)pick;
+    assert(friends_hit((u64)copy,1,0,0)==(u64)pick && !variant_walks);
+    assert(friends_hit(0x1000,2,0,0)==0x1000+96 && variant_walks==1);
+    roxas_aerial_copy=roxas_aerial_pick=0;
+    assert(friends_hit((u64)copy,1,0,0)==(u64)copy+48 && variant_walks==2);
+    friends_variant_original=previous;variant_walks=0;
+    puts("a private Roxas aerial copy never reaches the 3eb230 variant walk; other rows still do");
+}
 static u64 face_probe(u64 actor,u64 texture,u64 animation,u64 d) {
     (void)texture;(void)animation;(void)d;
     return rd64(actor+0x928);
@@ -845,7 +868,7 @@ int main(int argc,char **argv) {
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_sora_guest_weapon();test_axel_links();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_sora_guest_weapon();test_axel_links();test_roxas_aerial_contact_hook();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);
