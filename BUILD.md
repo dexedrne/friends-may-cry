@@ -157,6 +157,17 @@ python verification/check_xion_aerial.py --fighter Kairi CAMPAIGN_LOG DUMMY_LOG 
 
 The early approach in Hollow Bastion lands attacks 131, 132 and 133 on one enemy. The later approach lands 131, 132 and 134 on each of two enemies. The base dummy takes the early string for 24 HP. The stock dummy takes four hits for 21 HP. In the Gauntlet, Kairi’s finisher takes Axel’s last 4 HP. Its remaining contacts leave the score frozen until Larxene enters with 36 HP.
 
+An Arena round binds Kairi’s body on its first frame, even while she walks or runs in. Binding still waits for her attacks, jumps and guards to finish. In the [walk-in replay](verification/kairi-gauntlet-walk-in.route), Kairi walks from the first frame and keeps attacking Axel. For each player hit, the game log prints an `attack row` line naming its table.
+
+```sh
+python verification/check_kairi_gauntlet_bind.py REPLAY_LOG
+python verification/check_kairi_gauntlet_bind.py --attempt 2 RETRY_LOG
+```
+
+The round-opening fixtures are not part of the default test targets. Run the native one with `KHNMC_SELFTEST_ONLY=friends` and `--selftest`. On Windows, run `look-test --friends ROOT`, where ROOT contains `dll/rmc/looks` and `FRIENDS_NMC_BODY` names `obj/P_EX100.mset` from the baked data.
+
+The checker requires every contact in the round to use Kairi’s own rows, and 620/129 to push 3 with reaction 7. An unbound round plays Roxas’s string, so 620/129 pushes 15. For the second command, run the [retry route](verification/gauntlet-retry-to-larxene.route). Its retried fight against Axel also begins while Kairi walks in. Its attacks are 16 frames apart, so her string wins the fight and Larxene follows.
+
 ### Guest aerials in Network Versus
 
 Use native Station Plaza, one 30-second round, 360 HP and Critical off. After host setup and guest invite entry, append the host field inputs and the [guest route](verification/xion-guest-air.route). Use [Axel hosting Xion](verification/axel-host-xion-air.route), [Axel hosting Roxas](verification/axel-host-roxas-air.route) or [Xion hosting Axel](verification/xion-host-axel-air.route). The host approaches and stands still. The guest locks on, jumps and taps Attack once. Set `KHNMC_ROUTE_TRACE=2` and `KHNMC_TEST_CHEAT_LOG=1` on both clients.

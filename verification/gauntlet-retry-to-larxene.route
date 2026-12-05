@@ -48,7 +48,7 @@
 @wait frames 10
 @press B until frames 85 every 13 hold 4 timeout 120
 @goto object B_EX110 radius 105 until arena-result stall 400 timeout 1000
-@press B until arena-result every 13 hold 4 timeout 700
+@press B until arena-result every 16 hold 4 timeout 700
 @wait frames 30
 +1 +3 B
 @wait area 8 timeout 2000
