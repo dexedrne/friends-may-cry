@@ -524,7 +524,8 @@ static int duel_airborne(KCtx *g,u64 actor){
 /* In the story, the P_EX020 party script writes reaction, effect and knockback into the shared rows of
  * attacks 201 and 199: 3, 1, 50 against a grounded target and 4, 1, 10 against an airborne one. Arena
  * does not load that script. Give Roxas's contact on an Arena opponent a private copy with the same
- * values so Sora, companions and Drive forms keep the shared rows. */
+ * values so Sora, companions and Drive forms keep the shared rows. The four copies are not savestate
+ * records: a load forgets them (kh_rewind_look) and the next contact allocates new ones. */
 static u64 arena_roxas_aerial_rows[2][2];
 static u64 arena_roxas_aerial_row(KCtx *g,u64 row,u64 attack,u64 tracker){
     int look=kh_look_enabled();

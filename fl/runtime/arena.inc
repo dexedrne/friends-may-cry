@@ -2685,13 +2685,13 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
         {0,0,201,0,0,0,100,0,0,0,4,1,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,38,161,7,0,0,0,0,0,1,0,0,0,0,3,12,0,0,0,0,0}};
     enum { TABLE_SIZE=130512+2713*48 };
     u64 id_table=GS_BASE+0x2b0d720,table=ga_calloc(1,TABLE_SIZE);
-    u64 weapon=ga_calloc(1,0x100),other=ga_calloc(1,0xe00),tracker=ga_calloc(1,16),attack=ga_calloc(1,0x100);
+    u64 weapon=ga_calloc(1,0x100),left=ga_calloc(1,0x100),other=ga_calloc(1,0xe00),tracker=ga_calloc(1,16),attack=ga_calloc(1,0x100);
     u64 entry=ga_calloc(1,96),scratch=ga_calloc(1,16),private_row=ga_calloc(1,48);
     u64 saved_ids[64];
     memcpy(saved_ids,hp(g,id_table),sizeof saved_ids);
     u32 saved_guard=rd32(g,id_table+512);
     u64 saved_table=rd64(g,GS_BASE+0x2ae57b0),saved_player=rd64(g,GS_BASE+0x2a11100),saved_member=net_member;
-    u64 saved_weapon=rd64(g,host+0xd60),saved_entry=rd64(g,host+0x918);
+    u64 saved_weapon=rd64(g,host+0xd60),saved_left=rd64(g,host+0xd68),saved_entry=rd64(g,host+0x918);
     u32 saved_owner=rd32(g,member+0xc),saved_state=rd32(g,member+0x18c),saved_flags=rd32(g,member+0x120);
     u64 saved_extra=arena_extra_actor;
     typeof(mp) saved_mp=mp;
@@ -2706,6 +2706,7 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     wr64(g,GS_BASE+0x2ae57b0,table);
     wr64(g,GS_BASE+0x2a11100,host);
     wr64(g,host+0xd60,weapon);
+    wr64(g,host+0xd68,left);
     wr64(g,host+0x918,0);
     wr32(g,member+0xc,ARENA_TEST_ID(scratch));
     wr32(g,member+0x18c,0);
@@ -2778,6 +2779,30 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     mp_session=1;
     if(arena_test_contact_variant(g,contact,shared,attack,tracker)!=ground[2])
         kh_fatal(g,"Roxas aerial fixture lost the grounded row after the control cases");
+
+    /* The same rows for the Roxas HD look, for Roxas's body and left-hand weapon as the source, and for the second Gauntlet
+     * boss (arena_extra_actor) as the victim, grounded and airborne. Another look keeps the shared row. */
+    #define ARENA_TEST_GOT(name,want,reaction,push) do{ \
+        u64 got=arena_test_contact_variant(g,contact,shared,attack,tracker); \
+        if(got!=(want) || rd8(g,got+10)!=(reaction) || rd8(g,got+11)!=1 || rd16(g,got+12)!=(push)) \
+            kh_fatal(g,"Roxas attack 201 with %s must use the private %u/1/%u row",name,(reaction),(push)); }while(0)
+    kh_look_set(g,KH_LOOK_ROXAS_HD);
+    ARENA_TEST_GOT("the Roxas HD look",ground[2],3,50);
+    kh_look_set(g,KH_LOOK_XION);
+    ARENA_TEST_KEPT("Xion",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    kh_look_set(g,KH_LOOK_ROXAS);
+    wr32(g,attack+0xc,ARENA_TEST_ID(host));
+    ARENA_TEST_GOT("Roxas's body as the source",ground[2],3,50);
+    wr32(g,attack+0xc,ARENA_TEST_ID(left));
+    ARENA_TEST_GOT("the left-hand weapon as the source",ground[2],3,50);
+    wr32(g,attack+0xc,ARENA_TEST_ID(weapon));
+    net_member=other; arena_extra_actor=member;
+    ARENA_TEST_GOT("the second Gauntlet boss as the victim",ground[2],3,50);
+    wr32(g,member+0x18c,0x20);
+    ARENA_TEST_GOT("the airborne second Gauntlet boss as the victim",air[2],4,10);
+    wr32(g,member+0x18c,0);
+    net_member=member; arena_extra_actor=0;
+    #undef ARENA_TEST_GOT
     #undef ARENA_TEST_KEPT
     for(int i=0;i<3;i++)
         if(memcmp(hp(g,ARENA_TEST_ROW(i)),bytes[i],48)) kh_fatal(g,"Roxas aerial fixture wrote shared row %u",row_index[i]);
@@ -2789,14 +2814,15 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     mp=saved_mp; mp_session=saved_session; mp_guest=saved_guest;
     net_member=saved_member; arena_extra_actor=saved_extra;
     wr32(g,member+0x120,saved_flags); wr32(g,member+0x18c,saved_state); wr32(g,member+0xc,saved_owner);
-    wr64(g,host+0x918,saved_entry); wr64(g,host+0xd60,saved_weapon);
+    wr64(g,host+0x918,saved_entry); wr64(g,host+0xd68,saved_left); wr64(g,host+0xd60,saved_weapon);
     wr64(g,GS_BASE+0x2a11100,saved_player); wr64(g,GS_BASE+0x2ae57b0,saved_table);
     memcpy(hp(g,id_table),saved_ids,sizeof saved_ids);
     wr32(g,id_table+512,saved_guard);
-    const u64 blocks[]={table,weapon,other,tracker,attack,entry,scratch,private_row};
+    const u64 blocks[]={table,weapon,left,other,tracker,attack,entry,scratch,private_row};
     for(unsigned i=0;i<sizeof blocks/sizeof *blocks;i++) ga_free(blocks[i]);
-    fprintf(stderr,"Roxas aerial fixture verified private 3/1/50 ground and 4/1/10 air rows for attacks 199 and 201; "
-                   "shared rows, attack 133, Sora, companion, Drive form, private rows, Versus guest and campaign unchanged\n");
+    fprintf(stderr,"Roxas aerial fixture verified private 3/1/50 ground and 4/1/10 air rows for attacks 199 and 201, "
+                   "Roxas HD, body and left-hand sources and the second Gauntlet boss; "
+                   "shared rows, attack 133, Sora, Xion, companion, Drive form, private rows, Versus guest and campaign unchanged\n");
 }
 
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){

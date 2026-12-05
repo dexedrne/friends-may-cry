@@ -3047,6 +3047,10 @@ void kh_rewind_look(KhRecords *r){
     if(r->loading){notice=0;menu_open=0;enter_character=0;enter_cheats=0;}
     /* T103 validation: not records.  The restored spares may have been drawn just before the load: none is freed for one window. */
     if(r->loading){ deferred_look=-1; deferred_retry=weapon_retry=0; memset(spare_recent,0,sizeof spare_recent); spare_hold_until=kh_game_frames()+SPARE_SETTLE; }
+    /* Not records: the private attack rows (kairi_opener_row, arena_roxas_aerial_rows) are guest heap blocks, and the heap a load
+     * restores may not hold them.  A load forgets the pointers and the next contact copies a new row.  A row the snapshot does hold
+     * stays allocated, so a restored hit that still refers to it stays valid (at most five 48-byte rows are left unused per load). */
+    if(r->loading){ kairi_opener_row=0; memset(arena_roxas_aerial_rows,0,sizeof arena_roxas_aerial_rows); }
     KH_RECORD(r,art);
     if(r->loading){ memset(art_more,0,sizeof art_more); memset(blade_models,0,sizeof blade_models); memset(weapon_art,0,sizeof weapon_art); memset(weapon_idle,0,sizeof weapon_idle); }   /* not records: see look_art, weapon_art */
     /* The restored weapon resources hold the BARs of the snapshot, the Weapon setting and the look may differ now: the player's
@@ -3094,23 +3098,28 @@ void kh_rewind_look(KhRecords *r){
     KH_RECORD(r,face_bar);
     KH_RECORD(r,last_switch);
 }
-/* Selftest: snapshot + load of this owner's records; returns 2 when taking the snapshot already set weapon_dirty, else
- * weapon_dirty after the load.  Everything a load resets is put back. */
+/* Selftest: snapshot + load of this owner's records; returns 2 when taking the snapshot already set weapon_dirty, 3 when the
+ * load kept a private attack row pointer, else weapon_dirty after the load.  Everything a load resets is put back. */
 static int load_marks_weapons(void){
     static struct look_art saved_more[EXTRA_ART]; static struct weapon_art saved_art[128]; static struct idle_render saved_idle[8];
     memcpy(saved_more,art_more,sizeof art_more); memcpy(saved_art,weapon_art,sizeof weapon_art); memcpy(saved_idle,weapon_idle,sizeof weapon_idle);
     u64 saved_notice=atomic_load(&notice),saved_waiting=waiting_since,saved_retry[3]={deferred_retry,weapon_retry,spare_hold_until};
     int saved_deferred=deferred_look; struct { u64 inst,frame; } saved_recent[4]; memcpy(saved_recent,spare_recent,sizeof saved_recent);
     int saved_menu=atomic_load(&menu_open),saved_enter=atomic_load(&enter_character),saved_dirty=atomic_load(&weapon_dirty),result;
+    u64 saved_opener=kairi_opener_row,saved_rows[2][2],no_rows[2][2]={{0}};
+    memcpy(saved_rows,arena_roxas_aerial_rows,sizeof saved_rows);
     KhRecords cut={0};
     atomic_store(&weapon_dirty,0);
+    kairi_opener_row=1;
+    for(int i=0;i<4;i++) arena_roxas_aerial_rows[i/2][i%2]=2+i;
     kh_records_begin(&cut,0); kh_rewind_look(&cut); kh_records_end(&cut);
     if(atomic_load(&weapon_dirty)) result=2;
     else{
         kh_records_begin(&cut,1); kh_rewind_look(&cut); kh_records_end(&cut);
-        result=atomic_load(&weapon_dirty);
+        result=kairi_opener_row || memcmp(arena_roxas_aerial_rows,no_rows,sizeof no_rows)?3:atomic_load(&weapon_dirty);
     }
     kh_records_free(&cut);
+    kairi_opener_row=saved_opener; memcpy(arena_roxas_aerial_rows,saved_rows,sizeof saved_rows);
     memcpy(art_more,saved_more,sizeof art_more); memcpy(weapon_art,saved_art,sizeof weapon_art); memcpy(weapon_idle,saved_idle,sizeof weapon_idle);
     atomic_store(&notice,saved_notice); waiting_since=saved_waiting;
     deferred_look=saved_deferred; deferred_retry=saved_retry[0]; weapon_retry=saved_retry[1]; spare_hold_until=saved_retry[2];
