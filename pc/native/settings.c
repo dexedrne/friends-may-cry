@@ -1093,8 +1093,9 @@ uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
  * its gate holds, so an attack the constructor built on a copy passed that gate. 3cf600 gives a
  * contact no reaction or knockback while the victim's tracker holds another attack group and its
  * 30-frame timer runs (Arena fighters and the Combo Dummy start it; story enemies and Gauntlet
- * bosses do not). Group 0xff is never held back. The constructor reads the group once from the
- * looked-up row's byte +0x2c, so party_ctor (look.c) gives an attack built on a copy group 0xff
+ * bosses do not). Group 0xff is never held back. The constructor sets the group once, from the
+ * looked-up row's byte +0x2c when it is non-zero (0 for 199 and 201), else from its seventh argument
+ * or a fresh group, so party_ctor (look.c) gives an attack built on a copy group 0xff
  * after the constructor returns, the same group a row byte of 0xff would give it. */
 int mp_pc_roxas_aerial_copy(uintptr_t row){
     uintptr_t block=atomic_load(&roxas_aerial_block);

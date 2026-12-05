@@ -561,7 +561,8 @@ static unsigned arena_roxas_aerial_attack(KCtx *g,u64 row,u64 attack){
 /* 3cf600 gives a contact no reaction or knockback while the victim's hit tracker holds another attack
  * group and its 30-frame timer runs. Arena fighters, the Combo Dummy included, start that timer (+0x6c8
  * bit 2); story enemies and Gauntlet bosses do not. Group 0xff is never held back. The constructor
- * (3cf830) sets the group once, at 3cfa4b, from the looked-up row's byte +0x2c, and 3d25d0 copies it
+ * (3cf830) sets the group once, at 3cfa4b: from the looked-up row's byte +0x2c when it is non-zero, else from
+ * its seventh argument or a fresh group (199 and 201 have 0 there). 3d25d0 copies it
  * after the constructor returns, so the gated attacks get 0xff here, as a row byte of 0xff would give
  * them. No victim is known yet; Roxas's Arena contacts land only on his opponents. */
 static void arena_roxas_aerial_group(KCtx *g,u64 attack){
