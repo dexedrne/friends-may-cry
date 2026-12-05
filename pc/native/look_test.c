@@ -337,17 +337,20 @@ static void test_roxas_aerial_lookup_hook(void){
     friends_lookup_original=previous;ctor_call=NULL;
     puts("the attack constructor's lookup passes its row through the Arena Roxas aerial helper");
 }
-/* What 3cf830 leaves in the attack: the row the lookup returned (+0x30) and the group it read from that row (+0x24). */
-static u64 ctor_built_row;
-static u64 fixture_group_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
+/* What 3cf830 leaves in the attack: the row the lookup returned (+0x30) and the group (+0x24). This stub takes the
+ * group from its seventh argument, as the original does when the row's +0x2c byte is 0, and records that argument. */
+static u64 ctor_built_row,ctor_group_seen;
+static u64 fixture_group_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group){
     (void)c;(void)d;(void)e;(void)f;
     assert(attack_source==source);
+    ctor_group_seen=group;
     wr64(attack+0x30,ctor_built_row);
-    wr32(attack+0x24,0x123);
+    wr32(attack+0x24,(u32)group);
     return 7;
 }
 /* party_ctor gives an attack built on a private Arena Roxas aerial copy group 0xff after the constructor returns;
- * an attack built on any other row keeps the group the constructor gave it. */
+ * an attack built on any other row keeps the group the constructor gave it. Every call passes its seventh
+ * argument through to the original, whatever the row. */
 static void test_roxas_aerial_group_hook(void){
     u8 copy[48]={0},shared[48]={0},attack[0x40]={0},source[16]={0};
     FriendsCtor previous=friends_ctor_original;
@@ -356,20 +359,29 @@ static void test_roxas_aerial_group_hook(void){
     friends_ctor_original=fixture_group_ctor;
     roxas_aerial_copy=(uintptr_t)copy;
     ctor_built_row=(u64)copy;
-    assert(party_ctor((u64)attack,(u64)source,0,0,0,0)==7 && rd32((u64)attack+0x24)==0xff &&
-           rd64((u64)attack+0x30)==(u64)copy && !attack_source);
+    const u64 groups[]={0xffffffffu,0x123,0};
+    for(unsigned k=0;k<sizeof groups/sizeof *groups;k++){
+        ctor_group_seen=0xa5a5;
+        assert(party_ctor((u64)attack,(u64)source,0,0,0,0,groups[k])==7 && ctor_group_seen==groups[k] &&
+               rd32((u64)attack+0x24)==0xff && rd64((u64)attack+0x30)==(u64)copy && !attack_source);
+    }
     const u64 others[]={(u64)shared,(u64)copy+4,(u64)copy+48,0};
     for(unsigned i=0;i<sizeof others/sizeof *others;i++){
         ctor_built_row=others[i];
-        assert(party_ctor((u64)attack,(u64)source,0,0,0,0)==7 && rd32((u64)attack+0x24)==0x123);
+        ctor_group_seen=0xa5a5;
+        assert(party_ctor((u64)attack,(u64)source,0,0,0,0,0x123+i)==7 && ctor_group_seen==0x123+i &&
+               rd32((u64)attack+0x24)==0x123+i);
     }
     roxas_aerial_copy=0;   /* no copies: the gate never held */
     ctor_built_row=(u64)copy;
-    assert(party_ctor((u64)attack,(u64)source,0,0,0,0)==7 && rd32((u64)attack+0x24)==0x123);
+    ctor_group_seen=0xa5a5;
+    assert(party_ctor((u64)attack,(u64)source,0,0,0,0,0x123)==7 && ctor_group_seen==0x123 &&
+           rd32((u64)attack+0x24)==0x123);
     ctor_built_row=0;
     friends_ctor_original=previous;
     wr64(data_at(0x2a11100),saved_player);
-    puts("an attack built on a private Arena Roxas aerial copy gets group 0xff; attacks on other rows keep their group");
+    puts("an attack built on a private Arena Roxas aerial copy gets group 0xff; attacks on other rows keep their group; "
+         "the seventh argument reaches the constructor");
 }
 static u64 face_probe(u64 actor,u64 texture,u64 animation,u64 d) {
     (void)texture;(void)animation;(void)d;
@@ -936,7 +948,16 @@ static void test_attack_ctor_arguments(void){
 int main(int argc,char **argv) {
     test_attack_ctor_arguments();
     if((RMC_ROXAS_ONLY && argc==1) || getenv("RMC_EDITION_TEST")){
-        if(RMC_ROXAS_ONLY && argc==1) test_bar_header();
+        if(RMC_ROXAS_ONLY && argc==1){
+            test_bar_header();
+            /* This edition installs the same 3eb230, 3eafc0 and 3cf830 hooks, so run the Arena Roxas fixtures on a
+             * zeroed image too: no player and no form or Friends rows, as in an Arena round without a Drive form. */
+            unsigned char *saved_base=rmc_base;
+            rmc_base=calloc(1,0x3000000);assert(rmc_base);
+            test_roxas_aerial_contact_hook();test_roxas_aerial_lookup_hook();test_roxas_aerial_group_hook();
+            free(rmc_base);
+            rmc_base=saved_base;
+        }
         memset(ready,1,sizeof ready);
         for(int i=0;i<LOOKS;i++){
             saved_look=i;

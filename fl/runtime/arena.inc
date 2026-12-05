@@ -2677,6 +2677,23 @@ static u64 arena_test_contact_variant(KCtx *g,u64 ret,u64 row,u64 attack,u64 tra
     return KH_RAX(&call);
 }
 
+/* 3cf830 as the attack manager calls it (return 40f207): attack, source, owner and attack id in registers, then the
+ * lookup argument, serial and lock group in the stack slots after the shadow space. This enters the hook (f_3cf830),
+ * so the lifted constructor runs first and the hook's own steps after it. */
+static void arena_test_construct(KCtx *g,u64 attack,u64 source,unsigned id,u32 serial,u32 group){
+    KCtx call=*g;
+    KH_RSP(&call)-=0x108;
+    wr64(g,KH_RSP(&call),GS_BASE+0x40f207);
+    A0(&call)=attack;
+    A1(&call)=source;
+    A2(&call)=0;
+    A3(&call)=id;
+    wr64(g,KH_RSP(&call)+0x28,0);
+    wr64(g,KH_RSP(&call)+0x30,serial);
+    wr64(g,KH_RSP(&call)+0x38,group);
+    f_3cf830(&call);
+}
+
 static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     /* Arena Pack 00battle.bin rows 160, 233 and 235: attacks 133, 199 and 201. */
     static const unsigned row_index[3]={160,233,235};
@@ -2756,6 +2773,36 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     ARENA_TEST_GROUP("attack 199",ARENA_TEST_ROW(1),0xff);
     ARENA_TEST_GROUP("attack 201",ARENA_TEST_ROW(2),0xff);
     ARENA_TEST_GROUP("attack 133",ARENA_TEST_ROW(0),0x123);
+
+    /* The same through the constructor hook. The lifted constructor writes the group at 3cfa4b, from the row's +0x2c
+     * byte or, when that is 0 as in these rows, from its seventh argument; only after it returns may the hook give 199
+     * and 201 group 0xff. A hook that skipped arena_roxas_aerial_group, or ran it before the original, leaves 0x123.
+     * The lookup (3eafc0) bsearches the table by id, so this table holds every id in order. The constructor links
+     * the attack into the attack lists and counts a reference on the source; those are put back afterwards. */
+    {
+        static const unsigned built_ids[3]={133,199,201},lists[4]={0x2a24ac0,0x2a24ac8,0x2a24b40,0x2a24b48};
+        u64 sorted=ga_calloc(1,8+2713*48),built=ga_calloc(1,0x100),saved_lists[4];
+        u32 saved_references=rd32(g,host+0x5b8);
+        wr32(g,sorted+4,2713);
+        for(unsigned i=0;i<2713;i++) wr16(g,sorted+8+(u64)i*48+2,i);
+        for(int i=0;i<3;i++) memcpy(hp(g,sorted+8+(u64)built_ids[i]*48),bytes[i],48);
+        for(int i=0;i<4;i++){ saved_lists[i]=rd64(g,GS_BASE+lists[i]); wr64(g,GS_BASE+lists[i],0); }
+        wr64(g,GS_BASE+0x2ae57b0,sorted);
+        for(int i=0;i<3;i++){
+            u64 row=sorted+8+(u64)built_ids[i]*48;
+            u32 want=i?0xff:0x123;
+            memset(hp(g,built),0,0x100);
+            arena_test_construct(g,built,host,built_ids[i],0x77,0x123);
+            if(rd64(g,built+0x30)!=row || rd32(g,built+0x20)!=0x77 || rd32(g,built+0x24)!=want)
+                kh_fatal(g,"Roxas aerial constructor hook built attack %u on row %#llx, serial %#x, group %#x; expected "
+                           "row %#llx, serial 0x77, group %#x",built_ids[i],(unsigned long long)rd64(g,built+0x30),
+                         rd32(g,built+0x20),rd32(g,built+0x24),(unsigned long long)row,want);
+        }
+        wr64(g,GS_BASE+0x2ae57b0,table);
+        for(int i=0;i<4;i++) wr64(g,GS_BASE+lists[i],saved_lists[i]);
+        wr32(g,host+0x5b8,saved_references);
+        ga_free(built); ga_free(sorted);
+    }
 
     /* Every other path keeps the row it was given. */
     u64 shared=ARENA_TEST_ROW(2);
@@ -2849,7 +2896,8 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     const u64 blocks[]={table,weapon,left,other,tracker,attack,entry,scratch,private_row};
     for(unsigned i=0;i<sizeof blocks/sizeof *blocks;i++) ga_free(blocks[i]);
     fprintf(stderr,"Roxas aerial fixture verified private 3/1/50 ground and 4/1/10 air rows and attack group 0xff for attacks "
-                   "199 and 201, Roxas HD, body and left-hand sources and the second Gauntlet boss; "
+                   "199 and 201 (also built through the 3cf830 hook after the lifted constructor), Roxas HD, body and "
+                   "left-hand sources and the second Gauntlet boss; "
                    "shared rows and groups, attack 133, Sora (also with the HD look), Xion, companion, Drive form, private rows, "
                    "Versus guest and campaign unchanged\n");
 }

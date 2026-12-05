@@ -42,7 +42,7 @@ def check(log, swapped=False, axel_mirror=False):
     elapsed = end - int(start[1])
     if min(hp) and not 7200 <= elapsed <= 7201:
         raise ValueError(f"round ended with both fighters alive after {elapsed} frames")
-    steps = 29 if axel_mirror else 31 if swapped else 19
+    steps = 29 if axel_mirror else 31 if swapped else 25
     if f"route report: {steps} of {steps} steps done" not in combat[finish.end():]:
         raise ValueError("incomplete match replay")
     counter_summary = []
