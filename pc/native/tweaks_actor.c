@@ -103,7 +103,9 @@ static void shopface(u32 id, char *out) {
     snprintf(out, 260, "menu/shopface/%s.bin", name);
     look_shopface(out, 260);
 }
-static u64 map_event(u64 self, u64 ev, u64 arg3, u64 arg4) {
+/* Command executes 0x7f, 0x3e9 and 0x3e8 (03system.bin cmd +2), sent here by the actor command dispatcher 0x3d6fc0 through
+ * vtable slot 0x138. */
+static u64 GAME_ABI map_event(u64 self, u64 ev, u64 arg3, u64 arg4) {
     s32 arg = (s16)rd16(ev + 4);
     switch (rd16(ev + 2)) {
     case 0x7f:
@@ -119,12 +121,20 @@ static u64 map_event(u64 self, u64 ev, u64 arg3, u64 arg4) {
         break;
     }
     case 0x3e8:
+        /* No shipped FMC command uses execute 0x3e8; this keeps the DLL's behaviour for content that does. */
         if ((rd8(self + 0x18c) & 12) || (rd8(self + 0x18d) & 4) || (rd8(self + 0x194) & 0x20)) {
+            /* 0x3ba9a0 answers in AL, but the DLL tests the whole RAX, and so does this.  On the false path AL is 0 and
+             * RAX is [actor+0x120] >> 23 with the low byte cleared, which is non-zero only when bit 31 of [actor+0x120]
+             * is set. */
             u64 gate = call4(0x3ba9a0, self, 0, 0, 0);
             call4(0x4ad240, self, 0, 0, 0);
             if (arg) {
+                /* Like the DLL, set no height: 0x409b00 reads xmm2 as the game left it when it called this hook.
+                 * Nothing on the way writes xmm2: this function does no float work, rmc_site is integer code, and
+                 * 0x3ba9a0 and 0x4ad240 write no xmm register (their only calls out are the id table's one-time static
+                 * initialisation).  So the DLL, native and Windows all pass the game's value. */
                 if (gate)
-                    ((void (*)(double, u64))rmc_site(0x409b00))(30.0, self);
+                    ((TweaksJump)rmc_site(0x409b00))(30.0, self);
                 ((void (*)(u64, u32, float, float))rmc_site(0x3c6dc0))(self + 0x158, arg + !!gate, 0, 0);
                 ((void (*)(u64, u32, float, float, u32))rmc_site(0x3c8310))(self + 0x158, gate ? 4 : 0, 0, 0,
                                                                             0);
