@@ -31,3 +31,18 @@ DEFINE_ACCESS(32)
 DEFINE_ACCESS(64)
 #undef DEFINE_ACCESS
 static inline uintptr_t data_at(unsigned id) { return (uintptr_t)rmc_site(id); }
+/* The game's calling convention (Windows x64).  It is the default in the DLL build; the host fixtures spell it out so the
+ * registers they check are the ones the game sees. */
+#ifdef _WIN32
+#define GAME_ABI
+#else
+#define GAME_ABI __attribute__((ms_abi))
+#endif
+/* Engine 0x409b00 is slot 4 of the motion-state vtables, (this, actor, height).  It reads only the actor (rdx) and the height
+ * (xmm2): the height goes to the jump start 0x3cbc30, then the actor enters state 1.  KH2Tweaks_Refactor.dll calls it as
+ * (double 30.0, actor).  The 30.0 lands in xmm0, which the engine never reads, and the DLL never sets xmm2, so the height is
+ * the value the game left in xmm2.  The native port relays the same value (fl/runtime/mod_params.c mp_call409b00 and
+ * fl/runtime/mod_hooks_a.c f_405440).  Windows keeps the DLL's call: xmm0 = 30.0 (unused), rdx = actor, and xmm2 is either
+ * left as the game had it (TweaksJump) or set back to the value a hook captured from the game on entry (TweaksJumpRelay). */
+typedef void(GAME_ABI *TweaksJump)(double unused_xmm0, u64 actor);
+typedef void(GAME_ABI *TweaksJumpRelay)(double unused_xmm0, u64 actor, float game_xmm2);

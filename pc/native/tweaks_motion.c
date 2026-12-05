@@ -3,7 +3,7 @@
 
 typedef struct {
     u64 R, C, A;
-    float lower_bound;
+    float game_xmm2; /* xmm2 as the game had it when it called the range/frame handler (see range_hook) */
 } Mp;
 #define REQUIRE(condition, reason)                                                                           \
     do {                                                                                                     \
@@ -378,7 +378,10 @@ static void frame_extension(Mp *m, s32 op) {
         break;
     case 70:
         REQUIRE(A, "actor pointer is null");
-        ((void (*)(double, u64, float))rmc_site(0x409b00))(30.0, A, m->lower_bound);
+        /* The height is the game's xmm2, as in the DLL and native (see TweaksJump in tweaks_game.h).  For the one shipped
+         * record, Final Form Air1 (P_EX100_ULTF.mset entry 724, frame 6), that is normally the dispatcher's lower bound,
+         * the previous animation time (under 6). */
+        ((TweaksJumpRelay)rmc_site(0x409b00))(30.0, A, m->game_xmm2);
         break;
     case 71: {
         REQUIRE(A, "actor pointer is null");
@@ -426,23 +429,28 @@ static void frame_extension(Mp *m, s32 op) {
     }
 }
 
-typedef u64 (*Motion)(u64, u64, float);
+/* 0x40d810 and 0x40dd70 take (record, context).  The hooks declare a third float only to capture xmm2 as the game left it,
+ * which C cannot read any other way: frame op 70 needs it as the jump height.  The callers never write xmm2: 0x40e960 keeps its
+ * time window in xmm7 (lower) and xmm6 (upper), and 0x40e740 keeps one time value in xmm6, so it holds the caller's own xmm2 argument for the first record (for
+ * 0x40e960 the window's lower bound, the previous animation time on a normal animation tick) and whatever the previous
+ * handler left after that.  The value goes back to the original unchanged. */
+typedef u64(GAME_ABI *Motion)(u64 record, u64 context, float game_xmm2);
 static void *range_orig, *frame_orig;
-static u64 range_hook(u64 record, u64 context, float bound) {
+static u64 GAME_ABI range_hook(u64 record, u64 context, float game_xmm2) {
     int kind = (s8)rd8(record + 4);
     if (kind >= 54 && kind <= 83) {
-        Mp m = {record, context, rd64(context + 0x10), bound};
+        Mp m = {record, context, rd64(context + 0x10), game_xmm2};
         range_extension(&m, kind);
     }
-    return ((Motion)range_orig)(record, context, bound);
+    return ((Motion)range_orig)(record, context, game_xmm2);
 }
-static u64 frame_hook(u64 record, u64 context, float bound) {
+static u64 GAME_ABI frame_hook(u64 record, u64 context, float game_xmm2) {
     int kind = (s8)rd8(record + 2);
     if (kind >= 50 && kind <= 80) {
-        Mp m = {record, context, rd64(context + 0x10), bound};
+        Mp m = {record, context, rd64(context + 0x10), game_xmm2};
         frame_extension(&m, kind);
     }
-    return ((Motion)frame_orig)(record, context, bound);
+    return ((Motion)frame_orig)(record, context, game_xmm2);
 }
 void tweaks_motion_plan(void) {
     rmc_hook(0x40d810, range_hook, &range_orig);
