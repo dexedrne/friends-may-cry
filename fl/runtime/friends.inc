@@ -328,12 +328,17 @@ void f_3eafc0(KCtx *g){
     KH_RAX(g)=arena_xion_ground_link_row(g,source,KH_RAX(g));
 }
 void orig_f_3eb230(KCtx *);
+static u64 arena_roxas_aerial_row(KCtx *,u64,u64,u64);
 void f_3eb230(KCtx *g){
     u64 form=form_variant(g,A0(g),(int)A1(g));
     if(form){ KH_RAX(g)=form; KH_RET(g); return; }
     u64 row=friends_variant(g,A0(g),(int)A1(g));
     if(row){ KH_RAX(g)=row; KH_RET(g); return; }
+    /* On a contact, 3cf600 keeps the victim's hit tracker in RBX and the attack in RSI. */
+    int contact=rd64(g,KH_RSP(g))==GS_BASE+0x3cf6b0;
+    u64 tracker=KH_RBX(g),attack=KH_RSI(g);
     orig_f_3eb230(g);
+    if(contact) KH_RAX(g)=arena_roxas_aerial_row(g,KH_RAX(g),attack,tracker);
 }
 
 static int friends_combat_enabled(KCtx *g){

@@ -2663,6 +2663,142 @@ static int arena_damage(KCtx *g,u64 attacker,u64 victim,u64 attack,s32 damage,u6
     return damage<hp_now?damage:hp_now>1?hp_now-1:0;
 }
 
+/* A contact as 3cf600 makes it: return address 3cf6b0, the victim's hit tracker in RBX, the attack in RSI. */
+static u64 arena_test_contact_variant(KCtx *g,u64 ret,u64 row,u64 attack,u64 tracker){
+    KCtx call=*g;
+    KH_RSP(&call)-=0x108;
+    wr64(g,KH_RSP(&call),ret);
+    KH_RBX(&call)=tracker;
+    KH_RSI(&call)=attack;
+    A0(&call)=row;
+    A1(&call)=0;
+    f_3eb230(&call);
+    return KH_RAX(&call);
+}
+
+static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
+    /* Arena Pack 00battle.bin rows 160, 233 and 235: attacks 133, 199 and 201. */
+    static const unsigned row_index[3]={160,233,235};
+    static const u8 bytes[3][48]={
+        {0,0,133,0,0,0,200,0,0,0,11,2,15,0,40,0,0,0,32,0,0,0,0,0,0,0,0,0,39,161,7,0,0,0,0,0,1,0,0,0,0,4,24,0,0,0,2,0},
+        {0,0,199,0,0,0,100,0,0,0,4,1,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,38,161,7,0,0,0,0,0,1,0,0,0,0,3,12,0,0,0,2,0},
+        {0,0,201,0,0,0,100,0,0,0,4,1,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,38,161,7,0,0,0,0,0,1,0,0,0,0,3,12,0,0,0,0,0}};
+    enum { TABLE_SIZE=130512+2713*48 };
+    u64 id_table=GS_BASE+0x2b0d720,table=ga_calloc(1,TABLE_SIZE);
+    u64 weapon=ga_calloc(1,0x100),other=ga_calloc(1,0xe00),tracker=ga_calloc(1,16),attack=ga_calloc(1,0x100);
+    u64 entry=ga_calloc(1,96),scratch=ga_calloc(1,16),private_row=ga_calloc(1,48);
+    u64 saved_ids[64];
+    memcpy(saved_ids,hp(g,id_table),sizeof saved_ids);
+    u32 saved_guard=rd32(g,id_table+512);
+    u64 saved_table=rd64(g,GS_BASE+0x2ae57b0),saved_player=rd64(g,GS_BASE+0x2a11100),saved_member=net_member;
+    u64 saved_weapon=rd64(g,host+0xd60),saved_entry=rd64(g,host+0x918);
+    u32 saved_owner=rd32(g,member+0xc),saved_state=rd32(g,member+0x18c),saved_flags=rd32(g,member+0x120);
+    u64 saved_extra=arena_extra_actor;
+    typeof(mp) saved_mp=mp;
+    int saved_session=mp_session,saved_guest=mp_guest,saved_look=kh_look_enabled();
+
+    memset(hp(g,id_table),0xff,64*8);
+    wr32(g,id_table+512,0x80000000u);
+    KCtx encode=*g;
+    #define ARENA_TEST_ID(p) ((u32)kh_call(&encode,GS_BASE+0x4ad240,(p),0,0,0))
+    for(int i=0;i<3;i++) memcpy(hp(g,table+8+row_index[i]*48),bytes[i],48);
+    wr32(g,table+4,2713);
+    wr64(g,GS_BASE+0x2ae57b0,table);
+    wr64(g,GS_BASE+0x2a11100,host);
+    wr64(g,host+0xd60,weapon);
+    wr64(g,host+0x918,0);
+    wr32(g,member+0xc,ARENA_TEST_ID(scratch));
+    wr32(g,member+0x18c,0);
+    wr32(g,member+0x120,0);
+    wr32(g,tracker,ARENA_TEST_ID(member));
+    wr32(g,attack+0xc,ARENA_TEST_ID(weapon));
+    mp_session=1; mp_guest=0; mp.coop=0; mp.fighter=0;
+    net_member=member; arena_extra_actor=0;
+    kh_look_set(g,KH_LOOK_ROXAS);
+    const u64 contact=GS_BASE+0x3cf6b0;
+    #define ARENA_TEST_ROW(i) (table+8+(u64)row_index[i]*48)
+    #define ARENA_TEST_PRIVATE(p) (!((p)>=table && (p)<table+TABLE_SIZE))
+
+    u64 ground[3]={0},air[3]={0};
+    for(int i=1;i<3;i++){
+        u64 row=ARENA_TEST_ROW(i),copy=arena_test_contact_variant(g,contact,row,attack,tracker);
+        if(!ARENA_TEST_PRIVATE(copy) || !GA_OK(copy+47) || memcmp(hp(g,copy),bytes[i],10) ||
+           rd8(g,copy+10)!=3 || rd8(g,copy+11)!=1 || rd16(g,copy+12)!=50 || memcmp(hp(g,copy+14),bytes[i]+14,34))
+            kh_fatal(g,"Roxas attack %u on a grounded Arena opponent must use a private 3/1/50 row",row_index[i]==233?199:201);
+        ground[i]=copy;
+    }
+    wr32(g,member+0x18c,0x20);
+    for(int i=1;i<3;i++){
+        u64 row=ARENA_TEST_ROW(i),copy=arena_test_contact_variant(g,contact,row,attack,tracker);
+        if(!ARENA_TEST_PRIVATE(copy) || copy==ground[i] || memcmp(hp(g,copy),bytes[i],10) ||
+           rd8(g,copy+10)!=4 || rd8(g,copy+11)!=1 || rd16(g,copy+12)!=10 || memcmp(hp(g,copy+14),bytes[i]+14,34) ||
+           rd8(g,ground[i]+10)!=3 || rd16(g,ground[i]+12)!=50)
+            kh_fatal(g,"Roxas attack %u on an airborne Arena opponent must use a separate private 4/1/10 row",
+                     row_index[i]==233?199:201);
+        air[i]=copy;
+    }
+    /* A shared row left at the story's ground values must not leak into the airborne branch. */
+    wr8(g,ARENA_TEST_ROW(1)+10,3); wr16(g,ARENA_TEST_ROW(1)+12,50);
+    u64 stale=arena_test_contact_variant(g,contact,ARENA_TEST_ROW(1),attack,tracker);
+    if(stale!=air[1] || rd8(g,stale+10)!=4 || rd16(g,stale+12)!=10)
+        kh_fatal(g,"Roxas airborne branch copied a stale shared row");
+    memcpy(hp(g,ARENA_TEST_ROW(1)),bytes[1],48);
+    wr32(g,member+0x18c,0);
+
+    /* Every other path keeps the row it was given. */
+    u64 shared=ARENA_TEST_ROW(2);
+    #define ARENA_TEST_KEPT(name,got,want) do{ if((got)!=(want)) kh_fatal(g,"Roxas aerial row changed for %s",name); }while(0)
+    ARENA_TEST_KEPT("attack 133",arena_test_contact_variant(g,contact,ARENA_TEST_ROW(0),attack,tracker),ARENA_TEST_ROW(0));
+    ARENA_TEST_KEPT("another call site",arena_test_contact_variant(g,GS_BASE+0x3ce8a7,shared,attack,tracker),shared);
+    mp.fighter=MP_SORA;
+    ARENA_TEST_KEPT("Sora",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    mp.fighter=0;
+    wr32(g,attack+0xc,ARENA_TEST_ID(member));
+    wr32(g,tracker,ARENA_TEST_ID(host));
+    ARENA_TEST_KEPT("companion",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    wr32(g,attack+0xc,ARENA_TEST_ID(other));
+    wr32(g,tracker,ARENA_TEST_ID(member));
+    ARENA_TEST_KEPT("another source",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    wr32(g,attack+0xc,ARENA_TEST_ID(weapon));
+    wr32(g,tracker,ARENA_TEST_ID(other));
+    ARENA_TEST_KEPT("another victim",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    wr32(g,tracker,ARENA_TEST_ID(member));
+    wr64(g,host+0x918,entry); wr32(g,entry,0xa10);
+    ARENA_TEST_KEPT("Drive form",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    wr64(g,host+0x918,0);
+    u64 form_row=table+130512+row_index[2]*48;
+    memcpy(hp(g,form_row),bytes[2],48);
+    ARENA_TEST_KEPT("form table",arena_roxas_aerial_row(g,form_row,attack,tracker),form_row);
+    memcpy(hp(g,private_row),bytes[2],48);
+    ARENA_TEST_KEPT("private row",arena_roxas_aerial_row(g,private_row,attack,tracker),private_row);
+    mp_guest=1;
+    ARENA_TEST_KEPT("Versus guest",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    mp_guest=0; mp_session=0;
+    ARENA_TEST_KEPT("campaign",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    mp_session=1;
+    if(arena_test_contact_variant(g,contact,shared,attack,tracker)!=ground[2])
+        kh_fatal(g,"Roxas aerial fixture lost the grounded row after the control cases");
+    #undef ARENA_TEST_KEPT
+    for(int i=0;i<3;i++)
+        if(memcmp(hp(g,ARENA_TEST_ROW(i)),bytes[i],48)) kh_fatal(g,"Roxas aerial fixture wrote shared row %u",row_index[i]);
+    #undef ARENA_TEST_PRIVATE
+    #undef ARENA_TEST_ROW
+    #undef ARENA_TEST_ID
+
+    kh_look_set(g,saved_look);
+    mp=saved_mp; mp_session=saved_session; mp_guest=saved_guest;
+    net_member=saved_member; arena_extra_actor=saved_extra;
+    wr32(g,member+0x120,saved_flags); wr32(g,member+0x18c,saved_state); wr32(g,member+0xc,saved_owner);
+    wr64(g,host+0x918,saved_entry); wr64(g,host+0xd60,saved_weapon);
+    wr64(g,GS_BASE+0x2a11100,saved_player); wr64(g,GS_BASE+0x2ae57b0,saved_table);
+    memcpy(hp(g,id_table),saved_ids,sizeof saved_ids);
+    wr32(g,id_table+512,saved_guard);
+    const u64 blocks[]={table,weapon,other,tracker,attack,entry,scratch,private_row};
+    for(unsigned i=0;i<sizeof blocks/sizeof *blocks;i++) ga_free(blocks[i]);
+    fprintf(stderr,"Roxas aerial fixture verified private 3/1/50 ground and 4/1/10 air rows for attacks 199 and 201; "
+                   "shared rows, attack 133, Sora, companion, Drive form, private rows, Versus guest and campaign unchanged\n");
+}
+
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     typeof(mp) saved=mp;
     int saved_guest_pick=mp_pick;
@@ -3718,6 +3854,7 @@ void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){
     wr32(g,id_table+512,saved_id_guard);
     wr64(g,id_table,saved_id_slot);
     ga_free(native_hit);
+    arena_test_roxas_aerial(g,host,member);
     for(int side=0;side<2;side++){
         u64 victim=rd64(g,actors[side]+0x5c0),opponent=rd64(g,actors[!side]+0x5c0);
         arena_hp[side]=arena_hp[!side]=10;
