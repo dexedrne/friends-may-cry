@@ -1050,10 +1050,11 @@ static int roxas_aerial_slot(uintptr_t row){
     return slot;
 }
 /* The opponent's state picks the copy. Native reads the real victim from the hit tracker
- * (victim+0xc98), which 3cf600 keeps only in RBX at its 3eb230 call; this C hook cannot read
- * it, so it asks the opponent instead. Versus and Practice have one opponent. In the Gauntlet
- * finale both bosses stand, and until the first one falls a contact on the second is picked by
- * the first boss's state (BUILD.md). */
+ * (victim+0xc98), which 3cf600 keeps only in RBX at its 3eb230 call. The DLL's 3eb230 hook is
+ * an ordinary C function and does not receive RBX; a new C hook on 3cf600 could read the
+ * tracker, but the DLL does not add one, so it asks the opponent instead. Versus and Practice
+ * have one opponent. In the Gauntlet finale both bosses stand, and until the first one falls a
+ * contact on the second is picked by the first boss's state (BUILD.md). */
 static int roxas_aerial_airborne(void){
     uintptr_t target=mp_stock_defense_target();
     /* practice_cpu and the Gauntlet partner keep their last actor when that fighter stops being
@@ -1088,10 +1089,21 @@ uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
     }
     return roxas_aerial_copy(block,slot,roxas_aerial_airborne());
 }
+/* 1 when the row is one of the private copies. mp_pc_roxas_aerial_row hands one out only while
+ * its gate holds, so an attack the constructor built on a copy passed that gate. 3cf600 gives a
+ * contact no reaction or knockback while the victim's tracker holds another attack group and its
+ * 30-frame timer runs (Arena fighters and the Combo Dummy start it; story enemies and Gauntlet
+ * bosses do not). Group 0xff is never held back. The constructor reads the group once from the
+ * looked-up row's byte +0x2c, so party_ctor (look.c) gives an attack built on a copy group 0xff
+ * after the constructor returns, the same group a row byte of 0xff would give it. */
+int mp_pc_roxas_aerial_copy(uintptr_t row){
+    uintptr_t block=atomic_load(&roxas_aerial_block);
+    return block && row-block<ROXAS_AERIAL_SIZE && (row-block)%48==0;
+}
 /* 0 for any other row. A private copy never goes back to 3eb230, which walks to the end of the table. */
 uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){
+    if(!mp_pc_roxas_aerial_copy(row)) return 0;
     uintptr_t block=atomic_load(&roxas_aerial_block);
-    if(!block || row-block>=ROXAS_AERIAL_SIZE || (row-block)%48) return 0;
     int slot=(int)((row-block)/96);
     if(roxas_aerial_active()) return roxas_aerial_copy(block,slot,roxas_aerial_airborne());
     /* Outside the round: the shared row, which has no variants to walk. */

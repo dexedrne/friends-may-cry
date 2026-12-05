@@ -10,6 +10,7 @@ uintptr_t mp_pc_roxas_aerial_row(uintptr_t source,uintptr_t row){
 }
 static uintptr_t roxas_aerial_copy,roxas_aerial_pick;
 uintptr_t mp_pc_roxas_aerial_contact(uintptr_t row){return row && row==roxas_aerial_copy?roxas_aerial_pick:0;}
+int mp_pc_roxas_aerial_copy(uintptr_t row){return row && row==roxas_aerial_copy;}
 
 unsigned char *rmc_base;
 const wchar_t *rmc_folder;
@@ -335,6 +336,40 @@ static void test_roxas_aerial_lookup_hook(void){
     roxas_lookup_source=roxas_lookup_row=roxas_lookup_copy=ctor_site=0;
     friends_lookup_original=previous;ctor_call=NULL;
     puts("the attack constructor's lookup passes its row through the Arena Roxas aerial helper");
+}
+/* What 3cf830 leaves in the attack: the row the lookup returned (+0x30) and the group it read from that row (+0x24). */
+static u64 ctor_built_row;
+static u64 fixture_group_ctor(u64 attack,u64 source,u64 c,u64 d,u64 e,u64 f){
+    (void)c;(void)d;(void)e;(void)f;
+    assert(attack_source==source);
+    wr64(attack+0x30,ctor_built_row);
+    wr32(attack+0x24,0x123);
+    return 7;
+}
+/* party_ctor gives an attack built on a private Arena Roxas aerial copy group 0xff after the constructor returns;
+ * an attack built on any other row keeps the group the constructor gave it. */
+static void test_roxas_aerial_group_hook(void){
+    u8 copy[48]={0},shared[48]={0},attack[0x40]={0},source[16]={0};
+    FriendsCtor previous=friends_ctor_original;
+    u64 saved_player=rd64(data_at(0x2a11100));
+    wr64(data_at(0x2a11100),0);   /* no player: form_attack leaves the row alone */
+    friends_ctor_original=fixture_group_ctor;
+    roxas_aerial_copy=(uintptr_t)copy;
+    ctor_built_row=(u64)copy;
+    assert(party_ctor((u64)attack,(u64)source,0,0,0,0)==7 && rd32((u64)attack+0x24)==0xff &&
+           rd64((u64)attack+0x30)==(u64)copy && !attack_source);
+    const u64 others[]={(u64)shared,(u64)copy+4,(u64)copy+48,0};
+    for(unsigned i=0;i<sizeof others/sizeof *others;i++){
+        ctor_built_row=others[i];
+        assert(party_ctor((u64)attack,(u64)source,0,0,0,0)==7 && rd32((u64)attack+0x24)==0x123);
+    }
+    roxas_aerial_copy=0;   /* no copies: the gate never held */
+    ctor_built_row=(u64)copy;
+    assert(party_ctor((u64)attack,(u64)source,0,0,0,0)==7 && rd32((u64)attack+0x24)==0x123);
+    ctor_built_row=0;
+    friends_ctor_original=previous;
+    wr64(data_at(0x2a11100),saved_player);
+    puts("an attack built on a private Arena Roxas aerial copy gets group 0xff; attacks on other rows keep their group");
 }
 static u64 face_probe(u64 actor,u64 texture,u64 animation,u64 d) {
     (void)texture;(void)animation;(void)d;
@@ -909,7 +944,7 @@ int main(int argc,char **argv) {
     look_plan();
     note_off=1;
     test_heap_gate();
-    test_sora_guest_weapon();test_axel_links();test_roxas_aerial_contact_hook();test_roxas_aerial_lookup_hook();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
+    test_sora_guest_weapon();test_axel_links();test_roxas_aerial_contact_hook();test_roxas_aerial_lookup_hook();test_roxas_aerial_group_hook();test_switches();test_pool();test_voice();test_weapons();test_companion();test_dds();
     u32 id=571;scene_actor(&id);assert(id==84 && !high_scene);
     id=572;scene_actor(&id);assert(id==572 && high_scene);
     ready[2]=0;id=571;scene_actor(&id);assert(id==571);

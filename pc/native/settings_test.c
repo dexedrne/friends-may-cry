@@ -2552,6 +2552,8 @@ static void test_roxas_aerial_grounded_row(void){
         roxas_aerial_refused=0;
     }
     handle_refused_encode=0;
+    /* With no block, no row is a private copy, so party_ctor leaves every attack group alone. */
+    assert(!mp_pc_roxas_aerial_copy(row201) && !mp_pc_roxas_aerial_copy(row199) && !mp_pc_roxas_aerial_copy(0));
 
     /* Grounded opponent: the story's Donald values, on a private copy. */
     uintptr_t ground=mp_pc_roxas_aerial_row(arena_host,row201);
@@ -2573,6 +2575,13 @@ static void test_roxas_aerial_grounded_row(void){
     wr32(arena_partner+0x18c,0);
     assert(!memcmp((void *)rows,shared,sizeof shared));
     assert(roxas_aerial_block==block && air==block+144 && ground199==block && air199==block+48);
+    /* The four copies, and only they, are private copies: an attack built on one gets group 0xff (look.c party_ctor). */
+    assert(mp_pc_roxas_aerial_copy(ground) && mp_pc_roxas_aerial_copy(air) &&
+           mp_pc_roxas_aerial_copy(ground199) && mp_pc_roxas_aerial_copy(air199));
+    assert(!mp_pc_roxas_aerial_copy(row201) && !mp_pc_roxas_aerial_copy(row199) && !mp_pc_roxas_aerial_copy(row133) &&
+           !mp_pc_roxas_aerial_copy((uintptr_t)outside) && !mp_pc_roxas_aerial_copy(0) &&
+           !mp_pc_roxas_aerial_copy(ground+4) && !mp_pc_roxas_aerial_copy(block-48) &&
+           !mp_pc_roxas_aerial_copy(block+4*48));
 
     /* Each contact picks by the opponent's state at that moment. */
     assert(mp_pc_roxas_aerial_contact(ground)==ground && mp_pc_roxas_aerial_contact(air)==ground);
@@ -2615,12 +2624,24 @@ static void test_roxas_aerial_grounded_row(void){
     assert(mp_pc_roxas_aerial_row(arena_partner,row201)==row201);
     assert(mp_pc_roxas_aerial_row((uintptr_t)cpu,row199)==row199);
     assert(mp_pc_roxas_aerial_row(0,row201)==row201);
-    /* Other fighters on the player rig, Sora first, and the other looks. */
+    /* Other fighters on the player rig, Sora first, and the other looks. The fighter gate holds under the
+     * Roxas HD look (4) too: those fighters get the shared rows (so no group 0xff), and a copy picked at
+     * contact goes back to the shared row. */
     int fighters[]={MP_SORA,1,2,MP_KAIRI,MP_RIKU,SOLO_ROXAS};
-    for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
-        mp.fighter=fighters[i];
-        assert(mp_pc_roxas_aerial_row(arena_host,row201)==row201 && mp_pc_roxas_aerial_row(arena_host,row199)==row199);
+    const int fighter_looks[]={0,4};
+    for(unsigned l=0;l<sizeof fighter_looks/sizeof *fighter_looks;l++){
+        appearance=fighter_looks[l];
+        for(unsigned i=0;i<sizeof fighters/sizeof *fighters;i++){
+            mp.fighter=fighters[i];
+            uintptr_t built201=mp_pc_roxas_aerial_row(arena_host,row201),built199=mp_pc_roxas_aerial_row(arena_host,row199);
+            assert(built201==row201 && built199==row199);
+            assert(!mp_pc_roxas_aerial_copy(built201) && !mp_pc_roxas_aerial_copy(built199));
+            assert(mp_pc_roxas_aerial_contact(air)==row201 && mp_pc_roxas_aerial_contact(ground199)==row199);
+        }
+        mp.fighter=0;
+        assert(mp_pc_roxas_aerial_copy(mp_pc_roxas_aerial_row(arena_host,row201)));
     }
+    appearance=0;
     mp.fighter=0;
     /* The Roxas HD look (4) is Roxas too, as native accepts it; Xion, Hooded, Axel and Kairi are not. */
     for(int look=1;look<6;look++){
@@ -2720,7 +2741,8 @@ static void test_roxas_aerial_grounded_row(void){
     appearance=previous_look;
     puts("Arena Roxas 199/201 on a grounded opponent: private reaction 3, knockback 50 per contact; airborne 4, 10 "
          "by the state flag or 3ba9a0 on a live opponent; one heap block with a working handle, refused when the "
-         "table is full; Roxas and Roxas HD looks; shared rows, other attacks, fighters, looks, rigs and seats unchanged");
+         "table is full; Roxas and Roxas HD looks; only the four copies count for group 0xff; shared rows, other attacks, "
+         "fighters (also under the HD look), looks, rigs and seats unchanged");
 }
 
 static void test_combo_dummy_guard_response(void){

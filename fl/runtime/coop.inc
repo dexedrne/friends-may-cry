@@ -527,24 +527,41 @@ static int duel_airborne(KCtx *g,u64 actor){
  * values so Sora, companions and Drive forms keep the shared rows. The four copies are not savestate
  * records: a load forgets them (kh_rewind_look) and the next contact allocates new ones. */
 static u64 arena_roxas_aerial_rows[2][2];
-static u64 arena_roxas_aerial_row(KCtx *g,u64 row,u64 attack,u64 tracker){
+/* The attack half of that gate: the host's Roxas (fighter 0, his own or the HD look, not a Drive form) in an
+ * Arena round, attack 199 or 201 from its shared row, built by his body or either weapon. 0 or the attack id. */
+static unsigned arena_roxas_aerial_attack(KCtx *g,u64 row,u64 attack){
     int look=kh_look_enabled();
     if(!kh_mp_arena_active() || mp_guest || mp.fighter!=0 || (look!=KH_LOOK_ROXAS && look!=KH_LOOK_ROXAS_HD) ||
-       !net_member || !GA_OK(row) || !GA_OK(row+47) || !GA_OK(attack) || !GA_OK(attack+0xf) ||
-       !GA_OK(tracker) || !GA_OK(tracker+3)) return row;
+       !net_member || !GA_OK(row) || !GA_OK(row+47) || !GA_OK(attack) || !GA_OK(attack+0xf)) return 0;
     unsigned id=rd16(g,row+2);
     u64 table=rd64(g,GS_BASE+0x2ae57b0);
-    if((id!=199 && id!=201) || !GA_OK(table+7) || rd32(g,table+4)!=2713) return row;
+    if((id!=199 && id!=201) || !GA_OK(table+7) || rd32(g,table+4)!=2713) return 0;
     u64 offset=row-(table+8);
-    if(offset>=2713*48 || offset%48) return row;
+    if(offset>=2713*48 || offset%48) return 0;
 
     u64 player=rd64(g,GS_BASE+0x2a11100);
-    if(!GA_OK(player) || !GA_OK(player+0xd70-1)) return row;
+    if(!GA_OK(player) || !GA_OK(player+0xd70-1)) return 0;
     u64 entry=rd64(g,player+0x918);
-    if(GA_OK(entry) && rd32(g,entry)-0xa10u<14) return row;
+    if(GA_OK(entry) && rd32(g,entry)-0xa10u<14) return 0;
     KCtx lookup=*g;
     u64 source=kh_call(&lookup,GS_BASE+0x4ad270,rd32(g,attack+0xc),0,0,0);
-    if(!source || (source!=player && source!=rd64(g,player+0xd60) && source!=rd64(g,player+0xd68))) return row;
+    if(!source || (source!=player && source!=rd64(g,player+0xd60) && source!=rd64(g,player+0xd68))) return 0;
+    return id;
+}
+/* 3cf600 gives a contact no reaction or knockback while the victim's hit tracker holds another attack
+ * group and its 30-frame timer runs. Arena fighters, the Combo Dummy included, start that timer (+0x6c8
+ * bit 2); story enemies and Gauntlet bosses do not. Group 0xff is never held back. The constructor
+ * (3cf830) sets the group once, at 3cfa4b, from the looked-up row's byte +0x2c, and 3d25d0 copies it
+ * after the constructor returns, so the gated attacks get 0xff here, as a row byte of 0xff would give
+ * them. No victim is known yet; Roxas's Arena contacts land only on his opponents. */
+static void arena_roxas_aerial_group(KCtx *g,u64 attack){
+    if(GA_OK(attack) && GA_OK(attack+0x37) && arena_roxas_aerial_attack(g,rd64(g,attack+0x30),attack))
+        wr32(g,attack+0x24,0xff);
+}
+static u64 arena_roxas_aerial_row(KCtx *g,u64 row,u64 attack,u64 tracker){
+    unsigned id=arena_roxas_aerial_attack(g,row,attack);
+    if(!id || !GA_OK(tracker) || !GA_OK(tracker+3)) return row;
+    KCtx lookup=*g;
     u64 victim=kh_call(&lookup,GS_BASE+0x4ad270,rd32(g,tracker),0,0,0);
     if(!victim || (victim!=net_member && victim!=arena_extra_actor)) return row;
 

@@ -29,10 +29,12 @@ static u64 form_variant(KCtx *g,u64 row,int hit){
     return best;
 }
 void orig_f_3cf830(KCtx *);
+static void arena_roxas_aerial_group(KCtx *,u64);
 void f_3cf830(KCtx *g){
     u64 attack=A0(g),source=A1(g);
     orig_f_3cf830(g);
     form_attack(g,attack,source,rd64(g,GS_BASE+0x2a11100));
+    arena_roxas_aerial_group(g,attack);
 }
 
 /* Older NMC saves can have an empty offhand on a retail dual-wield form. */

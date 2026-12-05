@@ -2746,6 +2746,16 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     memcpy(hp(g,ARENA_TEST_ROW(1)),bytes[1],48);
     wr32(g,member+0x18c,0);
 
+    /* The constructor half (3cf830's hook): Roxas's attacks 199 and 201 are built in attack group 0xff, which the
+     * opponent's hit lock never holds back. Every case below that keeps the shared row also keeps the built group. */
+    #define ARENA_TEST_GROUP(name,row,want) do{ wr64(g,attack+0x30,(row)); wr32(g,attack+0x24,0x123); \
+        arena_roxas_aerial_group(g,attack); \
+        if(rd32(g,attack+0x24)!=(want)) \
+            kh_fatal(g,"Roxas aerial attack group for %s is %#x, expected %#x",name,rd32(g,attack+0x24),(unsigned)(want)); }while(0)
+    ARENA_TEST_GROUP("attack 199",ARENA_TEST_ROW(1),0xff);
+    ARENA_TEST_GROUP("attack 201",ARENA_TEST_ROW(2),0xff);
+    ARENA_TEST_GROUP("attack 133",ARENA_TEST_ROW(0),0x123);
+
     /* Every other path keeps the row it was given. */
     u64 shared=ARENA_TEST_ROW(2);
     #define ARENA_TEST_KEPT(name,got,want) do{ if((got)!=(want)) kh_fatal(g,"Roxas aerial row changed for %s",name); }while(0)
@@ -2753,29 +2763,37 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     ARENA_TEST_KEPT("another call site",arena_test_contact_variant(g,GS_BASE+0x3ce8a7,shared,attack,tracker),shared);
     mp.fighter=MP_SORA;
     ARENA_TEST_KEPT("Sora",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("Sora",shared,0x123);
     mp.fighter=0;
     wr32(g,attack+0xc,ARENA_TEST_ID(member));
     wr32(g,tracker,ARENA_TEST_ID(host));
     ARENA_TEST_KEPT("companion",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("companion",shared,0x123);
     wr32(g,attack+0xc,ARENA_TEST_ID(other));
     wr32(g,tracker,ARENA_TEST_ID(member));
     ARENA_TEST_KEPT("another source",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("another source",shared,0x123);
     wr32(g,attack+0xc,ARENA_TEST_ID(weapon));
     wr32(g,tracker,ARENA_TEST_ID(other));
     ARENA_TEST_KEPT("another victim",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
     wr32(g,tracker,ARENA_TEST_ID(member));
     wr64(g,host+0x918,entry); wr32(g,entry,0xa10);
     ARENA_TEST_KEPT("Drive form",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("Drive form",shared,0x123);
     wr64(g,host+0x918,0);
     u64 form_row=table+130512+row_index[2]*48;
     memcpy(hp(g,form_row),bytes[2],48);
     ARENA_TEST_KEPT("form table",arena_roxas_aerial_row(g,form_row,attack,tracker),form_row);
+    ARENA_TEST_GROUP("form table",form_row,0x123);
     memcpy(hp(g,private_row),bytes[2],48);
     ARENA_TEST_KEPT("private row",arena_roxas_aerial_row(g,private_row,attack,tracker),private_row);
+    ARENA_TEST_GROUP("private row",private_row,0x123);
     mp_guest=1;
     ARENA_TEST_KEPT("Versus guest",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("Versus guest",shared,0x123);
     mp_guest=0; mp_session=0;
     ARENA_TEST_KEPT("campaign",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("campaign",shared,0x123);
     mp_session=1;
     if(arena_test_contact_variant(g,contact,shared,attack,tracker)!=ground[2])
         kh_fatal(g,"Roxas aerial fixture lost the grounded row after the control cases");
@@ -2788,13 +2806,21 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
             kh_fatal(g,"Roxas attack 201 with %s must use the private %u/1/%u row",name,(reaction),(push)); }while(0)
     kh_look_set(g,KH_LOOK_ROXAS_HD);
     ARENA_TEST_GOT("the Roxas HD look",ground[2],3,50);
+    ARENA_TEST_GROUP("the Roxas HD look",shared,0xff);
+    mp.fighter=MP_SORA;
+    ARENA_TEST_KEPT("Sora with the Roxas HD look",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("Sora with the Roxas HD look",shared,0x123);
+    mp.fighter=0;
     kh_look_set(g,KH_LOOK_XION);
     ARENA_TEST_KEPT("Xion",arena_test_contact_variant(g,contact,shared,attack,tracker),shared);
+    ARENA_TEST_GROUP("Xion",shared,0x123);
     kh_look_set(g,KH_LOOK_ROXAS);
     wr32(g,attack+0xc,ARENA_TEST_ID(host));
     ARENA_TEST_GOT("Roxas's body as the source",ground[2],3,50);
+    ARENA_TEST_GROUP("Roxas's body as the source",shared,0xff);
     wr32(g,attack+0xc,ARENA_TEST_ID(left));
     ARENA_TEST_GOT("the left-hand weapon as the source",ground[2],3,50);
+    ARENA_TEST_GROUP("the left-hand weapon as the source",shared,0xff);
     wr32(g,attack+0xc,ARENA_TEST_ID(weapon));
     net_member=other; arena_extra_actor=member;
     ARENA_TEST_GOT("the second Gauntlet boss as the victim",ground[2],3,50);
@@ -2804,6 +2830,7 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     net_member=member; arena_extra_actor=0;
     #undef ARENA_TEST_GOT
     #undef ARENA_TEST_KEPT
+    #undef ARENA_TEST_GROUP
     for(int i=0;i<3;i++)
         if(memcmp(hp(g,ARENA_TEST_ROW(i)),bytes[i],48)) kh_fatal(g,"Roxas aerial fixture wrote shared row %u",row_index[i]);
     #undef ARENA_TEST_PRIVATE
@@ -2820,9 +2847,10 @@ static void arena_test_roxas_aerial(KCtx *g,u64 host,u64 member){
     wr32(g,id_table+512,saved_guard);
     const u64 blocks[]={table,weapon,left,other,tracker,attack,entry,scratch,private_row};
     for(unsigned i=0;i<sizeof blocks/sizeof *blocks;i++) ga_free(blocks[i]);
-    fprintf(stderr,"Roxas aerial fixture verified private 3/1/50 ground and 4/1/10 air rows for attacks 199 and 201, "
-                   "Roxas HD, body and left-hand sources and the second Gauntlet boss; "
-                   "shared rows, attack 133, Sora, Xion, companion, Drive form, private rows, Versus guest and campaign unchanged\n");
+    fprintf(stderr,"Roxas aerial fixture verified private 3/1/50 ground and 4/1/10 air rows and attack group 0xff for attacks "
+                   "199 and 201, Roxas HD, body and left-hand sources and the second Gauntlet boss; "
+                   "shared rows and groups, attack 133, Sora (also with the HD look), Xion, companion, Drive form, private rows, "
+                   "Versus guest and campaign unchanged\n");
 }
 
 void kh_arena_test_combat(KCtx *g,u64 host,u64 member,u64 delta){

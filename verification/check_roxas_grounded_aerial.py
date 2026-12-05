@@ -2,13 +2,15 @@
 
 In the story, the P_EX020 party script gives both attacks reaction 3 and knockback 50 against a grounded
 target, and reaction 4 and knockback 10 against an airborne one. Arena gives Roxas's contact a private
-row with the same values. Pass the full native logs. Each dummy contact is classified by the defender's
-air flag in the `combo dummy move=... air=ATTACKER,DEFENDER` line on the hit frame. When the runtime logs
-`arena reaction` for the same frame, its reaction, knockback and air flag are checked too, and the summary
-says whether the dummy's hit lock suppressed the reaction. In the shipped grounded drill the lock is set on
-every contact. A clean-contact drill passed with --ground-applied must also have at least one applied grounded
-201/199 contact: its `arena reaction` line shows lock=0, reaction 3 and knockback 50. The campaign control must
-keep 201, 199 and 133 at 50, 50 and 15 on each of two Hollow Bastion enemies.
+row with the same values, and builds both attacks outside the opponent's hit lock (attack group 0xff).
+Pass the full native logs. Each dummy contact is classified by the defender's air flag in the
+`combo dummy move=... air=ATTACKER,DEFENDER` line on the hit frame. When the runtime logs `arena reaction`
+for the same frame, its reaction, knockback and air flag are checked too, and the summary says whether the
+contact was applied. A contact is applied when its `arena reaction` line shows lock=0 and ignored=0; any other
+lock value means the dummy's hit lock suppressed the reaction. A drill passed with --ground-applied (the shipped
+grounded drill or a clean-contact drill) must have at least one grounded 201/199 contact, and every one of them
+must be applied with reaction 3 and knockback 50. The campaign control must keep 201, 199 and 133 at 50, 50 and
+15 on each of two Hollow Bastion enemies.
 
 Exit status: 0 when every requested check passes, 1 when a check fails, 2 when a log cannot support it.
 """
@@ -80,12 +82,17 @@ def dummy_contacts(text):
     return contacts
 
 
+def is_applied(seen):
+    """The one definition of an applied contact: an `arena reaction` line with lock=0 and ignored=0."""
+    return seen is not None and seen["lock"] == 0 and not seen["ignored"]
+
+
 def describe(contact):
     text = f"{contact['id']}@{contact['frame']} push={contact['push']}"
     seen = contact["seen"]
     if seen:
-        applied = "ignored" if seen["ignored"] else "locked" if seen["lock"] & 1 else "applied"
-        text += f" reaction={seen['reaction']}->{seen['remapped']} {applied}"
+        state = "ignored" if seen["ignored"] else "applied" if is_applied(seen) else "locked"
+        text += f" reaction={seen['reaction']}->{seen['remapped']} {state}"
     return text + (f" -{contact['scored'][0]}HP" if contact["scored"] else "")
 
 
@@ -123,11 +130,11 @@ def expect_branch(contacts, defender_air, knockback, reaction, require_reaction,
     return problems, ", ".join(describe(c) for c in chosen)
 
 
-def applied(contact, args):
-    """A grounded contact whose reaction line shows the hit lock clear and the grounded reaction and knockback."""
+def applied_grounded(contact, args):
+    """An applied grounded contact with the grounded reaction and knockback in its reaction line."""
     seen = contact["seen"]
-    return (contact["air"] == (1, 0) and seen is not None and seen["lock"] == 0 and not seen["ignored"]
-            and seen["air"] == 0 and seen["reaction"] == args.ground_reaction and seen["push"] == args.ground_knockback)
+    return (contact["air"] == (1, 0) and is_applied(seen) and seen["air"] == 0
+            and seen["reaction"] == args.ground_reaction and seen["push"] == args.ground_knockback)
 
 
 def check_dummy(path, args, defender_air, require_applied=False):
@@ -149,12 +156,12 @@ def check_dummy(path, args, defender_air, require_applied=False):
         problems += [f"(air=1,{other}) {problem}" for problem in extra]
         summary += f" | also air=1,{other}: {extra_summary}"
     if require_applied:
-        hits = [c for c in contacts if applied(c, args)]
-        if hits:
-            summary += "; applied: " + ", ".join(f"{c['id']}@{c['frame']}" for c in hits)
-        else:
-            problems.append(f"no applied grounded 201/199 contact: none has an `arena reaction` line with lock=0, "
-                            f"reaction {args.ground_reaction} and knockback {args.ground_knockback}")
+        grounded = [c for c in contacts if c["air"] == (1, 0)]
+        held = [c for c in grounded if not applied_grounded(c, args)]
+        summary += f"; applied {len(grounded) - len(held)} of {len(grounded)} grounded contacts"
+        for c in held:
+            problems.append(f"attack {c['id']} frame {c['frame']}: not applied (needs an `arena reaction` line with "
+                            f"lock=0, ignored=0, reaction {args.ground_reaction} and knockback {args.ground_knockback})")
     return problems, f"air=1,{defender_air}: {summary}"
 
 
@@ -211,7 +218,7 @@ def report_versus(path):
     rows = re.findall(r"^arena hit side=(\d) motion=(724|728) attack=(201|199) push=(-?\d+) hp_loss=(\d+) frame=(\d+)$",
                       text, re.M)
     seen = [REACTION.match(line) for line in text.splitlines() if line.startswith("arena reaction ")]
-    applied = sum(1 for s in seen if s and s[7] == "0" and not int(s[6]) & 1)
+    applied = sum(1 for s in seen if s and is_applied({"lock": int(s[6]), "ignored": int(s[7])}))
     summary = ", ".join(f"side{s} {m}/{a} push={p} -{h}HP@{f}" for s, m, a, p, h, f in rows) or "no 201/199 arena hit rows"
     if seen:
         summary += f"; {len(seen)} reaction lines, {applied} applied"
@@ -222,9 +229,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ground", type=Path, help="grounded dummy replay (roxas-grounded-dummy-aerial.route)")
     parser.add_argument("--ground-applied", type=Path, action="append", default=[], metavar="LOG",
-                        help="clean-contact grounded replay (roxas-grounded-dummy-aerial-clean-201.route or -199.route): "
-                             "the grounded checks, plus at least one applied (lock=0) 201/199 contact with the grounded "
-                             "reaction and knockback in its `arena reaction` line; repeatable")
+                        help="grounded replay (roxas-grounded-dummy-aerial.route, or the -clean-201 / -clean-199 routes): "
+                             "the grounded checks, plus every grounded 201/199 contact applied (lock=0, ignored=0) with the "
+                             "grounded reaction and knockback in its `arena reaction` line; repeatable")
     parser.add_argument("--air", type=Path, help="Air Reset replay (roxas-air-reset.route)")
     parser.add_argument("--campaign", type=Path, help="Hollow Bastion replay (roxas-campaign-aerial.route)")
     parser.add_argument("--gauntlet", type=Path, help="Level 1 Gauntlet opener (roxas-gauntlet-aerial.route)")
