@@ -832,8 +832,8 @@ static void look_note(const char *format,...) {
 #include "form_combat.inc"
 #include "friends.inc"
 
-static u64 party_ctor(u64 a,u64 source,u64 c,u64 d,u64 e,u64 f){
-    u64 result=friends_ctor(a,source,c,d,e,f);
+static u64 party_ctor(u64 a,u64 source,u64 c,u64 d,u64 e,u64 f,u64 group){
+    u64 result=friends_ctor(a,source,c,d,e,f,group);
     form_attack(a,source,player());
     return result;
 }
